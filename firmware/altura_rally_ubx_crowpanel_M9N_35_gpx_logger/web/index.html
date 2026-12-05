@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Altura</title>
+<!-- web/index.html — Altura Rally Computer, GPX-logger variant phone page (v1.0.50-M9N-35 CHANGE 1; v1.0.51-M9N-35 BUG FIX 3 runs table columns;
+     v1.0.57-M9N-35 CHANGE 3 delete all rides / run history, CHANGE 4 Garmin speed in GPX, CHANGE 6 run summary, speed chart, compare;
+     v1.0.58-M9N-35 CHANGE 2 one ride download at a time, CHANGE 5 map hint; v1.0.61-M9N-35 CHANGE 2 "Devices on hotspot"; v1.0.63-M9N-35 CHANGE 1 "device" for "phone" in the map messages; v1.0.64-M9N-35 CHANGE 8 legs).
+     Served gzipped from flash (web_index.h, made by tools/make_web.py). No external files are needed;
+     the map uses Leaflet + OpenStreetMap only when the phone also has internet and MAP is pressed. -->
+<style>
+:root{--navy:#1A2A6C;--bg:#f4f6fb;--card:#fff;--fg:#1A2A6C;--dim:#5A6A9C;--line:#DDDDE8;--acc:#1A2A6C;--red:#b3261e;--ok:#2e7d4f;--warn:#9a6a05}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{position:sticky;top:0;background:var(--navy);z-index:5}
+.brand{display:flex;align-items:flex-end;gap:14px;padding:14px 16px 12px;max-width:900px;margin:0 auto}
+.lock{color:#fff}
+.lock .wm{font:800 30px/1 Arial Black,Arial,Helvetica,sans-serif;letter-spacing:-.5px;display:block}
+.lock hr{border:0;border-top:1px solid rgba(255,255,255,.85);margin:3px 0 4px}
+.lock .sub{display:block;font-size:8px;letter-spacing:.36em;color:rgba(255,255,255,.92)}
+.loon{width:74px;color:#fff;margin-bottom:10px;flex:none}
+.brand .ver{margin-left:auto;align-self:center;color:rgba(255,255,255,.75);font-size:11px;text-align:right}
+nav{display:flex;gap:0;overflow-x:auto;background:var(--navy);padding:0 8px;max-width:900px;margin:0 auto}
+nav button{flex:1;background:none;border:0;color:rgba(255,255,255,.65);padding:10px 6px;font-weight:700;font-size:13px;letter-spacing:.04em;border-bottom:3px solid transparent}
+nav button.on{color:#fff;border-color:#fff}
+main{padding:12px;max-width:900px;margin:0 auto}section{display:none}section.on{display:block}
+/* v1.0.80-M9N-35 CHANGE 1 — the SVGs carry a 600 unit viewBox at width:100%, so on a 1900 px window
+   the track scaled to 1876 px square and its 12 px scale text rendered at 37 px. Capping the column
+   fixes the track, the speed profile, the runs chart and the spread-out tabs at once. A phone is
+   ~390 px wide, so none of these caps bind there and the phone layout is unchanged. */
+.card{background:var(--card);border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 3px rgba(26,42,108,.08)}
+.card>b,b{color:var(--navy)}
+.row{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}.row:last-child{border:0}
+.row span:last-child{font-weight:600}
+.row span:first-child{color:var(--dim)}
+.btn{background:var(--acc);color:#fff;border:0;border-radius:999px;padding:9px 18px;font-weight:700;font-size:14px}
+.btn.g{background:#fff;color:var(--navy);box-shadow:inset 0 0 0 1.5px var(--navy)}.btn.r{background:var(--red)}.btn:disabled{opacity:.4}
+.file{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}.file:last-child{border:0}
+.file .n{flex:1;min-width:0}.file .n b{display:block}.file .n i{color:var(--dim);font-style:normal;font-size:13px}
+.file .n i.st{display:block;color:var(--fg);font-size:13px;margin-top:2px} /* v1.0.90-M9N-35 CHANGE 4 */
+.tag{background:var(--red);color:#fff;font-size:11px;padding:1px 6px;border-radius:4px;margin-left:6px;vertical-align:middle}
+svg.trk{width:100%;height:auto;max-height:70vh;background:#eef1f8;border-radius:10px;display:block}
+svg.prof{width:100%;height:110px;background:#eef1f8;border-radius:10px;display:block;margin-top:8px}
+svg.rch{width:100%;height:auto;background:#eef1f8;border-radius:10px;display:block;margin-top:8px}
+td.dim,tr.dim td{color:var(--dim)}input.cmp{width:18px;height:18px}
+#map{height:320px;border-radius:8px;margin-top:8px;display:none}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0}.stats div{background:#eef1f8;border-radius:10px;padding:7px 9px}
+.stats b{display:block;font-size:17px}.stats span{color:var(--dim);font-size:12px}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:6px 4px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}th{color:var(--dim);font-weight:600}td.best{color:var(--ok);font-weight:700}
+.scroll{overflow-x:auto}pre{white-space:pre-wrap;word-break:break-word;font-size:12px;margin:0}
+.msg{color:var(--dim);font-size:13px;margin:6px 0}.err{color:var(--red)}
+/* v1.0.83-M9N-35 — crosshair, speed-band legend. touch-action:pan-y keeps vertical page scroll
+   working over a chart while a sideways drag moves the crosshair. */
+svg.trk,svg.prof{touch-action:pan-y}
+.ch{stroke:var(--navy);stroke-width:1;vector-effect:non-scaling-stroke;pointer-events:none}
+.chd{fill:#fff;stroke:var(--navy);stroke-width:2;pointer-events:none}
+.band{display:flex;align-items:center;gap:6px;margin:6px 0 0;font-size:11px;color:var(--dim)}
+.band .ramp{display:flex;border-radius:2px;overflow:hidden}
+.band .ramp em{width:16px;height:6px;display:block}
+#vRead{min-height:18px;font-variant-numeric:tabular-nums}
+footer{text-align:center;color:var(--dim);font-size:12px;padding:4px 12px 18px}
+footer a{color:var(--navy);font-weight:600;text-decoration:none;border-bottom:1px solid #b9c2dd}
+footer .ln2{display:block;margin-top:4px}
+progress{width:100%;height:16px;margin-top:8px}
+</style></head><body>
+<header><div class="brand">
+<span class="lock"><span class="wm">.altura</span><hr><span class="sub">RALLY ENGINEERING</span></span>
+<svg class="loon" viewBox="0 0 109 37" fill="currentColor" fill-rule="evenodd" aria-hidden="true"><path d="M83 2L91 2L91 3L94 3L94 4L95 4L95 3L102 3L102 2L110 2L109 4L106 4L106 5L103 5L103 6L100 6L100 7L96 8L96 9L95 9L93 12L91 12L91 13L88 15L89 25L90 25L90 27L93 29L93 31L95 32L95 34L96 34L96 38L2 38L3 36L7 35L7 34L4 34L4 33L8 32L8 31L17 30L18 28L20 28L20 27L22 27L22 26L24 26L24 25L26 25L26 24L33 23L33 22L37 22L37 21L56 20L56 21L62 21L62 22L69 23L69 24L77 24L77 25L78 25L78 19L77 19L77 16L76 16L76 13L75 13L75 12L76 12L76 8L77 8L77 7L78 7L78 6L79 6L81 3L83 3Z M86.95 4 a1.05 1.05 0 1 0 .01 0Z"/></svg>
+<span class="ver" id="ver"></span></div>
+<nav><button data-s="st" class="on">STATUS</button><button data-s="rides">RIDES</button><button data-s="runs">RUNS</button><button data-s="fw">FIRMWARE</button></nav></header>
+<main>
+<section id="st" class="on"><div class="card" id="stCard"><div class="msg">Loading...</div></div>
+<div class="card"><b>Restart log</b><pre id="rlog" class="msg"></pre></div></section>
+<section id="rides"><div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><b>GPX files</b>
+<span><button class="btn r" id="delAll">DELETE ALL</button></span></div><div id="files" class="msg">Loading...</div></div>
+<div class="card" id="viewer" style="display:none"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b id="vName"></b>
+<span><button class="btn g" id="mapBtn">MAP</button> <button class="btn g" id="vClose">CLOSE</button></span></div>
+<div class="stats" id="vStats"></div><div id="vSvg"></div><div id="map"></div><div id="vBand"></div><div id="vProf"></div><div class="msg" id="vRead"></div><div class="msg" id="vMsg"></div>
+<div id="legs"></div></div></section>
+<section id="runs"><div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><b>Acceleration runs</b>
+<button class="btn r" id="runsClear">DELETE HISTORY</button></div><div id="runsBody" class="msg">Loading...</div></div>
+<div class="card" id="rChart" style="display:none"><div style="display:flex;justify-content:space-between;align-items:center"><b>Speed</b><button class="btn g" id="rcClose">CLOSE</button></div>
+<div id="rcSvg"></div><div class="msg" id="rcMsg"></div></div></section>
+<section id="fw"><div class="card"><div class="row"><span>Running</span><span id="fwVer"></span></div><div class="row"><span>Slot</span><span id="fwPart"></span></div>
+<p class="msg">Choose an Altura firmware file (.bin) for this unit &mdash; an M9N-35-GPX build, matching the one shown above.
+It is written to the spare slot; the unit restarts into it and keeps it once it has run for 15 s. If the new firmware fails
+before that, the unit goes back to the one running now. Do this parked.</p>
+<input type="file" id="fwFile" accept=".bin"><p><button class="btn" id="fwGo" disabled>UPLOAD</button></p>
+<progress id="fwProg" max="100" value="0" style="display:none"></progress><div class="msg" id="fwMsg"></div></div></section>
+</main>
+<footer>Altura Rally Engineering<span class="ln2">View rides in <a href="https://www.gpxsee.org/" target="_blank" rel="noopener noreferrer">GPXSee</a> &mdash; free, for desktop and <a href="https://play.google.com/store/apps/details?id=org.gpxsee.gpxsee" target="_blank" rel="noopener noreferrer">Android</a></span></footer>
+<script>
+"use strict";
+const $=s=>document.querySelector(s),el=(t,a={},...c)=>{const e=document.createElement(t);for(const k in a){if(a[k]==null||a[k]===false)continue;if(k=="class")e.className=a[k];else if(k.startsWith("on"))e[k]=a[k];else e.setAttribute(k,a[k])}for(const x of c)e.append(x);return e};
+let ST={unit:"mph"},recName="";
+const KMH_MPH=1.609344;
+const spdU=()=>ST.unit=="kmh"?"km/h":"mph",distU=()=>ST.unit=="kmh"?"km":"mi";
+const spd=k=>ST.unit=="kmh"?k:k/KMH_MPH,dist=m=>ST.unit=="kmh"?m/1000:m/1609.344;
+/* v1.0.82-M9N-35 BUG FIX 1 — elevation followed neither helper: it was hardcoded metres. */
+const elevU=()=>ST.unit=="kmh"?"m":"ft",elev=m=>ST.unit=="kmh"?m:m*3.28084;
+/* v1.0.82-M9N-35 BUG FIX 2 — scale bar for the track. Metric keeps the power of ten it always used;
+   imperial walks a 1-2-5 ladder in feet, then miles. Returns [metres, label]. */
+const SCALE_FT=[[50,"50 ft"],[100,"100 ft"],[200,"200 ft"],[500,"500 ft"],[1000,"1000 ft"],[2000,"2000 ft"],[5280,"1 mi"],[10560,"2 mi"],[26400,"5 mi"],[52800,"10 mi"],[105600,"20 mi"],[264000,"50 mi"]];
+function scaleBar(t){if(ST.unit=="kmh"){const m=Math.pow(10,Math.floor(Math.log10(t)));return[m,m>=1000?m/1000+" km":m+" m"]}
+ let p=SCALE_FT[0];for(const c of SCALE_FT)if(c[0]*0.3048<=t)p=c;return[p[0]*0.3048,p[1]]}
+const fmtSize=b=>b>1048576?(b/1048576).toFixed(1)+" MB":b>1024?(b/1024).toFixed(0)+" kB":b+" B";
+const fmtDur=s=>{s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return(h?h+":":"")+String(m).padStart(h?2:1,"0")+":"+String(x).padStart(2,"0")};
+function nameDate(n){const m=/^(\d{4})(\d\d)(\d\d)_(\d\d)(\d\d)(\d\d)/.exec(n);if(!m)return n;const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5],+m[6]));return d.toLocaleString([], {dateStyle:"medium",timeStyle:"short"})}
+/* v1.0.88-M9N-35 CHANGE 5 — every request carries X-Altura; the unit refuses a POST without it, which keeps a
+   hostile page on a phone that has both the hotspot and mobile data from deleting rides (custom header = CORS preflight = 404) */
+async function api(p,o){o=Object.assign({},o||{});o.headers=Object.assign({"X-Altura":"1"},o.headers||{});const r=await fetch(p,o);if(!r.ok)throw new Error(r.status+" "+(await r.text()));return r}
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{document.querySelectorAll("nav button,section").forEach(x=>x.classList.remove("on"));b.classList.add("on");$("#"+b.dataset.s).classList.add("on");
+ if(b.dataset.s=="rides")loadFiles();if(b.dataset.s=="runs")loadRuns();if(b.dataset.s=="st")loadStatus()});
+/* ---------- status ---------- */
+async function loadStatus(){try{ST=await (await api("/api/status")).json();}catch(e){$("#stCard").innerHTML='<div class="err">'+e.message+"</div>";return}
+ $("#ver").textContent=ST.ver;$("#fwVer").textContent=ST.ver;$("#fwPart").textContent=ST.part+(ST.pending?" (not confirmed yet)":"");recName=ST.file||"";
+ const rows=[["Logger",ST.log],["File",ST.file||"-"],["Points in file",ST.pts],["Card",ST.sd?ST.card_free_mb+" MB free of "+ST.card_mb+" MB":"no card"],
+  ["Logging",ST.full?"off: card full (delete rides)":ST.logon===false?"off":"on"], /* v1.0.88-M9N-35 CHANGE 3 */["Dropped / write errors",ST.drops+" / "+ST.errs],["Devices on hotspot",ST.clients],["Up",fmtDur(ST.up)],["RAM free (lowest)",(ST.free/1024).toFixed(1)+" kB ("+(ST.min/1024).toFixed(1)+" kB)"],["Units",spdU()]];
+ const c=$("#stCard");c.innerHTML="";for(const[k,v]of rows)c.append(el("div",{class:"row"},el("span",{},k),el("span",{},String(v))));
+ try{$("#rlog").textContent=await (await api("/api/log")).text()}catch(e){$("#rlog").textContent=e.message}}
+/* ---------- rides ---------- */
+async function loadFiles(){const box=$("#files");if(ST.sd===false){box.className="msg";box.textContent="No SD card in the unit: no rides.";return}let j;try{j=await (await api("/api/files")).json()}catch(e){box.innerHTML='<span class="err">'+e.message+"</span>";return}
+ recName=j.rec||"";const gpx=j.files.filter(f=>f.n.endsWith(".gpx")).sort((a,b)=>a.n<b.n?1:-1);box.innerHTML="";box.className="";
+ if(!gpx.length){box.className="msg";box.textContent="No GPX files yet.";return}
+ const items=[]; /* v1.0.90-M9N-35 CHANGE 4 */
+ for(const f of gpx){const rec=recName.endsWith("/"+f.n);const st=el("i",{class:"st"},rec?"recording":"\u2026");if(!rec)items.push({n:f.n,s:f.s,el:st});
+  box.append(el("div",{class:"file"},el("div",{class:"n"},el("b",{},nameDate(f.n)),el("i",{},f.n+"  "+fmtSize(f.s)),rec?el("span",{class:"tag"},"REC"):"",st),
+   el("button",{class:"btn g vw",onclick:()=>openRide(f.n)},"VIEW"), /* v1.0.90-M9N-35 CHANGE 5 — through the URL hash */
+   el("a",{class:"btn g",href:"/dl?f="+encodeURIComponent(f.n)+"&a=1",style:"text-decoration:none"},"↓"),
+   el("button",{class:"btn r",disabled:rec?"":null,onclick:()=>del(f.n)},"DEL")))}
+ listStats(items); /* v1.0.90-M9N-35 CHANGE 4 */
+}
+async function del(n){if(!confirm("Delete "+n+" from the card?"))return;try{await api("/api/del?f="+encodeURIComponent(n),{method:"POST"});loadFiles()}catch(e){alert(e.message)}}
+$("#delAll").onclick=async()=>{if(!confirm("Delete ALL GPX rides from the card? The file being recorded is kept. This cannot be undone."))return;try{const n=await (await api("/api/delall",{method:"POST"})).text();alert(n+" file(s) deleted.");loadFiles()}catch(e){alert(e.message)}};
+let track=null,lmap=null,trackVmax=0,mapOn=false;
+/* v1.0.83-M9N-35 CHANGE 4 — crosshair state for the open ride. */
+let CH={};const chReset=()=>{CH={pts:null,D:0,trk:null,spd:null,ele:null,mk:null}};chReset();
+function hav(a,b){const R=6371008.8,r=Math.PI/180,dl=(b[0]-a[0])*r,dn=(b[1]-a[1])*r,x=Math.sin(dl/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dn/2)**2;return 2*R*Math.atan2(Math.sqrt(x),Math.sqrt(1-x))}
+/* v1.0.88-M9N-35 CHANGE 1 — a ride whose last flush was cut short (power off mid-write) has no closing tags; the
+   unit repairs those at its next mount, but a file downloaded before that, or one copied off the card, is read here
+   anyway: cut after the last complete <trkpt>, close the document, parse again. gpxRepaired tells the viewer. */
+let gpxRepaired=false;
+function parseGpx(txt){gpxRepaired=false;let d=new DOMParser().parseFromString(txt,"application/xml");
+ if(d.getElementsByTagName("parsererror").length){const i=txt.lastIndexOf("</trkpt>");if(i<0)return[];
+  d=new DOMParser().parseFromString(txt.slice(0,i+8)+"\n</trkseg></trk></gpx>\n","application/xml");if(d.getElementsByTagName("parsererror").length)return[];gpxRepaired=true}
+ const segs=[];
+ for(const s of d.getElementsByTagName("trkseg")){const pts=[];for(const p of s.getElementsByTagName("trkpt")){const t=p.getElementsByTagName("time")[0],e=p.getElementsByTagName("ele")[0],g=p.getElementsByTagName("gpxtpx:speed")[0],v=p.getElementsByTagName("altura:spd_kmh")[0],k=p.getElementsByTagName("type")[0];
+  pts.push({lat:+p.getAttribute("lat"),lon:+p.getAttribute("lon"),t:t?Date.parse(t.textContent):NaN,ele:e?+e.textContent:NaN,v:g?+g.textContent*3.6:v?+v.textContent:NaN,k:k?k.textContent:""})}if(pts.length)segs.push(pts)}return segs}
+/* v1.0.90-M9N-35 CHANGE 1 — climb the way cyd-gps counts it: altitude smoothed over ELE_SMOOTH points, a rise
+   counted only once the smoothed value is ELE_HYST_M above the last reference, and the reference follows a fall of
+   the same size. The old rule (every rise over 2 m above the running low, reset on any dip) summed GPS altitude
+   noise: on synthetic flat data with 1.5 m noise at 5 Hz it reported about 2,100 m of climb per 10 minutes. */
+const ELE_SMOOTH=5,ELE_HYST_M=5;
+function climb(segs){let gain=0;for(const pts of segs){const e=pts.map(p=>p.ele).filter(x=>!isNaN(x));if(e.length<2)continue;
+  const h=ELE_SMOOTH>>1,at=j=>e[Math.min(e.length-1,Math.max(0,j))];const sm=e.map((_,i)=>{let a=0;for(let j=i-h;j<=i+h;j++)a+=at(j);return a/(2*h+1)});
+  let ref=sm[0];for(const x of sm){if(x>=ref+ELE_HYST_M){gain+=x-ref;ref=x}else if(x<=ref-ELE_HYST_M)ref=x}}return gain}
+/* v1.0.90-M9N-35 CHANGE 4 — one place computes a ride's numbers, for the viewer and for the RIDES list. Sets p.d
+   (cumulative distance) on every point, which the crosshair searches on (v1.0.83). */
+function rideStats(segs){let d=0,mv=0,vmax=0;
+ for(const s of segs)for(let i=0;i<s.length;i++){const p=s[i];if(i){const st=hav([s[i-1].lat,s[i-1].lon],[p.lat,p.lon]);d+=st;const dt=(p.t-s[i-1].t)/1000;if(dt>0&&st/dt>0.8)mv+=dt}p.d=d;if(p.v>vmax)vmax=p.v}
+ const all=segs.flat();return {d,mv,vmax,gain:climb(segs),dur:all.length?(all[all.length-1].t-all[0].t)/1000:0,n:all.length}}
+const avgSpd=r=>r.mv>0?spd(r.d/r.mv*3.6):0;
+function statsRows(r){return [[dist(r.d).toFixed(2)+" "+distU(),"distance"],[fmtDur(r.dur),"elapsed"],[fmtDur(r.mv),"moving"],[spd(r.vmax).toFixed(0)+" "+spdU(),"max"],[avgSpd(r).toFixed(0)+" "+spdU(),"avg moving"],[Math.round(elev(r.gain))+" "+elevU(),"climb"]]}
+function statsLine(r){return dist(r.d).toFixed(1)+" "+distU()+" \u00b7 "+fmtDur(r.mv)+" moving \u00b7 "+avgSpd(r).toFixed(0)+" avg \u00b7 "+spd(r.vmax).toFixed(0)+" max "+spdU()+" \u00b7 "+Math.round(elev(r.gain))+" "+elevU()+" climb"}
+/* v1.0.90-M9N-35 CHANGE 4 — every ride download goes through this queue: the unit refuses a second transfer below
+   its heap floor, so the list's background fetches and VIEW must never overlap. */
+let dlQ=Promise.resolve();function dlSerial(fn){const p=dlQ.then(fn,fn);dlQ=p.then(()=>{},()=>{});return p}
+/* v1.0.90-M9N-35 CHANGE 4 — distance, moving time, average, max and climb on every row of the RIDES list, as
+   cyd-gps shows them: each file is fetched once (newest first, one at a time) and its numbers kept in localStorage
+   under name:size, so a reload costs nothing and a file that grew (the one being recorded) is read again. */
+let listGen=0;
+async function listStats(items){const gen=++listGen;for(const it of items){if(gen!==listGen)return;const key="st:"+it.n+":"+it.s;let r=null;try{r=JSON.parse(localStorage.getItem(key))}catch(e){}
+ if(!r||typeof r.d!="number"){try{const txt=await dlSerial(async()=>(await api("/dl?f="+encodeURIComponent(it.n))).text());const segs=parseGpx(txt);
+   if(!segs.length){if(gen===listGen)it.el.textContent="no points";continue}const f=rideStats(segs);r={d:f.d,mv:f.mv,vmax:f.vmax,gain:f.gain,dur:f.dur};
+   try{for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&k.startsWith("st:"+it.n+":")&&k!==key)localStorage.removeItem(k)}localStorage.setItem(key,JSON.stringify(r))}catch(e){}}
+  catch(e){if(gen===listGen)it.el.textContent="";continue}}
+ if(gen===listGen)it.el.textContent=statsLine(r)}}
+let viewCtl=null; /* v1.0.58-M9N-35 CHANGE 2 — one ride download at a time: overlapping ones took the unit's free RAM to 2 KB */
+const viewBtns=on=>document.querySelectorAll("#files .file button.vw").forEach(b=>b.disabled=!on);
+async function view(n){if(viewCtl)viewCtl.abort();viewCtl=new AbortController();const sig=viewCtl.signal;viewBtns(false);try{await view1(n,sig)}finally{if(!sig.aborted)viewBtns(true)}}
+async function view1(n,sig){$("#viewer").style.display="block";$("#vName").textContent=nameDate(n);$("#vMsg").textContent="Loading "+n+"...";$("#vSvg").innerHTML="";$("#vProf").innerHTML="";$("#vStats").innerHTML="";$("#legs").innerHTML="";$("#vBand").innerHTML="";$("#map").style.display="none";$("#vSvg").style.display="";
+ $("#mapBtn").textContent="MAP";mapOn=false;if(lmap){lmap.remove();lmap=null} /* v1.0.86-M9N-35 — a map built for the previous ride */
+ $("#vRead").textContent="";chReset();
+ let txt;try{txt=await dlSerial(async()=>(await api("/dl?f="+encodeURIComponent(n),{signal:sig})).text())}catch(e){if(!sig.aborted)$("#vMsg").textContent=e.message;return} /* v1.0.90-M9N-35 CHANGE 4 — queued */
+ const segs=parseGpx(txt);track=segs;const all=segs.flat();if(!all.length){$("#vMsg").textContent="No points in this file yet.";return}
+ const R=rideStats(segs); /* v1.0.90-M9N-35 CHANGE 1 / 4 — was an inline loop with the old climb rule */
+ const st=statsRows(R);
+ $("#vStats").innerHTML="";for(const[a,b]of st)$("#vStats").append(el("div",{},el("b",{},a),el("span",{},b)));
+ trackVmax=R.vmax;CH.pts=all;CH.D=R.d;
+ drawTrack(segs,R.vmax);drawProf(all,R.d,R.vmax);showLegs(segs,n);chBind();
+ $("#vMsg").textContent=(gpxRepaired?"This file was cut short (power off while recording); read up to its last complete point. ":"")+all.length+" points in "+segs.length+" segment"+(segs.length>1?"s":"")+". Tap or drag a chart to read a point. MAP needs internet on the device."; /* v1.0.88-M9N-35 CHANGE 1 */$("#viewer").scrollIntoView({behavior:"smooth"})}
+const NS="http://www.w3.org/2000/svg",sv=(t,a)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);return e};
+/* v1.0.83-M9N-35 CHANGE 3 — the track is drawn in six speed bands, red slow to green fast. The band is
+   taken from a 5 point moving average, not the raw sample: an unsmoothed trace crosses band edges
+   constantly and would emit one SVG element per point. Banding on the average cuts that several fold:
+   measured 81 polylines for 1800 clean points and 827 for 11000 noisy ones. That is what keeps a long
+   file drawable on a phone, and it costs nothing — an 11000 point file draws in the same time as it
+   did unbanded in v1.0.82, because the download and the XML parse dominate. */
+const BANDS=["#b3261e","#d4601f","#e0941a","#a8ad22","#5aa03a","#2e7d4f"];
+const bandOf=(v,vm)=>isNaN(v)?0:Math.max(0,Math.min(5,Math.floor(v/(vm||1)*6)));
+function smoothV(g){const o=new Array(g.length);for(let i=0;i<g.length;i++){let t=0,n=0;
+  for(let j=Math.max(0,i-2),e=Math.min(g.length-1,i+2);j<=e;j++)if(!isNaN(g[j].v)){t+=g[j].v;n++}
+  o[i]=n?t/n:NaN}return o}
+/* [[band, points], ...] — one entry per contiguous run of the same band; runs overlap by one point so
+   the drawn line has no gaps at a band change. */
+function bandRuns(g,vm){const out=[];if(g.length<2)return out;const sm=smoothV(g);let st=0,cur=bandOf(sm[0],vm);
+ for(let i=1;i<=g.length;i++){const b=i<g.length?bandOf(sm[i],vm):-1;
+  if(b!==cur){const q=g.slice(st,Math.min(i+1,g.length));if(q.length>1)out.push([cur,q]);st=i;cur=b}}
+ return out}
+function drawTrack(segs,vmax){const all=segs.flat();let la0=1e9,la1=-1e9,lo0=1e9,lo1=-1e9;for(const p of all){la0=Math.min(la0,p.lat);la1=Math.max(la1,p.lat);lo0=Math.min(lo0,p.lon);lo1=Math.max(lo1,p.lon)}
+ const kx=Math.cos((la0+la1)/2*Math.PI/180),W=600,P=14,wx=(lo1-lo0)*kx||1e-6,wy=(la1-la0)||1e-6,sc=(W-2*P)/Math.max(wx,wy),H=Math.max(160,Math.round(wy*sc+2*P));
+ const xy=p=>[P+(p.lon-lo0)*kx*sc+((W-2*P)-wx*sc)/2,H-P-(p.lat-la0)*sc-((H-2*P)-wy*sc)/2];const s=sv("svg",{viewBox:"0 0 "+W+" "+H,class:"trk"});
+ for(const g of segs)for(const[b,q]of bandRuns(g,vmax))s.append(sv("polyline",{points:q.map(p=>xy(p).map(v=>v.toFixed(1)).join(",")).join(" "),fill:"none",stroke:BANDS[b],"stroke-width":3,"stroke-linejoin":"round","stroke-linecap":"round"}));
+ /* v1.0.83-M9N-35 CHANGE 1 — the unit has always written <type>stop</type>; nothing drew it until now. */
+ for(const p of all)if(p.k=="stop"){const c=xy(p);s.append(sv("circle",{cx:c[0].toFixed(1),cy:c[1].toFixed(1),r:3.5,fill:"#fff",stroke:"#1A2A6C","stroke-width":1.5}))}
+ const a=xy(all[0]),b=xy(all[all.length-1]);s.append(sv("circle",{cx:a[0],cy:a[1],r:6,fill:"#2e9e5b"}));s.append(sv("circle",{cx:b[0],cy:b[1],r:6,fill:"#b3261e"}));
+ const sb=scaleBar(Math.max(wx,wy)*111320/4),len=sb[0]/111320*sc;s.append(sv("line",{x1:P,y1:H-6,x2:P+len,y2:H-6,stroke:"#1A2A6C","stroke-width":2}));
+ const tx=sv("text",{x:P+len+6,y:H-2,fill:"#5A6A9C","font-size":12});tx.textContent=sb[1];s.append(tx);
+ const dot=sv("circle",{class:"chd",cx:0,cy:0,r:5,style:"display:none"});s.append(dot);$("#vSvg").append(s);
+ /* pre-projected points: the track crosshair scans for the nearest one on every pointer move, and a
+    plain array read keeps that cheap even on a file with thousands of points. */
+ CH.trk={svg:s,xy,dot,W,H,pxy:all.map(xy)};
+ const ramp=el("span",{class:"ramp"});for(let i=0;i<6;i++)ramp.append(el("em",{style:"background:"+BANDS[i]}));
+ /* v1.0.86-M9N-35 CHANGE 1 — the ramp lives outside #vSvg now: the map is banded too, and MAP hides
+    the SVG, which would take a legend inside it down with the track. */
+ $("#vBand").append(el("div",{class:"band"},"speed  0",ramp,spd(vmax).toFixed(0)+" "+spdU()))}
+/* v1.0.83-M9N-35 CHANGE 2 — one builder for both profiles. Speed is scaled from zero; elevation from its
+   own minimum, because today's ride spans 844-863 ft and on a zero based axis that is a flat line.
+   vals are already in display units. Returns the pieces the crosshair needs. */
+function profSvg(vals,d,lo,hi,col){const W=600,H=110;if(!(hi-lo>1e-9))hi=lo+1;
+ const s=sv("svg",{viewBox:"0 0 "+W+" "+H,class:"prof",preserveAspectRatio:"none"});
+ const X=x=>x/(d||1)*W,Y=v=>H-4-(v-lo)/(hi-lo)*(H-20);
+ s.append(sv("polyline",{points:vals.filter(v=>!isNaN(v[1])).map(v=>X(v[0]).toFixed(1)+","+Y(v[1]).toFixed(1)).join(" "),fill:"none",stroke:col,"stroke-width":2,"vector-effect":"non-scaling-stroke"}));
+ const ln=sv("line",{class:"ch",x1:0,y1:0,x2:0,y2:H,style:"display:none"});s.append(ln);
+ return{svg:s,ln,X,W,H}}
+function drawProf(all,d,vmax){if(all.length<2)return;
+ const a=profSvg(all.map(p=>[p.d,spd(p.v)]),d,0,spd(vmax),"#c98a12");CH.spd=a;
+ $("#vProf").append(el("div",{class:"msg",style:"margin:8px 0 2px"},"speed, max "+spd(vmax).toFixed(0)+" "+spdU()),a.svg);
+ let lo=Infinity,hi=-Infinity,n=0;for(const p of all)if(!isNaN(p.ele)){const e=elev(p.ele);if(e<lo)lo=e;if(e>hi)hi=e;n++}
+ if(n<2)return;
+ const b=profSvg(all.map(p=>[p.d,isNaN(p.ele)?NaN:elev(p.ele)]),d,lo,hi,"#2e7d4f");CH.ele=b;
+ $("#vProf").append(el("div",{class:"msg",style:"margin:10px 0 2px"},"elevation, "+Math.round(lo)+" to "+Math.round(hi)+" "+elevU()),b.svg)}
+/* v1.0.83-M9N-35 CHANGE 4 — tap or drag the track or either profile to read the ride at that point.
+   The profiles map x straight to distance and binary search it; the track has no such ordering, so it
+   scans the pre-projected points for the nearest one. */
+function chFind(dm){const a=CH.pts;let lo=0,hi=a.length-1;while(lo<hi){const m=(lo+hi)>>1;if(a[m].d<dm)lo=m+1;else hi=m}
+ if(lo>0&&Math.abs(a[lo-1].d-dm)<Math.abs(a[lo].d-dm))lo--;return lo}
+/* v1.0.87-M9N-35 CHANGE 1 — nearest recorded point to a tapped position on the map. The track SVG can
+   scan its cached screen coordinates; the map reprojects on every zoom, so this works in lat/lon with
+   a cos(lat) correction on longitude. Called once per click, so a linear scan is free. */
+function chNearLatLng(lat,lon){const a=CH.pts;if(!a||!a.length)return -1;
+ const kx=Math.cos(lat*Math.PI/180);let best=-1,bd=Infinity;
+ for(let i=0;i<a.length;i++){const dy=a[i].lat-lat,dx=(a[i].lon-lon)*kx,d=dx*dx+dy*dy;if(d<bd){bd=d;best=i}}
+ return best}
+function chShow(i){const p=CH.pts&&CH.pts[i];if(!p)return;
+ for(const c of[CH.spd,CH.ele])if(c){const x=c.X(p.d).toFixed(1);c.ln.setAttribute("x1",x);c.ln.setAttribute("x2",x);c.ln.style.display=""}
+ if(CH.trk){const q=CH.trk.pxy[i];if(q){CH.trk.dot.setAttribute("cx",q[0].toFixed(1));CH.trk.dot.setAttribute("cy",q[1].toFixed(1));CH.trk.dot.style.display=""}}
+ if(lmap&&CH.mk){CH.mk.setLatLng([p.lat,p.lon]);
+  /* v1.0.87-M9N-35 CHANGE 2 — panInside does nothing while the marker is comfortably on screen, so at
+     the fit-to-ride zoom this never fires and the map holds still, as Strava and GPXSee do. It only
+     acts once zoomed in, where the marker would otherwise scrub straight out of view. animate:false:
+     an animated pan per pointermove would queue up during a drag. */
+  if(mapOn)lmap.panInside([p.lat,p.lon],{padding:[40,40],animate:false})}
+ const t0=CH.pts[0].t,dt=p.t-t0;
+ $("#vRead").textContent=dist(p.d).toFixed(2)+" "+distU()+"  \u00b7  "+spd(p.v).toFixed(0)+" "+spdU()
+  +(isNaN(p.ele)?"":"  \u00b7  "+Math.round(elev(p.ele))+" "+elevU())+(isNaN(dt)?"":"  \u00b7  "+fmtDur(dt/1000))}
+function chBind(){const hit=(c,trk)=>e=>{const r=c.svg.getBoundingClientRect();if(!r.width||!CH.pts)return;
+  if(trk){const vx=(e.clientX-r.left)/r.width*c.W,vy=(e.clientY-r.top)/r.height*c.H,a=c.pxy;
+   let best=0,bd=Infinity;for(let i=0;i<a.length;i++){const dx=a[i][0]-vx,dy=a[i][1]-vy,q=dx*dx+dy*dy;if(q<bd){bd=q;best=i}}chShow(best)}
+  else chShow(chFind(Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*CH.D))};
+ for(const[c,trk]of[[CH.trk,1],[CH.spd,0],[CH.ele,0]]){if(!c)continue;const h=hit(c,trk);
+  c.svg.addEventListener("pointerdown",h);c.svg.addEventListener("pointermove",e=>{if(e.buttons||e.pointerType=="touch")h(e)})}}
+/* v1.0.64-M9N-35 CHANGE 8 — legs: the unit breaks the track at every stop of 20 s or more, so each <trkseg> is
+   one stretch of driving. A leg that begins with a TRIP-reset point (<type>trip0</type>) after a standing start
+   is most likely a stage. Each leg can be saved on its own as a GPX for Strava. */
+function legStats(g){let d=0,vmax=0;for(let i=1;i<g.length;i++){d+=hav([g[i-1].lat,g[i-1].lon],[g[i].lat,g[i].lon]);}
+ for(const p of g)if(p.v>vmax)vmax=p.v;const dur=(g[g.length-1].t-g[0].t)/1000;return{d,vmax,dur}}
+function legGpx(g,name){const esc=x=>String(x).replace(/[<&]/g,c=>c=="<"?"&lt;":"&amp;");
+ let o='<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Altura" xmlns="http://www.topografix.com/GPX/1/1" xmlns:gpxtpx="http://www.garmin.com/xmlschemas/TrackPointExtension/v2">\n<trk><name>'+esc(name)+'</name><trkseg>\n';
+ for(const p of g){o+='<trkpt lat="'+p.lat.toFixed(7)+'" lon="'+p.lon.toFixed(7)+'">'+(isNaN(p.ele)?"":"<ele>"+p.ele.toFixed(1)+"</ele>")+
+  (isNaN(p.t)?"":"<time>"+new Date(p.t).toISOString().replace(/\.(\d\d\d)Z$/,".$1Z")+"</time>")+
+  (isNaN(p.v)?"":'<extensions><gpxtpx:TrackPointExtension><gpxtpx:speed>'+(p.v/3.6).toFixed(2)+'</gpxtpx:speed></gpxtpx:TrackPointExtension></extensions>')+"</trkpt>\n"}
+ return o+"</trkseg></trk></gpx>\n"}
+function showLegs(segs,fname){const box=$("#legs");box.innerHTML="";if(segs.length<2&&!segs.some(g=>g.some(p=>p.k=="trip0")))return;
+ box.append(el("p",{class:"msg"},"Legs — the track is broken at every stop of 20 s or more."));
+ const tb=el("table");tb.append(el("tr",{},el("th",{},"#"),el("th",{},"start"),el("th",{},"distance"),el("th",{},"time"),el("th",{},"max"),el("th",{},"")));
+ segs.forEach((g,i)=>{if(g.length<2)return;const st=legStats(g),stage=g[0].k=="trip0";
+  const name=fname.replace(/\.gpx$/,"")+"_leg"+(i+1)+(stage?"_stage":"");
+  tb.append(el("tr",{},el("td",{},String(i+1)+(stage?" ★":"")),el("td",{},new Date(g[0].t).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})),
+   el("td",{},dist(st.d).toFixed(2)+" "+distU()),el("td",{},fmtDur(st.dur)),el("td",{},spd(st.vmax).toFixed(0)+" "+spdU()),
+   el("td",{},el("button",{class:"btn g",onclick:()=>{const b=new Blob([legGpx(g,name)],{type:"application/gpx+xml"}),u=URL.createObjectURL(b),a=el("a",{href:u,download:name+".gpx"});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000)}},"↓"))))});
+ box.append(el("div",{class:"scroll"},tb),el("p",{class:"msg"},"★ a leg that starts with a TRIP reset: most likely a stage."))}
+/* v1.0.90-M9N-35 CHANGE 5 — the open ride lives in the URL hash (#r=<file>), as cyd-gps does it, so the phone's
+   back gesture closes the viewer instead of leaving the page, and a reload or a shared link reopens the ride.
+   VIEW sets the hash; the hashchange handler opens; CLOSE steps back in the history when the hash is a ride. */
+let vShown="",vPushed=false; /* vPushed: this page put the ride hash on the history, so back() lands on the list */
+function vHide(){if(viewCtl){viewCtl.abort();viewCtl=null;viewBtns(true)}$("#viewer").style.display="none";mapShow(false);vShown=""}
+function openRide(n){vPushed=true;if(location.hash=="#r="+n)view(n);else location.hash="r="+n}
+function route(){const m=/^#r=([A-Za-z0-9_.-]+\.gpx)$/.exec(location.hash);
+ if(!m){if($("#viewer").style.display!="none")vHide();return}
+ const b=document.querySelector('nav button[data-s="rides"]');if(!b.classList.contains("on"))b.click();
+ if(m[1]!==vShown){vShown=m[1];view(m[1])}}
+window.addEventListener("hashchange",route);
+$("#vClose").onclick=()=>{if(vPushed&&/^#r=/.test(location.hash))history.back();else{history.replaceState(null,"",location.pathname+location.search);vHide()}}; /* opened from a link: no entry to go back to */
+function loadLeaflet(){return new Promise(res=>{if(window.L)return res(true);const c=el("link",{rel:"stylesheet",href:"https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"});document.head.append(c);
+ const j=el("script",{src:"https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"});j.onload=()=>res(true);j.onerror=()=>res(false);document.head.append(j);setTimeout(()=>res(!!window.L),8000)})}
+/* v1.0.86-M9N-35 CHANGE 1 — MAP swaps the basemap into the track's slot instead of appending a second
+ view of the same ride underneath it, which is what every GPS tool does and what v1.0.83-M9N-35 did not.
+ The SVG is not replaced, only hidden: served from the unit's own hotspot there is no route to the tile
+ server, so the drawing is the view that always works and the map is the upgrade when a phone has data. */
+function mapShow(on){const m=$("#map"),t=$("#vSvg").querySelector("svg.trk");
+ if(on){/* measure the slot the track is using BEFORE hiding it, so the card does not jump */
+  if(t){const h=Math.round(t.getBoundingClientRect().height);if(h>120)m.style.height=h+"px"}
+  $("#vSvg").style.display="none";m.style.display="block"}
+ else{m.style.display="none";$("#vSvg").style.display=""}
+ $("#mapBtn").textContent=on?"TRACK":"MAP";mapOn=on}
+/* v1.0.87-M9N-35 CHANGE 1 — every path and marker is interactive:false. Leaflet paths capture clicks by
+   default and stop them reaching the map, so the obvious gesture — tapping the track itself — would do
+   nothing. With them inert, every click lands on the map handler below.
+   Click places the crosshair; drag still pans. Drag cannot scrub here the way it does on the track SVG:
+   the map needs the drag gesture for panning, and taking it would cost more than it gained. */
+function mapBuild(){const all=track.flat();
+ lmap=L.map($("#map"));L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"&copy; OpenStreetMap"}).addTo(lmap);
+ /* v1.0.83-M9N-35 — the map gets the same speed bands, stop markers and crosshair as the track SVG. */
+ const pl=L.polyline(track.map(g=>g.map(p=>[p.lat,p.lon])),{opacity:0,interactive:false}).addTo(lmap);
+ for(const g of track)for(const[b,q]of bandRuns(g,trackVmax))L.polyline(q.map(p=>[p.lat,p.lon]),{color:BANDS[b],weight:4,interactive:false}).addTo(lmap);
+ for(const p of all)if(p.k=="stop")L.circleMarker([p.lat,p.lon],{radius:4,color:"#1A2A6C",fillColor:"#fff",fillOpacity:1,weight:1.5,interactive:false}).addTo(lmap);
+ CH.mk=L.circleMarker([all[0].lat,all[0].lon],{radius:6,color:"#1A2A6C",fillColor:"#fff",fillOpacity:1,weight:2,interactive:false}).addTo(lmap);
+ lmap.on("click",e=>{const i=chNearLatLng(e.latlng.lat,e.latlng.lng);if(i>=0)chShow(i)});
+ lmap.fitBounds(pl.getBounds(),{padding:[16,16]})}
+$("#mapBtn").onclick=async()=>{if(!track)return;
+ if(mapOn){mapShow(false);return}
+ $("#vMsg").textContent="Loading the map...";
+ if(!await loadLeaflet()){$("#vMsg").textContent="No map: the device has no internet. To see the map: turn Wi-Fi off on the device, then press MAP again. The ride stays loaded."; /* v1.0.58-M9N-35 CHANGE 5 */return}
+ mapShow(true); /* size and show the container first: Leaflet lays out against the box it is given */
+ if(!lmap)mapBuild(); else lmap.invalidateSize(); /* it was hidden, so its idea of its size is stale */
+ $("#vMsg").textContent=""};
+/* ---------- runs ---------- (v1.0.57-M9N-35 CHANGE 6: summary, flags, speed chart, compare; columns found by name) */
+function csvRows(t){return t.trim().split(/\r?\n/).map(l=>l.split(","))}
+const RC=["#1A2A6C","#c98a12"];let rSel=[];
+const flagTxt=f=>(f||"").trim().split(/\s+/).filter(x=>x).map(x=>x=="ABORTED"?"interrupted":x=="LOW-RATE"?"low rate":x.toLowerCase()).join(", ");
+const mean=a=>a.reduce((x,y)=>x+y,0)/a.length,sdev=a=>{if(a.length<2)return 0;const m=mean(a);return Math.sqrt(a.reduce((x,y)=>x+(y-m)**2,0)/(a.length-1))};
+async function loadRuns(){const box=$("#runsBody");box.innerHTML="";box.className="";let any=false;rSel=[];$("#rChart").style.display="none";
+ if(ST.sd===false){box.className="msg";box.textContent="No SD card in the unit: no run history.";return}
+ for(const set of ["mph","kmh"]){let t;try{t=await (await api("/dl?f=runs_"+set+".csv")).text()}catch(e){continue}const r=csvRows(t);if(r.length<2)continue;any=true;
+  const h=r[0],ix=n=>h.indexOf(n),body=r.slice(1).reverse(),U=set=="mph"?"mph":"km/h";
+  const iFl=ix("flags"),iId=ix("id"),iT0=ix("t0 ms"),iHz=ix("rate Hz"),iMax=ix("max "+U),iGr=ix("grade %");
+  const tcols=h.map((x,i)=>i).filter(i=>/ s$/.test(h[i])&&h[i]!="duration s");
+  const ok=row=>!(row[iFl]||"").trim();
+  const sum=el("table");sum.append(el("tr",{},el("th",{},"target"),el("th",{},"runs"),el("th",{},"best"),el("th",{},"mean"),el("th",{},"spread")));const best={};
+  for(const i of tcols){const v=body.filter(ok).map(x=>parseFloat(x[i])).filter(x=>x>0);best[i]=v.length?Math.min(...v):null;
+   sum.append(el("tr",{},el("td",{},h[i].replace(/ s$/,"")),el("td",{},String(v.length)),el("td",{class:"best"},v.length?best[i].toFixed(2):"-"),el("td",{},v.length?mean(v).toFixed(2):"-"),el("td",{},v.length>1?"±"+sdev(v).toFixed(2):"-")))}
+  const tb=el("table");tb.append(el("tr",{},el("th",{},""),el("th",{},"run (UTC)"),...tcols.map(i=>el("th",{},h[i].replace(/ s$/,""))),el("th",{},"max"),el("th",{},"grade %"),el("th",{},"Hz"),el("th",{},"note")));
+  for(const row of body){const id=iId>=0?row[iId]:"",good=ok(row);
+   const cb=id?el("input",{type:"checkbox",class:"cmp",onchange:e=>pick(e.target,{id,set,U,t0:parseFloat(row[iT0])||0,label:row[0].replace("T"," ").replace(/\.\d+Z$/,"")})}):"";
+   tb.append(el("tr",{class:good?"":"dim"},el("td",{},cb),el("td",{},row[0].replace("T"," ").replace(/\.\d+Z$/,"")),
+    ...tcols.map(i=>el("td",{class:good&&best[i]!=null&&parseFloat(row[i])===best[i]?"best":""},row[i]||"")),
+    el("td",{},row[iMax]||""),el("td",{},row[iGr]||""),el("td",{},iHz>=0&&row[iHz]?(+row[iHz]).toFixed(0):""),el("td",{},flagTxt(row[iFl]))))}
+  box.append(el("p",{class:"msg"},(set=="mph"?"mph":"km/h")+" targets — summary of complete runs at 5 Hz or more (dimmed runs are not counted)"),el("div",{class:"scroll"},sum),
+   el("p",{class:"msg"},"Tick one or two runs to see their speed."),el("div",{class:"scroll"},tb),
+   el("p",{},el("a",{class:"btn g",href:"/dl?f=runs_"+set+".csv&a=1",style:"text-decoration:none"},"↓ runs_"+set+".csv")))}
+ if(!any){box.className="msg";box.textContent="No runs saved yet. Stand still on the TIMER screen, then accelerate."}}
+function pick(cb,run){if(cb.checked){rSel.push(run);if(rSel.length>2){const o=rSel.shift();document.querySelectorAll("input.cmp").forEach(x=>{if(x!==cb&&x.dataset.k==o.id)x.checked=false})}cb.dataset.k=run.id}
+ else rSel=rSel.filter(r=>r.id!=run.id);drawRuns()}
+let rTok=0;
+async function drawRuns(){const tok=++rTok,box=$("#rChart");if(!rSel.length){box.style.display="none";return}box.style.display="block";$("#rcSvg").innerHTML="";$("#rcMsg").textContent="Loading...";
+ const tr=[];for(const r of rSel){try{const rows=csvRows(await (await api("/dl?d=runs&f="+encodeURIComponent(r.id)+".csv")).text()).slice(1);
+  tr.push({r,p:rows.map(x=>[(+x[0]-r.t0)/1000,spd(+x[1])]).filter(p=>!isNaN(p[0])&&!isNaN(p[1]))})}catch(e){tr.push({r,p:[],err:e.message})}}
+ if(tok!=rTok)return; /* a newer tick is drawing */
+ let tm=1,vm=10;for(const t of tr)for(const p of t.p){if(p[0]>tm)tm=p[0];if(p[1]>vm)vm=p[1]}
+ const W=600,H=260,L=36,B=22,s=sv("svg",{viewBox:"0 0 "+W+" "+H,class:"rch"}),X=t=>L+Math.max(0,t)/tm*(W-L-8),Y=v=>H-B-v/vm*(H-B-10);
+ const sx=tm>30?10:tm>12?5:tm>5?2:1,sy=vm>150?50:vm>60?20:10;
+ for(let t=0;t<=tm;t+=sx){s.append(sv("line",{x1:X(t),y1:H-B,x2:X(t),y2:10,stroke:"#DDDDE8"}));const a=sv("text",{x:X(t)-4,y:H-6,fill:"#5A6A9C","font-size":11});a.textContent=t+"s";s.append(a)}
+ for(let v=0;v<=vm;v+=sy){s.append(sv("line",{x1:L,y1:Y(v),x2:W-8,y2:Y(v),stroke:"#DDDDE8"}));const a=sv("text",{x:2,y:Y(v)+4,fill:"#5A6A9C","font-size":11});a.textContent=v;s.append(a)}
+ tr.forEach((t,k)=>{if(t.p.length>1)s.append(sv("polyline",{points:t.p.map(p=>X(p[0]).toFixed(1)+","+Y(p[1]).toFixed(1)).join(" "),fill:"none",stroke:RC[k],"stroke-width":2.5,"stroke-linejoin":"round"}))});
+ $("#rcSvg").append(el("div",{class:"msg",style:"margin:0 0 2px"},"speed, "+spdU()),s);$("#rcMsg").innerHTML="";
+ tr.forEach((t,k)=>$("#rcMsg").append(el("div",{},el("b",{style:"color:"+RC[k]},"■ "),t.r.label+" ("+t.r.U+" targets) ",t.err?el("span",{class:"err"},t.err):el("a",{href:"/dl?d=runs&f="+encodeURIComponent(t.r.id)+".csv&a=1"},"↓ trace"))))}
+$("#rcClose").onclick=()=>{rSel=[];document.querySelectorAll("input.cmp").forEach(x=>x.checked=false);$("#rChart").style.display="none"};
+$("#runsClear").onclick=async()=>{if(!confirm("Delete the whole run history (runs tables and speed traces) from the card? Best times on the unit stay. This cannot be undone."))return;
+ try{const n=await (await api("/api/runsclear",{method:"POST"})).text();alert(n+" file(s) deleted.");loadRuns()}catch(e){alert(e.message)}};
+/* ---------- firmware ---------- */
+$("#fwFile").onchange=()=>{$("#fwGo").disabled=!$("#fwFile").files.length};
+$("#fwGo").onclick=()=>{const f=$("#fwFile").files[0];if(!f)return;if(!confirm("Install "+f.name+" ("+fmtSize(f.size)+")? Do this parked: the unit restarts."))return;
+ const fd=new FormData();fd.append("fw",f,f.name);const x=new XMLHttpRequest();$("#fwProg").style.display="block";$("#fwGo").disabled=true;$("#fwMsg").textContent="Uploading...";
+ x.upload.onprogress=e=>{if(e.lengthComputable)$("#fwProg").value=e.loaded/e.total*100};
+ x.onload=()=>{$("#fwMsg").textContent=x.status==200?"Installed. The unit is restarting; join the hotspot again in about 20 s and check the version.":"Failed: "+x.responseText;$("#fwGo").disabled=false};
+ x.onerror=()=>{$("#fwMsg").textContent="Connection lost during the upload.";$("#fwGo").disabled=false};x.open("POST","/update");x.setRequestHeader("X-Altura","1");x.send(fd)}; /* v1.0.88-M9N-35 CHANGE 5 */
+loadStatus().then(route); /* v1.0.90-M9N-35 CHANGE 5 — a ride in the URL opens after the units are known */
+setInterval(()=>{if($("#st").classList.contains("on"))loadStatus()},5000);
+</script></body></html>

@@ -1,0 +1,14 @@
+# Board configuration for the 4.3" driver display, so it does not depend on what the Arduino IDE
+# happens to remember. Added v1.0.29-DD43-M9N after the sketch was opened on 2026-12-05 and the
+# Tools menu came up carrying the 3.5" sketch's settings wholesale: Board "ESP32 Dev Module",
+# FlashSize 8MB, PartitionScheme "8M with spiffs", PSRAM disabled, FlashMode DIO, UploadSpeed
+# 115200. Every one of those is wrong for this board and the build would not have been meaningful.
+# This is the same failure the 3.5" master hit after the 2026-12-04 core update (3.3.13 -> 4.0.0)
+# reset its Tools menu; that sketch was given a sketch.yaml then and this one was missed.
+# The FQBN below is not a guess: it is the one recorded in the build cache for this sketch's last
+# real build, 2026-11-24 14:33 (AppData\Local\arduino\sketches\7F517CF895EF426EC77C03AC579E8146).
+# This is an ESP32-S3 board, unlike the 3.5" — do not copy the 3.5" FQBN over this one.
+# PSRAM must stay ENABLED here. That is the opposite of the 3.5", where enabling it overruns IRAM.
+# default_port is deliberately omitted: the 3.5" bench unit holds COM3, and pinning a port here
+# would fight it. Pick the port in Tools when a 4.3" unit is actually attached.
+default_fqbn: esp32:esp32:esp32s3:UploadSpeed=921600,USBMode=hwcdc,CDCOnBoot=default,MSCOnBoot=default,DFUOnBoot=default,UploadMode=default,CPUFreq=240,FlashMode=qio,FlashSize=4M,PartitionScheme=huge_app,DebugLevel=none,PSRAM=enabled,LoopCore=1,EventsCore=1,EraseFlash=none,JTAGAdapter=default,ZigbeeMode=default

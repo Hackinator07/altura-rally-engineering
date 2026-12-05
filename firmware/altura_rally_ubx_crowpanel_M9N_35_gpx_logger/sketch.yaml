@@ -1,0 +1,12 @@
+# Board configuration for the master sketch, so it does not depend on what the Arduino IDE
+# happens to remember. Added v1.0.94-M9N-35 after the 2026-12-04 core update (3.3.13 -> 4.0.0)
+# reset the Tools menu: the IDE fell back to a 4 MB layout with a 0x140000 app partition and the
+# build failed with "text section exceeds available space in board" at 160 % of 1,310,720 B. The
+# firmware had not grown (2,107,010 B against 2,106,130 B on 3.3.13) — the partition was a third
+# of the right size. _gpx_logger already carried this file and was unaffected; master did not.
+# PSRAM must stay disabled: with it enabled the SPIRAM support and cache workarounds push this
+# firmware past the IRAM limit and the link fails (seen 2026-11-29 on the _sim build).
+# Keep this FQBN identical to the one in altura_rally_ubx_crowpanel_M9N_35_gpx_logger/sketch.yaml;
+# the two builds differ only by -DALTURA_GPX_LOGGER in build_opt.h.
+default_fqbn: esp32:esp32:esp32:UploadSpeed=115200,CPUFreq=240,FlashFreq=80,FlashMode=qio,FlashSize=8M,PartitionScheme=default_8MB,DebugLevel=none,PSRAM=disabled,LoopCore=1,EventsCore=1,EraseFlash=none,JTAGAdapter=default,ZigbeeMode=default
+default_port: COM3

@@ -1,0 +1,202 @@
+ALTURA RALLY COMPUTER — FONT COPYRIGHT NOTICES AND LICENCES
+===========================================================
+
+The fonts rendered on the unit, and those used to typeset the user manual,
+are the work of their own authors. Most are redistributed under the SIL Open
+Font License, Version 1.1, whose text follows these notices.
+
+The fonts ship in this firmware as pre-rasterised C arrays (montserrat_*.c,
+b612_*.c and so on) rather than as TTF files. Those arrays are Font Software
+under the licence, so these notices travel with them.
+
+NOTICES
+-------
+Each line below was read from the source font's own name table.
+
+  Montserrat          (unit)
+    Copyright 2011 The Montserrat Project Authors
+    (https://github.com/JulietaUla/Montserrat)
+    SIL Open Font License 1.1. No Reserved Font Name.
+
+  B612                (unit)
+    Copyright 2012 The B612 Project Authors
+    (https://github.com/polarsys/b612)
+    SIL Open Font License 1.1. No Reserved Font Name.
+    Trademark notice carried in the font: "PolarSys, PolarSys B612 and B612
+    are trademarks of The Eclipse Foundation."
+
+  DSEG14 / DSEG7      (unit)
+    Copyright (c) 2018, keshikan (http://www.keshikan.net),
+    with Reserved Font Name "DSEG".
+    SIL Open Font License 1.1.   >>> see RESERVED FONT NAMES below
+
+  Segment7            (unit)
+    Copyright (c) 2014, Cedric Knight <fonts@cedders.com>,
+    with Reserved Font Name "Segment7".
+    SIL Open Font License 1.1.   >>> see RESERVED FONT NAMES below
+
+  Alte DIN 1451 Mittelschrift   (unit, shown as "DIN1451")
+    The source file carries no licence statement. Its copyright field reads,
+    in full, "expired" — the design dates from the 1930s and the digitiser
+    makes no copyright claim. It is therefore not under the OFL and carries
+    no Reserved Font Name. Third-party catalogues disagree about this font's
+    terms, so the file in hand is the only authority; it is kept with the
+    project for that reason.
+
+  LCD                 (unit, shown as "LCD")
+    Copyright (c) 2015 Fredrick Brennan <copypaste@kittens.ph>
+    SIL Open Font License 1.1. No Reserved Font Name.
+    Name table reads family "LCD", full name "LCD Display: 14 Segment".
+
+  Share Tech Mono     (unit, shown as "Tech Mono")
+    Copyright (c) 2012, Carrois Type Design, Ralph du Carrois
+    (post@carrois.com  www.carrois.com),
+    with Reserved Font Name "Share".
+    SIL Open Font License 1.1.   >>> see RESERVED FONT NAMES below
+
+  Font Awesome 5 Free (unit, icon glyphs only — fa_*.c)
+    Copyright Fonticons, Inc. (https://fontawesome.com),
+    with Reserved Font Name "Font Awesome".
+    SIL Open Font License 1.1.
+    Font Awesome Free splits its terms: CC BY 4.0 covers the icons packaged
+    as .svg and .js files, and the OFL covers the web and desktop font
+    files. These arrays were generated from a web font file
+    (FontAwesome5-Solid+Brands+Regular.woff), so the OFL applies and they
+    belong under the same carve-out as the faces above.
+    The reserved name is not engaged: these are icon glyphs drawn in the
+    interface, and "Font Awesome" is never shown to the user.
+
+  Barlow              (manual)
+    Copyright 2017 The Barlow Project Authors
+    (https://github.com/jpt/barlow)
+    SIL Open Font License 1.1. No Reserved Font Name.
+
+  Archivo Black       (manual)
+    Copyright 2017 The Archivo Black Project Authors
+    (https://github.com/Omnibus-Type/ArchivoBlack)
+    SIL Open Font License 1.1. No Reserved Font Name.
+
+RESERVED FONT NAMES
+-------------------
+Condition 3 of the licence: a Modified Version may not use a Reserved Font
+Name, and the restriction applies to the primary font name presented to
+users. The arrays in this firmware are modified versions — rasterised and
+subset from the originals — and the unit's FONT screen presents these names
+to the user.
+
+Four names are reserved by their authors. All four have been relabelled on
+the FONT screen and the DISPLAY tile. The font files themselves are
+unchanged; only what the screen calls them.
+
+  reserves "DSEG"        "DSEG14"          -> "Seg 14"      v1.1.3-M9N-35
+  reserves "DSEG"        "DSEG7"           -> "Seg 7"       v1.1.3-M9N-35
+  reserves "Segment7"    "Segment7"        -> "Calc"        v1.1.3-M9N-35
+  reserves "Share"       "Share Tech Mono" -> "Tech Mono"   v1.1.4-M9N-35
+
+The reserved word for the Carrois face is "Share" alone, not the full family
+name. The OFL FAQ advises authors to reserve only the distinctive part of a
+name and to leave generic typographic words free, and condition 3 covers a
+name that contains the reserved word as well as one that equals it — so
+"Share Tech Mono" was not available to a modified version, while "Tech Mono"
+is the remainder and reserves nothing.
+
+B612 reserves no name. It is shown as "Cockpit" (v1.1.3-M9N-35) because the
+font carries an Eclipse Foundation trademark notice, which is a separate
+matter from this section.
+
+Montserrat, LCD, Barlow, Archivo Black and the DIN face reserve nothing, so
+their labels can stay as they are. Font Awesome reserves "Font Awesome",
+but that name is never presented on this unit, so condition 3 is not
+engaged by it.
+
+LICENCE
+=======
+Applies to Montserrat, B612, DSEG14, DSEG7, Segment7, LCD, Share Tech Mono,
+Font Awesome, Barlow and Archivo Black. The DIN face is not under this licence; see its
+note above.
+
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+-----------------------------------------------------------
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded, 
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting -- in part or in whole -- any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION & CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
