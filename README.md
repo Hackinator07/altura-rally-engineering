@@ -87,7 +87,7 @@ The [user manual](Documentation/altura_rally_computer_manual.pdf) covers all of 
 - **Stage timer** — run timing with the last runs retained
 - **GPX logger** — tracks and timer runs written to microSD as GPX 1.1, served from a Wi-Fi hotspot at `http://192.168.4.1` with tabs for rides, runs, status and firmware
 - **Remote button** — a BLE button for the driver or co-driver, configured from an Android app
-- **Display** — 17 themes, 8 numeric fonts, row or column layout, 10 % brightness steps
+- **Display** — 18 themes, 8 numeric fonts, row or column layout, 10 % brightness steps
 - **GNSS diagnostics** — fix quality, satellites by constellation, HDOP, rejected steps, AGC and noise
 - **Driver display link** — speed pushed to the 4.3" unit over serial
 
