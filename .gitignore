@@ -1,0 +1,27 @@
+# Build and flash artefacts — never commit these.
+# The 3.5" sketch folder alone carries ~172 MB of them locally.
+build/
+.pio/
+.pioenvs/
+.piolibdeps/
+*.bin
+*.elf
+*.map
+*.o
+*.a
+*.d
+
+# Host screen renderer output (tools/screens)
+tools/screens/out/
+**/tools/screens/out/
+*.ppm
+
+# Arduino IDE
+*.hex
+.build/
+
+# Editors and OS
+.vscode/
+.DS_Store
+Thumbs.db
+desktop.ini
