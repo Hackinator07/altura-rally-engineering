@@ -6,7 +6,7 @@
 
 A co-driver-first interface tool and rally navigation computer for competitive stage rally use. GPS-derived distance, speed and time, with a GPX logger and a paired driver-facing speedometer.
 
-**Authors:** Jason Hack, Ciprian Cristea, Eli Goethel
+**Authors:** Jason Hack, Eli Goethel
 
 ---
 
