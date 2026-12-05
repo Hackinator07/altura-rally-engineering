@@ -4,7 +4,7 @@
   <img width="400" alt="loonbrophoto" src="https://github.com/user-attachments/assets/4795f775-3684-4309-998c-90018051f487" />
 </p>
 
-A codriver first interface tool and rally navigation computer for competitive stage rally use. GPS-derived speed display and odometer accumulation on a 320×240 touchscreen. Built on the CYD (ESP32-2432S028R), NeoGPS, LVGL 9, FreeRTOS, and a u-blox NEO-6M with UBX binary configuration.
+A co-driver-first interface tool and rally navigation computer for competitive stage rally use. GPS-derived distance, speed and time, with a GPX logger and a paired driver-facing speedometer.
 
 **Authors:** Jason Hack, Ciprian Cristea, Eli Goethel
 
@@ -12,22 +12,113 @@ A codriver first interface tool and rally navigation computer for competitive st
 
 ### Table of Contents
 <p>
-  <a href="#hardware">Hardware</a> <br/>
-  <a href="#software">Software</a> <br/>
+  <a href="#production-units">Production Units</a> <br/>
+  <a href="#firmware">Firmware</a> <br/>
   <a href="#features">Features</a> <br/>
-  <a href="#gps-pipeline">GPS Pipeline</a> <br/>
-  <a href="#neogps-configuration">NeoGPS Configuration</a> <br/>
-  <a href="#build">Build</a> <br/>
-  <a href="#simulation">Simulation</a> <br/>
-  <a href="#firmware-branches">Firmware Branches</a> <br/>
-  <a href="#license-agreement">License Agreement</a> <br/>
-  <a href="#9-third-party-software-acknowledgments">Third-Party Software Acknowledgments</a>
+  <a href="#building">Building</a> <br/>
+  <a href="#documentation">Documentation</a> <br/>
+  <a href="#legacy-cyd--neo-6m-project">Legacy: CYD / NEO-6M Project</a> <br/>
+  <a href="#licence">Licence</a> <br/>
+  <a href="#third-party-software">Third-Party Software</a>
 </p>
 <br/>
 
 ---
 
-## Hardware
+## Production Units
+
+Two units, sold as a pair or individually. The 3.5" co-driver unit is the instrument; the 4.3" driver display is optional and takes speed over a serial link from it.
+
+### 3.5" co-driver unit
+
+| Component | Part |
+|---|---|
+| MCU / Display | CrowPanel ESP32 3.5" (QD354801 / ILI9488, 320 x 480) |
+| Touchscreen | XPT2046 resistive |
+| GNSS | u-blox NEO-M9N, active antenna |
+| GNSS link | HardwareSerial 2, UBX binary |
+| Storage | microSD, for GPX tracks and timer runs |
+| Wireless | Wi-Fi softAP for the log web page; BLE for the remote button |
+
+The M9N is configured at boot over UBX and parsed as UBX — `NAV-PVT`, `NAV-DOP`, `NAV-EOE` — rather than NMEA. Each epoch closes on `NAV-EOE`, so position, speed and time in a fix always belong together.
+
+### 4.3" driver display
+
+| Component | Part |
+|---|---|
+| MCU / Display | CrowPanel ESP32-S3 4.3" RGB panel, 480 x 272 |
+| Input | speed and distance over serial from the 3.5" unit, 115200 |
+
+---
+
+## Firmware
+
+The source for both shipping builds is in [`firmware/`](firmware/).
+
+| Build | Version | Unit |
+|---|---|---|
+| [`altura_rally_ubx_crowpanel_M9N_35_gpx_logger`](firmware/altura_rally_ubx_crowpanel_M9N_35_gpx_logger) | v1.1.5-M9N-35-GPX | 3.5" co-driver |
+| [`altura_driver_display_4_3_M9N`](firmware/altura_driver_display_4_3_M9N) | v1.0.30-DD43-M9N | 4.3" driver display |
+
+Each folder carries its full source, the generated font arrays, `build_opt.h`, `partitions.csv`, `sketch.yaml` with the exact FQBN, `OFL.txt`, `FONTS.md` and a `CHANGELOG.md` with the complete change history, newest first.
+
+| Library | Version |
+|---|---|
+| LVGL | 9.2.2 |
+| TFT_eSPI (Bodmer) | 2.5.x |
+| NeoGPS (SlashDevin) | 4.x |
+| NimBLE-Arduino (h2zero) | 2.5.2 |
+| XPT2046_Touchscreen (Stoffregen) | 1.4 |
+
+**Framework:** Arduino / ESP32 core 4.0.0
+**RTOS:** FreeRTOS dual-core — GNSS pipeline on Core 0, LVGL UI on Core 1
+**Persistence:** ESP32 NVS (odometers, UTC offset, brightness, theme, font, layout)
+
+NeoGPS no longer parses anything on the M9N build — the UBX parser replaced it — but `gps_fix` and `Location_t::DistanceMiles()` are still used, so NeoGPS is compiled in and GPL-3.0 governs the combination.
+
+---
+
+## Features
+
+The [user manual](Documentation/altura_rally_computer_manual.pdf) covers all of this properly. In brief:
+
+- **Distance** — TOTAL and TRIP odometers, plus RECCE and RECCE10 readouts for note-taking
+- **Speed and time** — current, average and max speed; GPS clock with configurable UTC offset
+- **Stage timer** — run timing with the last runs retained
+- **GPX logger** — tracks and timer runs written to microSD as GPX 1.1, served from a Wi-Fi hotspot at `http://192.168.4.1` with tabs for rides, runs, status and firmware
+- **Remote button** — a BLE button for the driver or co-driver, configured from an Android app
+- **Display** — 17 themes, 8 numeric fonts, row or column layout, 10 % brightness steps
+- **GNSS diagnostics** — fix quality, satellites by constellation, HDOP, rejected steps, AGC and noise
+- **Driver display link** — speed pushed to the 4.3" unit over serial
+
+---
+
+## Building
+
+Open the sketch folder in the Arduino IDE. `sketch.yaml` carries the board configuration so the build does not depend on what the IDE last remembered.
+
+PSRAM must stay **disabled** on the 3.5" build — with it enabled, the SPIRAM support and cache workarounds push the firmware past the IRAM limit and the link fails.
+
+The `_gpx_logger` build differs from the master sketch by `-DALTURA_GPX_LOGGER` in `build_opt.h` and nothing else.
+
+---
+
+## Documentation
+
+| File | What it is |
+|---|---|
+| [`Documentation/altura_rally_computer_manual.pdf`](Documentation/altura_rally_computer_manual.pdf) | Current user manual for the production units, including the terms of sale |
+| `Documentation/altura_manual.md` / `.pdf` | Legacy manual for the CYD / NEO-6M unit |
+| `Documentation/altura_hardware.md` / `.pdf` | Legacy hardware notes for the CYD build |
+| `Documentation/ESP32-2432S028-*` | CYD schematics, specifications and pinout |
+
+---
+
+## Legacy: CYD / NEO-6M Project
+
+The original Altura was built on the CYD (ESP32-2432S028R) with a u-blox NEO-6M on a 320 x 240 screen. It is kept here in full — `src/`, `include/`, `lib/`, `test/`, `platformio.ini`, the Wokwi simulation files and its documentation — and is not maintained. The production units above superseded it.
+
+### Legacy hardware
 
 | Component | Part |
 |---|---|
@@ -39,50 +130,9 @@ A codriver first interface tool and rally navigation computer for competitive st
 
 The NEO-6M is configured at boot via UBX binary commands: 57600 baud, 5 Hz update rate, Automotive dynamic model, Static Hold at 40 cm/s, SBAS/WAAS differential corrections enabled, GGA+RMC only (all other sentences disabled). Settings are volatile and re-applied every power cycle.
 
----
+### Legacy GPS pipeline
 
-## Software
-
-| Library | Version |
-|---|---|
-| LVGL | 9.2.2 |
-| TFT_eSPI (Bodmer) | 2.5.x |
-| NeoGPS (SlashDevin) | 4.x |
-| XPT2046_Touchscreen (Stoffregen) | 1.4 |
-
-**Framework:** Arduino via PlatformIO / VS Code  
-**RTOS:** FreeRTOS dual-core — GPS pipeline on Core 0, LVGL UI on Core 1  
-**Persistence:** ESP32 NVS (odometer, UTC offset, brightness, theme, font)
-
----
-
-## Features
-
-### Main Screen
-- **Speed** — current, average, and max speed (tap the speed container to cycle)
-- **TOTAL odometer** — session accumulation in miles, NVS-persisted
-- **TRIP odometer** — resettable interval distance
-- **GPS / SATS / HDOP status LEDs** — color-coded and blinking indicators for fix state, satellite count (2D/3D), and HDOP band
-- **UTC clock** — GPS time with configurable UTC offset (−14 to +14)
-- **FRZ button** — freeze the display for note-taking at a waypoint; blinks red while frozen
-- **CLR ODO / CLR INT** — long-press to clear total or trip odometer
-
-### GPS Diagnostics Screen
-Scrollable table showing: latitude, longitude, altitude, HDOP, fix type, satellite count, rejected step count (REJ STP), sanity rejection count (REJ SAN), and location-false blackout event count (LLF). HDOP, REJ STP, and REJ SAN rows are color-coded amber/red at configurable thresholds.
-
-### Menu
-- **Brightness** — 4-step PWM backlight (25 / 50 / 75 / 100%)
-- **GPS Diagnostics** — live 9-row diagnostic table: Latitude, Longitude, Altitude (ft), HDOP, Fix Quality (EXCL / GOOD / POOR / NO FIX), Satellites in use, Rejected Steps, Rejected Sanity, and Last Location Failures (LLF).
-- **UTC Clock** — pending-value pattern; CONFIRM commits, BACK discards
-- **Theme picker** — 17 themes including Night Stage, Day Stage, Stealth, Cobalt, Ember, Racetrack, Enduro, and more
-- **Font picker** — 8 selectable numeric fonts: Montserrat, B612, DIN1451, DSEG14, DSEG7, LCD14, Segment7, Share Tech Mono
-- **Factory Reset** — confirmed two-tap reset; clears NVS and resets all settings to defaults
-
----
-
-## GPS Pipeline
-
-NeoGPS is used instead of TinyGPSPlus for one primary reason: **fix coherency**. NeoGPS accumulates an entire RMC+GGA sentence-set into a single `gps_fix` struct before returning it. TinyGPSPlus exposes fields as they arrive — speed from the current RMC can be paired with a location from a stale GGA. In testing that stale-field mixing produced measurable odometer error. NeoGPS eliminates it at the parser level.
+NeoGPS was used instead of TinyGPSPlus for one primary reason: **fix coherency**. NeoGPS accumulates an entire RMC+GGA sentence-set into a single `gps_fix` struct before returning it. TinyGPSPlus exposes fields as they arrive — speed from the current RMC can be paired with a location from a stale GGA. In testing that stale-field mixing produced measurable odometer error. NeoGPS eliminates it at the parser level. The production M9N build reaches the same end by a different route: UBX epochs close on `NAV-EOE`.
 
 Odometer accumulation gates:
 - Minimum speed: 1.864 mph (stationary noise rejection)
@@ -92,9 +142,7 @@ Odometer accumulation gates:
 
 NVS saves every 1 mile of accumulation to limit flash wear (~480 writes/day at 60 mph vs. ~7700 writes/day at the prior 100 m threshold).
 
----
-
-## NeoGPS Configuration
+### Legacy NeoGPS configuration
 
 Two config files must be present alongside the sketch and must be edited inside the PlatformIO libdeps copy (`.pio/libdeps/<env>/NeoGPS/`):
 
@@ -105,9 +153,7 @@ Two config files must be present alongside the sketch and must be edited inside 
 - `NMEAGPS_ACCUMULATE_FIX` must be enabled
 - GSV output must be disabled on the module (handled by UBX init) — trailing GSV sentences disrupt fix coherency
 
----
-
-## Build
+### Legacy build
 
 ```ini
 [env:esp32dev]
@@ -144,125 +190,41 @@ For CYD v3 (ST7789), replace `-DILI9341_2_DRIVER` with `-DST7789_DRIVER -DTFT_IN
 
 Custom font C files (`b612_*.c`, `din1451_*.c`, `dseg14_*.c`, etc.) live in `src/` alongside the sketch. Each is generated via `lv_font_conv --bpp 2 --range 0x20-0x7E` at 24, 36, and 48pt. Fonts guarded by `#ifdef` fall back to Montserrat if the C files are absent.
 
----
-
-## Simulation
+### Legacy simulation
 
 The project can simulate in Wokwi (VS Code extension) using `wokwi-ili9341` in `diagram.json`. NVS state persists between simulation runs unless explicitly cleared. There is no `wokwi-st7789` part — the `diagram.json` does not need updating for ST7789 hardware builds.
 
 ---
 
-## Firmware Branches
+## Licence
 
-| Branch | GPS Library | Notes |
+The firmware is free software, licensed under the **GNU General Public License, version 3.0**. The full text is in [`LICENSE`](LICENSE).
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more detail.
+
+GPL-3.0 governs the combination because NeoGPS (SlashDevin) is linked into it.
+
+Fonts are not covered by the GPL. They are under their own terms, almost all of them the SIL Open Font License 1.1; each firmware folder carries an `OFL.txt` with every notice, and a `FONTS.md` listing each font file and where it came from.
+
+The terms of sale for a unit — warranty, returns, liability — are in chapter 8 of the [user manual](Documentation/altura_rally_computer_manual.pdf), not here. Nothing in those terms limits the rights GPL-3.0 gives you in the firmware.
+
+---
+
+## Third-Party Software
+
+| Component | Licence | Notes |
 |---|---|---|
-| `main` (v1.0.x-NeoGPS) | NeoGPS | Coherent RMC+GGA fix sets; current active development branch |
-
----
-
-## License Agreement
-
----
-
-> **PLEASE READ THIS AGREEMENT CAREFULLY BEFORE DOWNLOADING FIRMWARE OR POWERING ON OR USING THE ALTURA RALLY COMPUTER. BY DOWNLOADING, ACTIVATING, INSTALLING, OR OTHERWISE USING THIS DEVICE, YOU ("USER") AGREE TO BE LEGALLY BOUND BY ALL TERMS BELOW. IF YOU DO NOT AGREE, DO NOT ACCESS FIRMWARE OR POWER ON THE DEVICE AND RETURN IT IMMEDIATELY IN ITS ORIGINAL UNOPENED PACKAGING.**
-
----
-
-## 1. Purpose and Intended Use
-
-The Altura Rally Computer ("the Device") is a GNSS-based odometer and navigation interface developed specifically for motorsport and competition environments. Hardware designs and firmware are released for personal and educational use. All included fonts are SIL Open Font License.
-
-- **Exclusive Use.** The Device is intended exclusively for organized racing, rallying, and off-road competition. It is not intended as a primary navigational aid on public roads.
-- **Regulatory Compliance.** It is the User's sole responsibility to ensure installation and use comply with all applicable local, state, federal, and event-sanctioning-body regulations.
-- **Road Use.** The Device is not homologated for road use. If operated on public roads — including liaison sections or recce runs — the User must ensure: (a) full compliance with applicable traffic laws; (b) that installation does not interfere with primary instruments or obstruct driver vision; and (c) compliance with all applicable national and regional legal requirements. Altura accepts no liability for consequences arising from use on public roads.
-
----
-
-## 2. No Guarantee of Precision — Information Only
-
-- **Informational Use Only.** Output data — including speed, distance, and position — must not be construed as a guarantee of accuracy.
-- **No Safety-Critical Reliance.** The Device must not be used as the sole basis for safety-critical navigation, vehicle operation, or stage timing.
-- **Environmental Limitations.** Altura is not liable for errors arising from GPS signal loss, satellite geometry degradation, multipath interference, or environmental conditions including dense forest canopy, urban structures, tunnels, or atmospheric interference.
-
----
-
-## 3. Assumption of Risk & Limitation of Liability
-
-By purchasing or using the Device or its firmware, the User explicitly and voluntarily assumes all risks associated with motorsport competition and GNSS-based instrumentation in high-performance environments.
-
-- **Scope of Disclaimer.** To the fullest extent permitted by applicable law, Altura disclaims all liability for personal injury, death, property damage, financial loss, or competitive disadvantage arising from the use or failure of this Device.
-- **Fault Independence.** This limitation applies regardless of legal theory, including product malfunction, hardware failure, firmware error, GPS signal degradation, improper installation, or operator misuse.
-- **Installation Responsibility.** Altura is not responsible for damages from improper mounting, wiring, or integration with vehicle electrical systems. Do not mount over airbag deployment zones or in a manner that obstructs driver or co-driver visibility.
-
-> **⚠ Electrical Warning:** Installation may require modifications to your vehicle's electrical system. Incorrect installation may damage both the Device and the vehicle. Installation by a qualified automotive electrician is strongly recommended.
-
-- **Cap on Liability.** In no event shall Altura's total liability to any User exceed the original purchase price paid for the Device.
-
----
-
-## 4. Firmware & Open-Source License
-
-The firmware is distributed under the **GNU General Public License v3.0 (GPL-3.0)**. Full text: https://www.gnu.org/licenses/gpl-3.0.html
-
-- **Open-Source Distribution.** The complete source code is available through the official Altura firmware repository.
-- **Copyleft Requirement.** Any modified version must also be distributed under GPL-3.0 with complete source code.
-- **Modification Responsibility.** Any modifying party must: (a) clearly mark changes; (b) preserve all copyright notices; (c) make source code available under GPL-3.0; and (d) ensure full GPL-3.0 compliance.
-- **"AS-IS" Provision.** All firmware is provided "AS-IS" without warranty of any kind. Performance characteristics apply only to unmodified firmware on official Altura hardware.
-- **Modified Firmware and Warranty.** Hardware warranty is void if the Device runs modified firmware. This does not restrict firmware rights under GPL-3.0.
-
----
-
-## 5. Hardware Integrity Policy
-
-- **Sealed Unit.** Opening the casing, disassembling the device, or modifying internal hardware immediately and permanently voids all warranty coverage.
-- **Third-Party Hardware.** Altura is not responsible for Device behaviour resulting from hardware modifications or integration with non-approved external hardware.
-
----
-
-## 6. Limited Hardware Warranty
-
-- **Coverage Period.** Altura warrants the hardware against defects in materials and workmanship for **12 months** from original delivery.
-- **Conditions.** Non-transferable. Covers manufacturing defects under normal intended use. Does not cover competition impact, improper installation, water ingress, or unauthorized modification.
-- **Sole Remedy.** At Altura's sole discretion: repair or replacement of the defective unit.
-- **Warranty Voidance.** Void upon: (a) opening or disassembling the unit; (b) operating on modified firmware; (c) damage from improper installation or misuse; or (d) physical modification to the hardware.
-
----
-
-## 7. Return & Refund Policy
-
-- **Return Window.** Returns accepted within **14 days** of confirmed delivery only.
-- **Eligibility.** Unused, in original condition and original packaging. Any unit showing evidence of installation or activation is ineligible.
-- **Shipping Costs.** Customer is responsible for return shipping. Costs reimbursed only for verified manufacturing defects.
-- **Refund Processing.** Approved refunds issued within 10 business days of confirmed receipt and inspection.
-
----
-
-## 8. Governing Law & Severability
-
-This Agreement shall be governed by the laws of the State of Wisconsin, without regard to conflict-of-law principles. If any provision is found unenforceable, it shall be modified to the minimum extent necessary, and all remaining provisions remain in full force.
-
----
-
-## Acceptance of Terms
-
-**Use of the Altura Rally Computer — including powering on the device — constitutes full and binding acceptance of all terms in this Agreement.** The firmware is separately governed by GPL-3.0, independent of and in addition to this Agreement.
-
----
-
-## 9. Third-Party Software Acknowledgments
-
-| Component | License | Notes |
-|---|---|---|
-| NeoGPS | GPL-3.0 | GNSS parsing — primary driver of GPL-3.0 license choice |
-| TinyGPSPlus | LGPL-2.1 | GNSS parsing (main branch) |
+| NeoGPS | GPL-3.0 | `gps_fix` and distance maths — the reason the combination is GPL-3.0 |
 | LVGL | MIT | Embedded graphics library |
-| TFT_eSPI | MIT | TFT display driver |
+| TFT_eSPI | MIT | TFT display driver, 3.5" unit |
+| NimBLE-Arduino | Apache-2.0 | BLE stack for the remote button |
+| XPT2046_Touchscreen | MIT | Resistive touch controller |
 | FreeRTOS | MIT | Real-time operating system |
-| Arduino ESP32 Core | LGPL-2.1 | Hardware abstraction layer |
-| Adafruit FT6206 | BSD/MIT | Capacitive touch (Wokwi simulation only) |
+| Arduino ESP32 Core | LGPL-2.1 / Apache-2.0 | Hardware abstraction layer |
+| Nayuki QR generator | MIT | Wi-Fi join QR code on the hotspot screen |
+| TinyGPSPlus | LGPL-2.1 | GNSS parsing, legacy CYD project only |
+| Adafruit FT6206 | BSD/MIT | Capacitive touch, Wokwi simulation only |
 
-**GPS Signal Standards:** The Device operates using GPS L1 C/A signals per the U.S. DoD GPS SPS Performance Standard, 5th Edition (April 2020). The U.S. Government does not guarantee GPS availability and reserves the right to modify or discontinue SPS signals.
+**GPS signal standards:** the units operate using GPS L1 C/A signals per the U.S. DoD GPS SPS Performance Standard, 5th Edition (April 2020). The U.S. Government does not guarantee GPS availability and reserves the right to modify or discontinue SPS signals.
 
 **Acknowledgments:** Altura gratefully acknowledges foundational contributions from the University of Michigan, Michigan Technological University, the Free Software Foundation, and the U.S. Department of Defense / U.S. Space Force. We thank the open-source community whose freely shared work made this project possible.
-
----
