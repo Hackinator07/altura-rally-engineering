@@ -1,5 +1,5 @@
 // ============================================================
-// altura_rally_ubx_crowpanel_M9N_35.ino — Altura Rally Computer  v1.1.5-M9N-35
+// altura_rally_ubx_crowpanel_M9N_35.ino — Altura Rally Computer  v1.1.7-M9N-35
 //
 // Change history: CHANGELOG.md in this sketch folder, newest first.
 // Every change gets a block there (version, CHANGE / BUG FIX, WAS, NOW,
@@ -111,7 +111,7 @@
 
 //#define ALTURA_RICHO /* v1.0.9-M9N-35 CHANGE 2 — on only in the generated _RICHO folder (see the changelog) */
 //#define ALTURA_ARGONAUT /* v1.0.15-M9N-35 CHANGE 1 — on only in the generated _ARGONAUT folder (see the changelog) */
-#define FIRMWARE_VERSION_BASE "v1.1.5-M9N-35" /* v1.1.5-M9N-35; v1.1.4-M9N-35; v1.1.3-M9N-35; v1.1.2-M9N-35; v1.1.1-M9N-35; v1.1.0-M9N-35; v1.0.99-M9N-35; v1.0.98-M9N-35; v1.0.97-M9N-35; v1.0.96-M9N-35; v1.0.95-M9N-35; v1.0.94-M9N-35; v1.0.93-M9N-35; v1.0.92-M9N-35; v1.0.91-M9N-35; v1.0.90-M9N-35; v1.0.89-M9N-35; v1.0.88-M9N-35; v1.0.87-M9N-35; v1.0.86-M9N-35; v1.0.85-M9N-35; v1.0.84-M9N-35; v1.0.83-M9N-35; v1.0.82-M9N-35; v1.0.81-M9N-35; v1.0.80-M9N-35; v1.0.79-M9N-35; v1.0.78-M9N-35; v1.0.77-M9N-35; v1.0.76-M9N-35; v1.0.75-M9N-35; v1.0.74-M9N-35; v1.0.73-M9N-35; v1.0.72-M9N-35; v1.0.71-M9N-35; v1.0.70-M9N-35; v1.0.69-M9N-35; v1.0.68-M9N-35; v1.0.67-M9N-35; v1.0.66-M9N-35; v1.0.65-M9N-35; v1.0.64-M9N-35; v1.0.63-M9N-35; v1.0.62-M9N-35; v1.0.61-M9N-35; v1.0.60-M9N-35; v1.0.59-M9N-35; v1.0.58-M9N-35; v1.0.57-M9N-35; v1.0.56-M9N-35; v1.0.55-M9N-35; v1.0.54-M9N-35; v1.0.53-M9N-35; v1.0.52-M9N-35; v1.0.51-M9N-35; v1.0.50-M9N-35; v1.0.49-M9N-35; v1.0.48-M9N-35; v1.0.47-M9N-35; v1.0.46-M9N-35; v1.0.45-M9N-35; v1.0.44-M9N-35; v1.0.43-M9N-35; v1.0.42-M9N-35; v1.0.41-M9N-35; v1.0.40-M9N-35; v1.0.39-M9N-35; v1.0.38-M9N-35; v1.0.37-M9N-35; v1.0.36-M9N-35; v1.0.35-M9N-35; v1.0.34-M9N-35; v1.0.33-M9N-35; v1.0.32-M9N-35; v1.0.31-M9N-35; v1.0.30-M9N-35; v1.0.29-M9N-35; v1.0.28-M9N-35; v1.0.27-M9N-35; v1.0.26-M9N-35; v1.0.25-M9N-35; v1.0.24-M9N-35; v1.0.23-M9N-35; v1.0.22-M9N-35; v1.0.21-M9N-35; v1.0.20-M9N-35; v1.0.19-M9N-35; v1.0.18-M9N-35; v1.0.17-M9N-35; v1.0.16-M9N-35; v1.0.15-M9N-35; v1.0.14-M9N-35; v1.0.13-M9N-35; v1.0.12-M9N-35; v1.0.11-M9N-35; v1.0.10-M9N-35; v1.0.9-M9N-35; v1.0.8-M9N-35; v1.0.7-M9N-35; v1.0.6-M9N-35; v1.0.5-M9N-35; v1.0.4-M9N-35; v1.0.3-M9N-35; v1.0.2-M9N-35; v1.0.1-M9N-35; v1.0.0-M9N-35 — NEO-M9N build, from v1.3.11-NeoGPS-35; v1.3.10-NeoGPS-35; v1.3.9-NeoGPS-35; v1.3.8-NeoGPS-35; v1.3.7-NeoGPS-35; v1.3.6-NeoGPS-35; v1.3.5-NeoGPS-35; v1.3.4-NeoGPS-35; v1.3.3-NeoGPS-35; v1.3.2-NeoGPS-35; v1.3.1-NeoGPS-35; v1.3.0-NeoGPS-35; v1.2.7-NeoGPS-35; v1.2.6-NeoGPS-35; v1.2.5-NeoGPS-35; v1.2.4-NeoGPS-35; v1.2.3-NeoGPS-35; v1.2.2-NeoGPS-35; v1.2.1-NeoGPS-35; v1.2.0-NeoGPS-35; v1.1.1-NeoGPS-35; v1.1.0-NeoGPS-35; v1.0.0-NeoGPS-35 CHANGE 7 — was "v1.0.88-NeoGPS" */
+#define FIRMWARE_VERSION_BASE "v1.1.7-M9N-35" /* v1.1.7-M9N-35; v1.1.6-M9N-35; v1.1.5-M9N-35; v1.1.4-M9N-35; v1.1.3-M9N-35; v1.1.2-M9N-35; v1.1.1-M9N-35; v1.1.0-M9N-35; v1.0.99-M9N-35; v1.0.98-M9N-35; v1.0.97-M9N-35; v1.0.96-M9N-35; v1.0.95-M9N-35; v1.0.94-M9N-35; v1.0.93-M9N-35; v1.0.92-M9N-35; v1.0.91-M9N-35; v1.0.90-M9N-35; v1.0.89-M9N-35; v1.0.88-M9N-35; v1.0.87-M9N-35; v1.0.86-M9N-35; v1.0.85-M9N-35; v1.0.84-M9N-35; v1.0.83-M9N-35; v1.0.82-M9N-35; v1.0.81-M9N-35; v1.0.80-M9N-35; v1.0.79-M9N-35; v1.0.78-M9N-35; v1.0.77-M9N-35; v1.0.76-M9N-35; v1.0.75-M9N-35; v1.0.74-M9N-35; v1.0.73-M9N-35; v1.0.72-M9N-35; v1.0.71-M9N-35; v1.0.70-M9N-35; v1.0.69-M9N-35; v1.0.68-M9N-35; v1.0.67-M9N-35; v1.0.66-M9N-35; v1.0.65-M9N-35; v1.0.64-M9N-35; v1.0.63-M9N-35; v1.0.62-M9N-35; v1.0.61-M9N-35; v1.0.60-M9N-35; v1.0.59-M9N-35; v1.0.58-M9N-35; v1.0.57-M9N-35; v1.0.56-M9N-35; v1.0.55-M9N-35; v1.0.54-M9N-35; v1.0.53-M9N-35; v1.0.52-M9N-35; v1.0.51-M9N-35; v1.0.50-M9N-35; v1.0.49-M9N-35; v1.0.48-M9N-35; v1.0.47-M9N-35; v1.0.46-M9N-35; v1.0.45-M9N-35; v1.0.44-M9N-35; v1.0.43-M9N-35; v1.0.42-M9N-35; v1.0.41-M9N-35; v1.0.40-M9N-35; v1.0.39-M9N-35; v1.0.38-M9N-35; v1.0.37-M9N-35; v1.0.36-M9N-35; v1.0.35-M9N-35; v1.0.34-M9N-35; v1.0.33-M9N-35; v1.0.32-M9N-35; v1.0.31-M9N-35; v1.0.30-M9N-35; v1.0.29-M9N-35; v1.0.28-M9N-35; v1.0.27-M9N-35; v1.0.26-M9N-35; v1.0.25-M9N-35; v1.0.24-M9N-35; v1.0.23-M9N-35; v1.0.22-M9N-35; v1.0.21-M9N-35; v1.0.20-M9N-35; v1.0.19-M9N-35; v1.0.18-M9N-35; v1.0.17-M9N-35; v1.0.16-M9N-35; v1.0.15-M9N-35; v1.0.14-M9N-35; v1.0.13-M9N-35; v1.0.12-M9N-35; v1.0.11-M9N-35; v1.0.10-M9N-35; v1.0.9-M9N-35; v1.0.8-M9N-35; v1.0.7-M9N-35; v1.0.6-M9N-35; v1.0.5-M9N-35; v1.0.4-M9N-35; v1.0.3-M9N-35; v1.0.2-M9N-35; v1.0.1-M9N-35; v1.0.0-M9N-35 — NEO-M9N build, from v1.3.11-NeoGPS-35; v1.3.10-NeoGPS-35; v1.3.9-NeoGPS-35; v1.3.8-NeoGPS-35; v1.3.7-NeoGPS-35; v1.3.6-NeoGPS-35; v1.3.5-NeoGPS-35; v1.3.4-NeoGPS-35; v1.3.3-NeoGPS-35; v1.3.2-NeoGPS-35; v1.3.1-NeoGPS-35; v1.3.0-NeoGPS-35; v1.2.7-NeoGPS-35; v1.2.6-NeoGPS-35; v1.2.5-NeoGPS-35; v1.2.4-NeoGPS-35; v1.2.3-NeoGPS-35; v1.2.2-NeoGPS-35; v1.2.1-NeoGPS-35; v1.2.0-NeoGPS-35; v1.1.1-NeoGPS-35; v1.1.0-NeoGPS-35; v1.0.0-NeoGPS-35 CHANGE 7 — was "v1.0.88-NeoGPS" */
 #ifdef ALTURA_RICHO
 #define FIRMWARE_VERSION FIRMWARE_VERSION_BASE "-RICHO" /* v1.0.9-M9N-35 CHANGE 2 */
 #elif defined(ALTURA_ARGONAUT)
@@ -724,7 +724,9 @@ static bool gpsHasFix = false;
    Written and read only by gpsTask (core 0). */
 static double linkDistMi = 0.0;
 static double ubxHeadDeg = 0.0; /* v1.0.9-M9N-35 CHANGE 1 — NAV-PVT heading of motion, deg; gpsTask only */
-static bool holdDisplay = false;
+static volatile bool holdDisplay = false; /* v1.1.6-M9N-35 CHANGE 1 — volatile: HOLD now gates
+   distance accumulation, so gpsTask (core 0) reads this flag that the LVGL task writes, as it
+   already reads cfgMinSpdMph, cfgLostFix and cfgDistUnit. */
 static double lastSavedOdo = 0.0;
 /* v1.3.5-NeoGPS-35 CHANGE 1 — monHw* state, antStatusName(), antPowerName() removed (ANTENNA row). */
 
@@ -3388,6 +3390,13 @@ static void stopHdopBlink() { /* v1.0.11-NeoGPS CHANGE 3 */
 
 void hold_cb(lv_event_t *e) {
   holdDisplay = !holdDisplay;
+  /* v1.1.7-M9N-35 BUG FIX 1 — void any pending catch-up on BOTH transitions. v1.1.6 tested
+     holdDisplay where the catch-up fires, not where it was armed, so a blackout that began during
+     a hold and was regained after RES passed the test and handed the held miles back. Cancelling
+     on engage drops a catch-up armed before the hold; cancelling on release drops one armed during
+     it. Any blackout straddling a HOLD edge is therefore dropped whole — the same trade LOST FIX
+     FREEZE already makes, and the same idiom as CLR TOTAL, CLR TRIP, ADJUST CONFIRM and F RESET. */
+  cuCancelReq = true;
   if (holdDisplay) {
     lv_label_set_text(lblHold, LV_SYMBOL_PLAY " RES");
     // Start blink — 500 ms period, repeating
@@ -7591,6 +7600,11 @@ void gpsTask(void *arg) {
             //   currentSpeedMph > GPS_MIN_SPEED_MPH (1.864 mph).
             //
             const bool reAnchor = !lastLocOK; /* v1.0.27-M9N-35 CHANGE 2 — first accepted fix after a loss */
+            /* v1.1.7-M9N-35 BUG FIX 2 — read the HOLD flag once per fix. v1.1.6 read it at three
+               points in this block; a tap landing between two of them could count a step into
+               distance but not into moving time, or the reverse. One fix interval is numerically
+               nothing, but keeping those two in step is the whole point of v1.1.6 CHANGE 3. */
+            const bool held = holdDisplay;
 			if (lastLocOK && currentSpeedMph > (double)cfgMinSpdMph && rally.hdop < (double)GPS_MAX_HDOP_ODO) { /* v1.0.27-M9N-35 CHANGE 1 — was GPS_MIN_SPEED_MPH. v1.0.92-M9N-35 CHANGE 6 — rally.hdop here is the PREVIOUS epoch's: this epoch's NAV-DOP is written below, after the accumulation block. 40 ms stale at 25 Hz, which is why it is left as it is. */
               // ── DISTANCE ACCUMULATION ────────────────────
               //
@@ -7610,15 +7624,24 @@ void gpsTask(void *arg) {
               // corrupt coordinate is not carried forward.
               //
               if (d <= (double)GPS_MAX_STEP_MI) {
-                rally.intervalTrip += d; /* source: partDist  */
-                rally.totalTrip += d;    /* source: totalDist */
-                linkDistMi += d;         /* v1.3.11-NeoGPS-35 CHANGE 1 — same step, for the 4.3" Recce distance */
-                /* v1.3.2-NeoGPS-35 CHANGE 2 — RaliTripp-style rollover: 999.99 -> 0.00. */
-                const double roll = ODO_ROLL(); /* v1.0.26-M9N-35 BUG FIX 1 — was ODO_ROLLOVER_MI (1000 mi in KM too) */
-                if (rally.intervalTrip >= roll) rally.intervalTrip -= roll;
-                if (rally.totalTrip >= roll) {
-                  rally.totalTrip -= roll;
-                  rally.avgDistBase -= roll; /* keeps AVG = (totalTrip - avgDistBase) / movingHours continuous */
+                /* v1.1.6-M9N-35 CHANGE 2 — HOLD stops the odometer, it does not bank it. The step is
+                   discarded, not deferred: miles driven while held are gone for good, which is the
+                   point when backing up to a missed junction. The anchor advances below either way
+                   (it always has), so the fix after RES measures one interval and not the whole
+                   held leg — without that the first step back would be dumped in whole or struck
+                   out by the GPS_MAX_STEP_MI cap. rejectedSteps is left outside this guard: a spike
+                   is a data-quality fact and stays countable while held. */
+                if (!held) { /* v1.1.7-M9N-35 BUG FIX 2 — was holdDisplay */
+                  rally.intervalTrip += d; /* source: partDist  */
+                  rally.totalTrip += d;    /* source: totalDist */
+                  linkDistMi += d;         /* v1.3.11-NeoGPS-35 CHANGE 1 — same step, for the 4.3" Recce distance */
+                  /* v1.3.2-NeoGPS-35 CHANGE 2 — RaliTripp-style rollover: 999.99 -> 0.00. */
+                  const double roll = ODO_ROLL(); /* v1.0.26-M9N-35 BUG FIX 1 — was ODO_ROLLOVER_MI (1000 mi in KM too) */
+                  if (rally.intervalTrip >= roll) rally.intervalTrip -= roll;
+                  if (rally.totalTrip >= roll) {
+                    rally.totalTrip -= roll;
+                    rally.avgDistBase -= roll; /* keeps AVG = (totalTrip - avgDistBase) / movingHours continuous */
+                  }
                 }
               } else {
                 /* Spike cap fired — count rejection. */
@@ -7651,11 +7674,16 @@ void gpsTask(void *arg) {
                                Guard: movingTimeMs > 0 prevents divide-by-zero on first tick. */
               {
                 uint32_t dtMs = millis() - lastFixMs;
-                rally.movingTimeMs += dtMs;
-                if (rally.movingTimeMs > 0) {
-                  double movingHours = (double)rally.movingTimeMs / 3600000.0;
-                  rally.avgSpeed = (rally.totalTrip - rally.avgDistBase) / movingHours; /* v1.2.3-NeoGPS-35 BUG FIX 1 — was rally.totalTrip / movingHours; avgDistBase is 0 except after an unusable avg_spd restore */
-                }
+                /* v1.1.6-M9N-35 CHANGE 3 — the AVG denominator freezes with the numerator. Held
+                   time is not moving time: let dtMs accumulate while distance does not and AVG
+                   decays for the length of the hold, reading low ever after. */
+                if (!held) { /* v1.1.7-M9N-35 BUG FIX 2 — was holdDisplay */
+                  rally.movingTimeMs += dtMs;
+                  if (rally.movingTimeMs > 0) {
+                    double movingHours = (double)rally.movingTimeMs / 3600000.0;
+                    rally.avgSpeed = (rally.totalTrip - rally.avgDistBase) / movingHours; /* v1.2.3-NeoGPS-35 BUG FIX 1 — was rally.totalTrip / movingHours; avgDistBase is 0 except after an unusable avg_spd restore */
+                  }
+                } /* v1.1.6-M9N-35 CHANGE 3 */
               }
 
             } else {
@@ -7691,7 +7719,11 @@ void gpsTask(void *arg) {
                 if (cuRegainMph > vRef) vRef = cuRegainMph;
                 if (cfgMinSpdMph > vRef) vRef = cfgMinSpdMph;
                 double dMax = (double)vRef * CATCHUP_SPEED_MARGIN * (double)gapMs / 3600000.0 + CATCHUP_SLACK_MI;
-                if (gapMs <= CATCHUP_MAX_GAP_MS && dc <= dMax) {
+                /* v1.1.6-M9N-35 CHANGE 4 — and a catch-up may not hand back what the hold refused.
+                   Lose and regain a fix mid-hold and this path would otherwise restore the whole
+                   blackout leg in one step on RES. The arming state is cleared above regardless, so
+                   the pending catch-up is spent rather than held over. */
+                if (gapMs <= CATCHUP_MAX_GAP_MS && dc <= dMax && !held) { /* v1.1.7-M9N-35 BUG FIX 2 — was holdDisplay */
                   rally.intervalTrip += dc;
                   rally.totalTrip += dc;
                   linkDistMi += dc;
