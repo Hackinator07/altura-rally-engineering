@@ -14,6 +14,7 @@ A co-driver-first interface tool and rally navigation computer for competitive s
 <p>
   <a href="#production-units">Production Units</a> <br/>
   <a href="#firmware">Firmware</a> <br/>
+  <a href="#altura-button">Altura Button</a> <br/>
   <a href="#features">Features</a> <br/>
   <a href="#building">Building</a> <br/>
   <a href="#documentation">Documentation</a> <br/>
@@ -57,7 +58,7 @@ The source for both shipping builds is in [`firmware/`](firmware/).
 
 | Build | Version | Unit |
 |---|---|---|
-| [`altura_rally_ubx_crowpanel_M9N_35_gpx_logger`](firmware/altura_rally_ubx_crowpanel_M9N_35_gpx_logger) | v1.1.5-M9N-35-GPX | 3.5" co-driver |
+| [`altura_rally_ubx_crowpanel_M9N_35_gpx_logger`](firmware/altura_rally_ubx_crowpanel_M9N_35_gpx_logger) | v1.1.7-M9N-35-GPX | 3.5" co-driver |
 | [`altura_driver_display_4_3_M9N`](firmware/altura_driver_display_4_3_M9N) | v1.0.30-DD43-M9N | 4.3" driver display |
 
 Each folder carries its full source, the generated font arrays, `build_opt.h`, `partitions.csv`, `sketch.yaml` with the exact FQBN, `OFL.txt`, `FONTS.md` and a `CHANGELOG.md` with the complete change history, newest first.
@@ -75,6 +76,27 @@ Each folder carries its full source, the generated font arrays, `build_opt.h`, `
 **Persistence:** ESP32 NVS (odometers, UTC offset, brightness, theme, font, layout)
 
 NeoGPS no longer parses anything on the M9N build — the UBX parser replaced it — but `gps_fix` and `Location_t::DistanceMiles()` are still used, so NeoGPS is compiled in and GPL-3.0 governs the combination.
+
+---
+
+## Altura Button
+
+The hand button is a Holyiot nRF52810 BLE beacon. It is configured from an Android app whose source is in [`AlturaButton/`](AlturaButton/) — Kotlin and Jetpack Compose.
+
+The signed APK is published as a release asset rather than committed, so clones stay small. This link always resolves to the newest release:
+
+**[Download AlturaButton.apk](https://github.com/Hackinator07/altura-rally-engineering/releases/latest/download/AlturaButton.apk)**
+
+| Item | Value |
+|---|---|
+| Package | `com.alturarally.button` |
+| Requires | Android 8.0 (API 26) or later, Bluetooth LE |
+| Signing certificate | `C=US, ST=Wisconsin, L=Madison, O=Altura Rally Engineering, CN=Jason Hack` |
+| Certificate SHA-256 | `0A:EC:F4:B6:B1:59:59:B0:05:A8:65:0C:DD:9D:9C:31:11:59:DD:47:B7:71:06:86:FE:F1:F0:A2:8C:C0:AB:D1` |
+
+Releases before 2.0.3 were development builds signed with a temporary key. Android will not install 2.0.3 over one of them — the earlier app has to be uninstalled first.
+
+Built with `gradlew assembleRelease`. [`AlturaButton/README.md`](AlturaButton/README.md) covers the signing setup; [`AlturaButton/PROTOCOL.md`](AlturaButton/PROTOCOL.md) documents the beacon's configuration protocol.
 
 ---
 
@@ -224,6 +246,8 @@ The terms of sale for a unit — warranty, returns, liability — are in chapter
 | Nayuki QR generator | MIT | Wi-Fi join QR code on the hotspot screen |
 | TinyGPSPlus | LGPL-2.1 | GNSS parsing, legacy CYD project only |
 | Adafruit FT6206 | BSD/MIT | Capacitive touch, Wokwi simulation only |
+| AndroidX / Jetpack Compose | Apache-2.0 | Altura Button Android app |
+| Holyiot beacon protocol (Michael Sidenius) | MIT | Reverse-engineered protocol the Altura Button app speaks; see `AlturaButton/LICENSE-holyiot-beacon-config.txt` |
 
 **GPS signal standards:** the units operate using GPS L1 C/A signals per the U.S. DoD GPS SPS Performance Standard, 5th Edition (April 2020). The U.S. Government does not guarantee GPS availability and reserves the right to modify or discontinue SPS signals.
 
