@@ -1,0 +1,572 @@
+package com.alturarally.button.ui
+
+import android.app.Application
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import com.alturarally.button.ble.BeaconFrameMode
+import com.alturarally.button.ble.BeaconReply
+import com.alturarally.button.ble.BleError
+import com.alturarally.button.ble.CommandResult
+import com.alturarally.button.ble.ConnectionState
+import com.alturarally.button.ble.HolyiotBleManager
+import com.alturarally.button.ble.HolyiotProtocol
+import com.alturarally.button.ble.ScannedBeacon
+
+enum class Screen { SCANNER, CONFIG, MONITOR }
+
+/** How the app chooses light or dark: follow the phone, or forced. */
+enum class ThemeMode { SYSTEM, DARK, LIGHT }
+
+/** A question the user must answer before a risky command is sent. */
+class ConfirmRequest(
+    val title: String, val text: String, val confirmLabel: String,
+    val onConfirm: () -> Unit, val onCancel: () -> Unit = {}, val danger: Boolean = true
+)
+
+/** Something the user is told once and dismisses. */
+class InfoDialog(val title: String, val text: String)
+
+private const val APPLY_TIMEOUT_MS = 6_000L
+
+private const val BACKGROUND_DISCONNECT_MS = 30_000L
+
+class BeaconViewModel(application: Application) : AndroidViewModel(application) {
+    val bleManager = HolyiotBleManager(application.applicationContext)
+    private val prefs = application.getSharedPreferences("beacon_passwords", Context.MODE_PRIVATE)
+    private val settings = application.getSharedPreferences("settings", Context.MODE_PRIVATE)
+
+    var themeMode by mutableStateOf(
+        runCatching { ThemeMode.valueOf(settings.getString("theme", ThemeMode.SYSTEM.name)!!) }
+            .getOrDefault(ThemeMode.SYSTEM)
+    )
+
+    /** Cycles follow-the-phone, always dark, always light. */
+    fun cycleTheme() {
+        themeMode = when (themeMode) {
+            ThemeMode.SYSTEM -> ThemeMode.DARK
+            ThemeMode.DARK -> ThemeMode.LIGHT
+            ThemeMode.LIGHT -> ThemeMode.SYSTEM
+        }
+        settings.edit().putString("theme", themeMode.name).apply()
+    }
+
+    var screen by mutableStateOf(Screen.SCANNER)
+    var showAllDevices by mutableStateOf(false)
+    var scanFilter by mutableStateOf("")
+    var statusMessage by mutableStateOf("Scan and connect to your Altura Button")
+    var confirmRequest by mutableStateOf<ConfirmRequest?>(null)
+    var infoDialog by mutableStateOf<InfoDialog?>(null)
+
+    /** True while "Apply and disconnect" is sending unsent edits and waiting for the beacon's answers. */
+    var applying by mutableStateOf(false)
+    private var applyCmds: List<Int> = emptyList()
+
+    /** One setting changed during this connection: what it was, what it was set to. Keyed by command byte. */
+    private class Change(val label: String, val from: String, var to: String)
+    private val sessionChanges = LinkedHashMap<Int, Change>()
+
+    /** Per command byte: the value the beacon was last given, or that was read from its broadcast on connect. */
+    private val sentValues = HashMap<Int, String>()
+
+    // Password prompt shown before every connection
+    var promptBeacon by mutableStateOf<ScannedBeacon?>(null)
+    var promptPassword by mutableStateOf("")
+    var promptError by mutableStateOf<String?>(null)
+    var promptHint by mutableStateOf<String?>(null)
+    var resumeScanOnStart = false
+    private var lastBeacon: ScannedBeacon? = null
+
+    // Beacon settings (filled from the beacon's own broadcast on connect)
+    var frameMode by mutableStateOf(BeaconFrameMode.BEACON)
+    var frameKnown by mutableStateOf(false)
+    var majorText by mutableStateOf("")
+    var minorText by mutableStateOf("")
+    var nameText by mutableStateOf("")
+    var macText by mutableStateOf("")
+    var uuidText by mutableStateOf("")
+    var rssi1mText by mutableStateOf("")
+    var txPowerStep by mutableFloatStateOf(HolyiotProtocol.DEFAULT_TX_STEP.toFloat())
+    var txKnown by mutableStateOf(false)
+    private var txCommitted = HolyiotProtocol.DEFAULT_TX_STEP
+    private var txBefore = HolyiotProtocol.DEFAULT_TX_STEP
+    private var intervalCommitted = HolyiotProtocol.DEFAULT_INTERVAL_STEP
+    private var intervalBefore = HolyiotProtocol.DEFAULT_INTERVAL_STEP
+    var intervalStep by mutableFloatStateOf(HolyiotProtocol.DEFAULT_INTERVAL_STEP.toFloat())
+    var intervalKnown by mutableStateOf(false)
+
+    // Password change
+    var currentPassword by mutableStateOf("")
+    var newPasswordText by mutableStateOf("")
+    var confirmPasswordText by mutableStateOf("")
+    var passwordError by mutableStateOf<String?>(null)
+    private var pendingNewPassword: String? = null
+    private var pendingPasswordAddress: String? = null
+    private var pendingNewMac: String? = null
+
+    init {
+        bleManager.onReply = ::handleReply
+        bleManager.onNoAnswer = ::handleNoAnswer
+        bleManager.onNotSent = ::handleNotSent
+        bleManager.onScanProblem = { statusMessage = it }
+    }
+
+    override fun onCleared() {
+        handler.removeCallbacks(backgroundDisconnect)
+        bleManager.disconnect()
+        bleManager.stopScan()
+        bleManager.release()
+    }
+
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /** A connected beacon does not broadcast, so the rally computer cannot hear the button. Do not hold it in the background. */
+    private val backgroundDisconnect = Runnable {
+        if (bleManager.connectionState.value != ConnectionState.DISCONNECTED) {
+            // A question asked over this connection dies with it: confirming it later would send into a dead link.
+            confirmRequest?.let { confirmRequest = null; it.onCancel() }
+            val summary = changeSummary()
+            bleManager.disconnect()
+            screen = Screen.SCANNER
+            statusMessage = "Disconnected while the app was in the background, so the button can broadcast again."
+            infoDialog = InfoDialog("Disconnected in the background", summary)
+        }
+    }
+
+    /** True between onAppStart and onAppStop: the app is on screen, so starting a scan is fine. */
+    private var appVisible = true
+
+    /** The app left the screen: stop the full-rate scan so it does not drain the phone. */
+    fun onAppStop() {
+        appVisible = false
+        resumeScanOnStart = bleManager.isScanning.value
+        bleManager.stopScan()
+        if (bleManager.connectionState.value != ConnectionState.DISCONNECTED) {
+            handler.postDelayed(backgroundDisconnect, BACKGROUND_DISCONNECT_MS)
+        }
+    }
+    fun onAppStart() {
+        appVisible = true
+        handler.removeCallbacks(backgroundDisconnect)
+        if (resumeScanOnStart) { resumeScanOnStart = false; bleManager.startScan(clearList = false) }
+    }
+
+    // A password change that got no answer: the beacon may or may not have taken it. Kept until a login settles it.
+    private fun unconfirmedKey(address: String) = address.uppercase() + "/unconfirmed"
+    private fun unconfirmedPassword(address: String): String? = prefs.getString(unconfirmedKey(address), null)
+    private fun unconfirmedHint(address: String): String? = unconfirmedPassword(address)?.let {
+        "A password change to $it got no answer last time. If the password above is rejected, try $it."
+    }
+
+    private fun savedPassword(address: String): String? = prefs.getString(address.uppercase(), null)
+    private fun savePassword(address: String, password: String) {
+        prefs.edit().putString(address.uppercase(), HolyiotProtocol.cleanPassword(password)).apply()
+    }
+
+    // ------------------------------------------------------------------ connect / login
+
+    fun requestConnect(beacon: ScannedBeacon) {
+        promptBeacon = beacon
+        promptPassword = savedPassword(beacon.address) ?: HolyiotProtocol.DEFAULT_PASSWORD_HEX
+        promptError = null
+        promptHint = unconfirmedHint(beacon.address)
+    }
+
+    fun cancelConnect() { promptBeacon = null; promptError = null; promptHint = null }
+
+    fun confirmConnect() {
+        val beacon = promptBeacon ?: return
+        HolyiotProtocol.loginPasswordError(promptPassword)?.let { promptError = it; return }
+        val pw = HolyiotProtocol.cleanPassword(promptPassword)
+        lastBeacon = beacon
+        currentPassword = pw
+        pendingNewMac = null // a MAC change belongs to the connection it was made in
+        promptBeacon = null
+        promptError = null
+        loadFromBroadcast(beacon)
+        newPasswordText = ""; confirmPasswordText = ""; passwordError = null
+        statusMessage = "Connecting..."
+        screen = Screen.CONFIG
+        bleManager.connect(beacon.address, pw, beacon.batteryPercent)
+    }
+
+    /** Fills the fields with what the beacon itself broadcasts, so the screen shows its real settings. */
+    private fun loadFromBroadcast(b: ScannedBeacon) {
+        macText = b.address
+        nameText = if (b.name == HolyiotBleManager.UNKNOWN_NAME) "" else b.name
+        val f = b.frame
+        uuidText = f?.uuidHex ?: ""
+        majorText = f?.major?.toString() ?: ""
+        minorText = f?.minor?.toString() ?: ""
+        rssi1mText = f?.measuredPower?.toString() ?: ""
+        frameKnown = b.frameMode != null
+        frameMode = b.frameMode ?: BeaconFrameMode.BEACON
+        txKnown = b.txStep != null
+        txCommitted = b.txStep ?: HolyiotProtocol.DEFAULT_TX_STEP
+        txPowerStep = txCommitted.toFloat()
+        intervalKnown = b.intervalStep != null
+        intervalCommitted = b.intervalStep ?: HolyiotProtocol.DEFAULT_INTERVAL_STEP
+        intervalStep = intervalCommitted.toFloat()
+        sessionChanges.clear()
+        sentValues.clear()
+        textFields.forEach { sentValues[it.cmd] = it.value() }
+        sentValues[0x09] = macText.trim()
+    }
+
+    /** Called by the UI when the BLE layer reports a connection that ended on its own. */
+    fun onBleError(error: BleError) {
+        bleManager.clearError()
+        handler.removeCallbacks(applyTimeout)
+        applying = false
+        // A confirmation that was waiting on this connection is moot now; confirming it would send into a dead link.
+        confirmRequest?.let { confirmRequest = null; it.onCancel() }
+        if (screen == Screen.MONITOR) bleManager.stopMonitor()
+        screen = Screen.SCANNER
+        statusMessage = error.message
+        val beacon = lastBeacon
+        if (error.passwordRejected && beacon != null) {
+            val other = unconfirmedPassword(beacon.address)
+            promptBeacon = beacon
+            promptPassword = if (other != null && other != currentPassword) other else currentPassword
+            promptError = "The beacon rejected $currentPassword. Nothing was changed."
+            promptHint = unconfirmedHint(beacon.address)
+        }
+        bleManager.startScan(clearList = false)
+    }
+
+    private fun handleReply(reply: BeaconReply) {
+        val address = lastBeacon?.address ?: return
+        when (reply.cmd) {
+            0x00 -> if (reply.isOk) {
+                savePassword(address, currentPassword)
+                prefs.edit().remove(unconfirmedKey(address)).apply() // this login settles which password the beacon has
+                statusMessage = "Logged in"
+            }
+            0x01 -> {
+                val pw = pendingNewPassword
+                if (reply.isOk && pw != null) {
+                    savePassword(pendingPasswordAddress ?: address, pw)
+                    pendingNewMac?.let { savePassword(it, pw) }
+                    currentPassword = pw
+                    newPasswordText = ""; confirmPasswordText = ""
+                    statusMessage = "Password changed to $pw. Write it down."
+                } else if (!reply.isOk) statusMessage = "The beacon rejected the new password"
+                pendingNewPassword = null
+            }
+            0x09 -> {
+                val mac = pendingNewMac
+                if (reply.isOk && mac != null) { savePassword(mac, currentPassword); statusMessage = "MAC accepted" }
+                else if (!reply.isOk) { statusMessage = "The beacon rejected the MAC"; pendingNewMac = null }
+            }
+            0x16 -> if (reply.isOk && reply.payload.isNotEmpty()) statusMessage = "Battery ${reply.payload[0].toInt() and 0xFF}%"
+            HolyiotProtocol.CMD_BUTTON_EVENT -> statusMessage =
+                if (reply.payload.firstOrNull() == 0x01.toByte()) "Button pressed" else "Button released"
+            0x06 -> { if (!reply.isOk) revertTx(); genericStatus(reply) }
+            0x07 -> { if (!reply.isOk) revertInterval(); genericStatus(reply) }
+            else -> genericStatus(reply)
+        }
+        maybeFinishApply()
+    }
+
+    private fun genericStatus(reply: BeaconReply) {
+        statusMessage = if (reply.isOk) "Accepted by the beacon. Applies on disconnect." else "Rejected by the beacon"
+    }
+    private fun revertTx() { txCommitted = txBefore; txPowerStep = txBefore.toFloat() }
+    private fun revertInterval() { intervalCommitted = intervalBefore; intervalStep = intervalBefore.toFloat() }
+
+    private fun handleNoAnswer(cmd: Int) {
+        if (cmd == 0x06) revertTx()
+        if (cmd == 0x07) revertInterval()
+        if (cmd == 0x01) {
+            val pw = pendingNewPassword
+            val address = pendingPasswordAddress
+            pendingNewPassword = null
+            if (pw != null && address != null) {
+                prefs.edit().putString(unconfirmedKey(address), pw).apply()
+                statusMessage = "No answer to the password change. The beacon may have kept the old password or taken $pw. " +
+                    "The next login will offer both."
+            }
+        } else if (cmd != 0x00 && cmd != 0x16 && bleManager.connectionState.value != ConnectionState.DISCONNECTED) {
+            statusMessage = "No answer from the beacon. That change may not have been taken."
+        }
+        maybeFinishApply()
+    }
+
+    /** Android refused the write: nothing reached the beacon, which therefore keeps its old value. */
+    private fun handleNotSent(cmd: Int) {
+        if (cmd == 0x06) revertTx()
+        if (cmd == 0x07) revertInterval()
+        if (cmd == 0x01) pendingNewPassword = null
+        if (cmd == 0x09) pendingNewMac = null
+        maybeFinishApply()
+    }
+
+    /** The Disconnect button: sends nothing more, and reports what this connection changed. */
+    fun disconnect() {
+        val summary = changeSummary()
+        handler.removeCallbacks(applyTimeout)
+        applying = false
+        bleManager.disconnect()
+        statusMessage = "Disconnected."
+        infoDialog = InfoDialog("Disconnected", summary)
+    }
+
+    // ------------------------------------------------------------------ settings
+
+    /** A setting with its own Modify button that "Apply and disconnect" may also send. */
+    private inner class TextField(
+        val cmd: Int, val label: String, val tag: String,
+        val value: () -> String, val encode: () -> ByteArray?, val error: () -> String
+    )
+
+    private fun nameError(): String? = when {
+        nameText.isBlank() -> "Enter a name (1-12 characters)"
+        nameText.length > 12 -> "Name is ${nameText.length} characters; the beacon holds 12 at most"
+        nameText.any { it.code !in 0x20..0x7E } -> "Use plain letters, digits and punctuation only (no accents or emoji)"
+        else -> null
+    }
+
+    private val fFrame = TextField(0x2F, "Frame type", "mode", { frameMode.label }, { byteArrayOf(frameMode.code) }, { "" })
+    private val fMajor = TextField(0x03, "Major", "major", { majorText.trim() },
+        { HolyiotProtocol.encodeUint16BigEndian(majorText.trim().toIntOrNull() ?: -1) }, { "Invalid Major (0-65535)" })
+    private val fMinor = TextField(0x04, "Minor", "minor", { minorText.trim() },
+        { HolyiotProtocol.encodeUint16BigEndian(minorText.trim().toIntOrNull() ?: -1) }, { "Invalid Minor (0-65535)" })
+    private val fName = TextField(0x05, "Name", "name", { nameText },
+        { if (nameError() == null) HolyiotProtocol.encodeDeviceName(nameText) else null }, { nameError() ?: "" })
+    private val fUuid = TextField(0x02, "UUID", "uuid", { uuidText.trim() },
+        { HolyiotProtocol.encodeUuid(uuidText) }, { "Invalid UUID (32 hex digits)" })
+    private val fRssi = TextField(0x08, "One meter RSSI", "rssi1m", { rssi1mText.trim() },
+        { HolyiotProtocol.encodeSignedByte(rssi1mText.trim().toIntOrNull() ?: -999) }, { "Invalid RSSI (-128..127)" })
+    private val textFields get() = listOf(fFrame, fMajor, fMinor, fName, fUuid, fRssi)
+
+    private fun recordChange(cmd: Int, label: String, from: String, to: String) {
+        val existing = sessionChanges[cmd]
+        if (existing != null) existing.to = to else sessionChanges[cmd] = Change(label, from, to)
+    }
+
+    /** Sends one setting. False (with a message) when what was typed cannot be sent. */
+    private fun sendField(f: TextField): Boolean {
+        val data = f.encode() ?: run { statusMessage = f.error(); return false }
+        recordChange(f.cmd, f.label, sentValues[f.cmd] ?: "", f.value())
+        sentValues[f.cmd] = f.value()
+        bleManager.sendCommand(f.cmd, data, f.tag)
+        statusMessage = "Sent ${f.label}"
+        return true
+    }
+
+    fun modifyFrameMode() { sendField(fFrame) }
+    fun modifyMajor() { sendField(fMajor) }
+    fun modifyMinor() { sendField(fMinor) }
+    fun modifyName() { sendField(fName) }
+    fun modifyUuid() { sendField(fUuid) }
+    fun modifyRssi1m() { sendField(fRssi) }
+
+    fun modifyMac() {
+        val data = HolyiotProtocol.encodeMac(macText) ?: run { statusMessage = "Invalid MAC"; return }
+        val newMac = data.joinToString(":") { "%02X".format(it.toInt() and 0xFF) }
+        confirmRequest = ConfirmRequest(
+            title = "Change the MAC address?",
+            text = "The beacon will appear as a different device ($newMac) after you disconnect. Anything paired to its " +
+                "current address, including a rally computer, will stop recognising it until it is set up again.",
+            confirmLabel = "Change MAC",
+            onConfirm = {
+                pendingNewMac = newMac
+                recordChange(0x09, "MAC", sentValues[0x09] ?: "", newMac)
+                sentValues[0x09] = macText.trim()
+                bleManager.sendCommand(0x09, data, "mac"); statusMessage = "Sent MAC"
+            }
+        )
+    }
+
+    /** Slider is being dragged: only the display changes. The command goes out on release. */
+    fun onTxPowerDrag(v: Float) { txPowerStep = v }
+    fun onTxPowerRelease() {
+        val r = Math.round(txPowerStep).coerceIn(0, 6)
+        txPowerStep = r.toFloat()
+        if (r == txCommitted && txKnown) return
+        if (r == 0) {
+            confirmRequest = ConfirmRequest(
+                title = "Set TX power to step 0?",
+                text = "Step 0 is the weakest setting and is untested. The beacon may become too weak to connect to again, " +
+                    "which would leave it stuck at this setting.",
+                confirmLabel = "Set step 0",
+                onConfirm = { sendTx(0) },
+                onCancel = { txPowerStep = txCommitted.toFloat() }
+            )
+        } else sendTx(r)
+    }
+    private fun sendTx(step: Int) {
+        recordChange(0x06, "TX power", if (txKnown) "step $txCommitted" else "", "step $step")
+        txBefore = txCommitted
+        txCommitted = step; txKnown = true
+        bleManager.sendCommand(0x06, byteArrayOf(step.toByte()), "tx"); statusMessage = "Sent TX step $step"
+    }
+
+    /** One slider step from the big - / + buttons. Sends exactly like a slider release. */
+    fun nudgeTx(delta: Int) {
+        txPowerStep = (Math.round(txPowerStep) + delta).coerceIn(0, 6).toFloat()
+        onTxPowerRelease()
+    }
+    fun nudgeInterval(delta: Int) {
+        intervalStep = (Math.round(intervalStep) + delta).coerceIn(0, 6).toFloat()
+        onIntervalRelease()
+    }
+
+    fun onIntervalDrag(v: Float) { intervalStep = v }
+    fun onIntervalRelease() {
+        val r = Math.round(intervalStep).coerceIn(0, 6)
+        intervalStep = r.toFloat()
+        if (r == intervalCommitted && intervalKnown) return
+        sendInterval(r)
+    }
+    private fun sendInterval(r: Int) {
+        recordChange(0x07, "ADV interval", if (intervalKnown) HolyiotProtocol.INTERVAL_LABELS[intervalCommitted] else "", HolyiotProtocol.INTERVAL_LABELS[r])
+        intervalBefore = intervalCommitted
+        intervalCommitted = r; intervalKnown = true
+        bleManager.sendCommand(0x07, byteArrayOf(r.toByte()), "interval"); statusMessage = "Sent interval ${HolyiotProtocol.INTERVAL_LABELS[r]}"
+    }
+
+    /**
+     * Altura setup: the two settings that matter to the rally computer. It pairs on the beacon's MAC address and
+     * reads presses from the broadcast, so name, UUID, major and minor are left alone.
+     */
+    fun applyAlturaPreset() {
+        val interval = HolyiotProtocol.DEFAULT_INTERVAL_STEP
+        val tx = HolyiotProtocol.DEFAULT_TX_STEP
+        intervalStep = interval.toFloat()
+        sendInterval(interval)
+        txPowerStep = tx.toFloat()
+        sendTx(tx)
+        statusMessage = "Altura setup sent. Tap Apply and disconnect to use it."
+    }
+
+    fun changePassword() {
+        val err = HolyiotProtocol.newPasswordError(newPasswordText)
+        if (err != null) { passwordError = err; return }
+        val pw = HolyiotProtocol.cleanPassword(newPasswordText)
+        if (pw != HolyiotProtocol.cleanPassword(confirmPasswordText)) { passwordError = "The two entries do not match"; return }
+        val data = HolyiotProtocol.encodeNewPassword(pw) ?: run { passwordError = "Invalid password"; return }
+        passwordError = null
+        confirmRequest = ConfirmRequest(
+            title = "Change the beacon password?",
+            text = "New password: $pw\nStored on the beacon as: ${HolyiotProtocol.storedPasswordForm(pw)}\n\n" +
+                "Write it down first. Holyiot documents no way to reset a forgotten password. " +
+                "The same password works in the Holyiot app.",
+            confirmLabel = "Change password",
+            onConfirm = {
+                pendingNewPassword = pw
+                pendingPasswordAddress = lastBeacon?.address
+                recordChange(0x01, "Password", currentPassword, pw)
+                bleManager.sendCommand(0x01, data, "pw"); statusMessage = "Sent new password"
+            }
+        )
+    }
+
+    fun refreshBattery() { bleManager.readBattery(); statusMessage = "Reading battery" }
+
+    private fun shown(v: String) = if (v.isBlank()) "(not read)" else v
+
+    /** A MAC reduced to its 12 digits, so AA:BB:.. and aabb.. compare as the same address. */
+    private fun macDigits(s: String) = s.filter { it.isLetterOrDigit() }.uppercase()
+
+    /**
+     * Sends every edit that was typed but not sent with its Modify button (MAC and password excepted: those keep
+     * their own buttons and warnings), waits for the beacon's answers, disconnects, and reports what changed.
+     * The beacon only starts using new values when the connection drops.
+     */
+    fun applyAndDisconnect() {
+        if (applying) return
+        if (bleManager.connectionState.value != ConnectionState.READY) { finishApply(); return }
+        val unsent = textFields.filter { it.value() != (sentValues[it.cmd] ?: "") }
+        unsent.firstOrNull { it.encode() == null }?.let {
+            statusMessage = "${it.label} cannot be sent: ${it.error()}. Fix it or put the old value back."
+            return
+        }
+        val notes = ArrayList<String>()
+        // Compared digit by digit, so retyping the same MAC without colons does not count as an edit.
+        if (macDigits(macText) != macDigits(sentValues[0x09] ?: "")) notes += "MAC was edited but is NOT sent from here. Use its Modify button."
+        if (newPasswordText.isNotBlank()) notes += "A new password was typed but is NOT sent from here. Use its Modify button."
+        if (unsent.isEmpty() && notes.isEmpty()) { finishApply(); return }
+        val parts = ArrayList<String>()
+        if (unsent.isNotEmpty()) {
+            parts += "These edits have not been sent yet and will be sent now:\n" +
+                unsent.joinToString("\n") { "\u2022 ${it.label}: ${shown(sentValues[it.cmd] ?: "")} \u2192 ${it.value()}" }
+        }
+        if (notes.isNotEmpty()) parts += notes.joinToString("\n")
+        confirmRequest = ConfirmRequest(
+            title = if (unsent.isEmpty()) "Disconnect?" else "Send unsent changes?",
+            text = parts.joinToString("\n\n"),
+            confirmLabel = if (unsent.isEmpty()) "Disconnect" else "Send and disconnect",
+            danger = false,
+            onConfirm = {
+                if (unsent.isEmpty()) finishApply()
+                else {
+                    applying = true
+                    applyCmds = unsent.map { it.cmd }
+                    unsent.forEach { sendField(it) }
+                    statusMessage = "Sending changes..."
+                    handler.postDelayed(applyTimeout, APPLY_TIMEOUT_MS)
+                }
+            }
+        )
+    }
+
+    private val applyTimeout = Runnable { if (applying) finishApply() }
+
+    /** Called after every answer (or missing answer): disconnect once nothing sent by Apply is still waiting. */
+    private fun maybeFinishApply() {
+        if (!applying) return
+        val results = bleManager.results.value
+        if (applyCmds.none { results[it] == null || results[it] == CommandResult.PENDING }) finishApply()
+    }
+
+    private fun finishApply() {
+        handler.removeCallbacks(applyTimeout)
+        applying = false
+        val summary = changeSummary()
+        bleManager.disconnect()
+        screen = Screen.SCANNER
+        statusMessage = "Disconnected."
+        infoDialog = InfoDialog("Disconnected", summary)
+        // Off screen, a scan would run unseen and drain the phone: note it instead, and onAppStart starts it.
+        if (appVisible) bleManager.startScan() else resumeScanOnStart = true
+    }
+
+    /** What this connection changed, by the beacon's own answers. Call before disconnecting. */
+    private fun changeSummary(): String {
+        val results = bleManager.results.value
+        val applied = ArrayList<String>()
+        val failed = ArrayList<String>()
+        for ((cmd, c) in sessionChanges) {
+            if (c.from == c.to) continue // re-sent unchanged, or changed back: the beacon ends up with what it had
+            val line = "\u2022 ${c.label}: ${shown(c.from)} \u2192 ${c.to}"
+            when (results[cmd]) {
+                CommandResult.OK -> applied += line
+                CommandResult.REJECTED -> failed += "$line (rejected by the beacon)"
+                CommandResult.NOT_SENT -> failed += "$line (not sent)"
+                else -> failed += "$line (no answer; it may not have been taken)"
+            }
+        }
+        if (applied.isEmpty() && failed.isEmpty()) return "No settings were changed."
+        val parts = ArrayList<String>()
+        if (applied.isNotEmpty()) parts += "Accepted by the beacon and now active:\n" + applied.joinToString("\n")
+        if (failed.isNotEmpty()) parts += "NOT applied:\n" + failed.joinToString("\n")
+        parts += "Scan to check the values the beacon is broadcasting."
+        return parts.joinToString("\n\n")
+    }
+
+    // ------------------------------------------------------------------ button test
+
+    fun openMonitor(beacon: ScannedBeacon) {
+        bleManager.startMonitor(beacon.address, beacon.name)
+        screen = Screen.MONITOR
+    }
+
+    fun closeMonitor() {
+        bleManager.stopMonitor()
+        screen = Screen.SCANNER
+    }
+}
