@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Altura brand palette (BRAND.md) -->
+    <color name="altura_navy">#FF1A2A6C</color>
+    <color name="altura_navy_dark">#FF10194A</color>
+    <color name="altura_blue_gray">#FF6A7AAC</color>
+    <color name="altura_blue_gray_light">#FFAEB9E6</color>
+    <color name="altura_light_accent">#FFDDDDE8</color>
+    <color name="ic_launcher_background">#FF1A2A6C</color>
+</resources>
