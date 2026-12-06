@@ -228,6 +228,8 @@ GPL-3.0 governs the combination because NeoGPS (SlashDevin) is linked into it.
 
 Fonts are not covered by the GPL. They are under their own terms, almost all of them the SIL Open Font License 1.1; each firmware folder carries an `OFL.txt` with every notice, and a `FONTS.md` listing each font file and where it came from.
 
+The Altura Button Android app in [`AlturaButton/`](AlturaButton/) is **not** GPL-3.0. It has no GPL dependency, and is released under the MIT License — see [`AlturaButton/LICENSE`](AlturaButton/LICENSE). The Altura name and loon mark are excluded from it and remain ours; [`AlturaButton/README.md`](AlturaButton/README.md) lists the files that covers.
+
 The terms of sale for a unit — warranty, returns, liability — are in chapter 8 of the [user manual](Documentation/altura_rally_computer_manual.pdf), not here. Nothing in those terms limits the rights GPL-3.0 gives you in the firmware.
 
 ---

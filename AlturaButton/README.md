@@ -55,6 +55,21 @@ keyPassword=...
 and run `gradlew.bat assembleRelease` → `app/build/outputs/apk/release/app-release.apk`.
 Keep the keystore safe: updates must be signed with the same key.
 
+## Licence
+
+The source in this folder is under the **MIT License** — see [`LICENSE`](LICENSE).
+That is separate from the rally computer firmware in this repository, which is
+GPL-3.0 because NeoGPS is linked into it. No part of this app is.
+
+The Altura name and the loon mark are **not** covered by that licence and remain
+the property of Altura Rally Engineering. Specifically excluded:
+
+- `app/src/main/res/drawable-nodpi/altura_logo_white.png`
+- `app/src/main/res/mipmap-*/ic_launcher*` (the app icon set)
+- `app/src/main/res/raw/loon_wail.mp3`
+
+A fork is welcome to the code and must replace those with its own.
+
 ## Credits / licences
 - Beacon configuration protocol reverse-engineered by Michael Sidenius,
   https://github.com/michaelsidenius/holyiot-beacon-config (MIT, see `LICENSE-holyiot-beacon-config.txt`,
