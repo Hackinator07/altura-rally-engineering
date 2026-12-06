@@ -2,6 +2,103 @@
 
 Newest first. Each version block lists its CHANGE and BUG FIX entries with WAS, NOW, Scope and Revert. Up to v1.0.40-M9N-35 these blocks were the comment header of `altura_rally_ubx_crowpanel_M9N_35.ino`; they were moved here unchanged in v1.0.41-M9N-35 (2026-11-26). The change sites in the code still carry version-keyed comments.
 
+## v1.1.7-M9N-35
+
+```text
+  Two fixes found by auditing v1.1.6. Both variants. No new behaviour.
+  BUG FIX 1 — HOLD voids a pending catch-up.
+    WAS — v1.1.6 CHANGE 4 tested holdDisplay where the catch-up fires, not where it was armed.
+      That closed the case where a whole blackout sat inside a hold, and left open the case that
+      straddles the release: HOLD on, fix lost (catch-up arms, anchored mid-hold), RES, fix
+      regained. At the regain holdDisplay is false, the test passes, and the straight-line distance
+      from the drop point to the regain point is added — including every mile driven while held.
+      Only reachable with LOST FIX set to CATCH-UP; FREEZE, the default, already cancels at 3495.
+    NOW — hold_cb sets cuCancelReq on both transitions.
+      On engage it drops a catch-up armed before the hold; on release it drops one armed during it.
+      Any blackout straddling a HOLD edge is dropped whole. That loses at most one blackout and can
+      never invent distance, which is the trade FREEZE already makes.
+      This is the established idiom, not a new mechanism: CLR TOTAL (3246), CLR TRIP (3261),
+      ADJUST CONFIRM (2658), lost-fix FREEZE (3495) and F RESET (3808) all do exactly this. HOLD
+      was the one event that invalidates pending distance and did not.
+  BUG FIX 2 — the HOLD flag is read once per fix.
+    WAS — three separate reads of holdDisplay inside one fix iteration: the distance guard, the
+      moving-time guard and the catch-up test. A tap landing between two of them could count a
+      step into distance but not into moving time, or the reverse.
+    NOW — const bool held, taken once beside reAnchor, used by all three.
+      One fix interval is about 0.0007 mi and 40 ms at 25 Hz, so nothing was measurably wrong.
+      But holding distance and moving time in step is the entire purpose of v1.1.6 CHANGE 3, and
+      a guard that can disagree with itself does not serve it.
+  Scope — hold_cb gains one line; gpsTask gains one local and three guards change which flag they
+    read. No threshold, no pin, no display path, no NVS key, no label.
+  Verified unchanged by the same audit — the anchor and lastFixMs still advance unconditionally,
+    which is what keeps the first fix after RES to one interval; the sanity-rejection path still
+    withholds lastFixMs deliberately (7809-7815) and HOLD does not disturb it; gpx_logger reads no
+    rally distance at all, so GPX logging is structurally independent of the hold, not merely
+    intended to be; avgDistBase stays untouched; rejectedSteps stays outside the guard.
+  Revert — drop cuCancelReq from hold_cb and return the three guards to reading holdDisplay.
+  Test — needs LOST FIX = CATCH-UP to exercise BUG FIX 1:
+    1. Set LOST FIX to CATCH-UP. Note TOTAL. HOLD on. Drive. Block the antenna to drop the fix.
+       Keep driving. Press RES. Unblock. TOTAL must not jump when the fix returns.
+    2. Repeat without the hold: a normal blackout must still catch up as before.
+    3. Re-run the v1.1.6 tests; none of their outcomes should change.
+```
+
+## v1.1.6-M9N-35
+
+```text
+  HOLD now stops the odometer, not just the screen. Both variants.
+  Why — HOLD froze the display and nothing else: distance kept accumulating behind the frozen
+    numbers, so backing up to a missed junction added miles the crew then had to nudge out with
+    ADJUST. holdDisplay was read in three places (4562, 6692, 6903), all display paths, and never
+    by gpsTask.
+  CHANGE 1 — holdDisplay is volatile.
+    WAS — static bool. Written by the LVGL task, read only by the LVGL task.
+    NOW — static volatile bool. gpsTask on core 0 reads it, as it already reads cfgMinSpdMph,
+      cfgLostFix and cfgDistUnit, each volatile for the same reason.
+    Scope — one declaration.
+  CHANGE 2 — the distance step is skipped while held.
+    WAS — inside the GPS_MAX_STEP_MI test, intervalTrip / totalTrip / linkDistMi each took the
+      step unconditionally.
+    NOW — the three adds and the rollover sit behind if (!holdDisplay).
+      The step is discarded, not deferred. Miles driven while held are gone, which is the point.
+      linkDistMi is inside the guard, so the 4.3" Recce distance freezes with the 3.5" odometer.
+      The anchor is untouched and still advances unconditionally at every valid fix, as it always
+      has. That is what makes this safe: the first fix after RES measures one interval, not the
+      whole held leg. Without it that fix would either land the entire hold in one step or exceed
+      GPS_MAX_STEP_MI and be struck out, leaving the odometer short and rejectedSteps up by one.
+      rejectedSteps stays outside the guard — a spike is a data-quality fact whether held or not.
+  CHANGE 3 — moving time freezes with the distance.
+    WAS — movingTimeMs += dtMs on every gate-passing fix.
+    NOW — behind the same guard, with the avgSpeed recompute.
+      AVG is (totalTrip - avgDistBase) / movingHours. Freeze the numerator and not the denominator
+      and AVG decays for the length of every hold and reads low from then on.
+      This is the opposite treatment to ADJUST, deliberately. ADJUST excludes itself from AVG via
+      avgDistBase because it is a correction to a reading. A hold is not a correction: the time and
+      the distance both genuinely did not count, so both stop and avgDistBase is not touched.
+  CHANGE 4 — a catch-up cannot hand back what the hold refused.
+    WAS — on regain after a fix loss, the straight-line blackout distance was added if plausible.
+    NOW — && !holdDisplay added to that test, so the leg is dropped rather than applied on RES.
+      The arming state is cleared above the test regardless, so a catch-up that falls during a hold
+      is spent, not carried over to fire later.
+  Scope — gpsTask accumulation only, plus the one declaration and the version strings. No change to
+    the button, the label, the blink, the NVS set, or any display path.
+  Not changed, deliberately — session max speed still rises while held (it is a speed, not a
+    distance, and the ask was distance). Worth revisiting: a crew holding through a fast transit
+    will see maxSpeed climb while everything else is frozen, which is arguably inconsistent.
+    HOLD also remains indefinite with no auto-timeout, confirmed as wanted. The cost of forgetting
+    to release is now real distance rather than a stale screen, and the 500 ms blink is the only
+    cue. The label stays HOLD / RES.
+  Revert — drop the four guards and return holdDisplay to static bool.
+  Test — on hardware, with a drive:
+    1. Note TRIP, press HOLD, drive a measured distance, press RES. TRIP must be unchanged.
+    2. Confirm the first reading after RES is not a jump — the anchor test. Watch for one large
+       step or a rejectedSteps increment on the GPS screen at the moment of release.
+    3. Hold stationary for a minute, release, confirm AVG has not dropped.
+    4. GPX: a track logged across a hold should still contain the held leg — logging is untouched
+       by design, so the track and the odometer will disagree across a hold. That is intended.
+    5. If a fix drops and regains during a hold, the blackout distance must not appear on RES.
+```
+
 ## v1.1.5-M9N-35
 
 ```text
