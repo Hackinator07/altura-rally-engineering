@@ -1,5 +1,5 @@
 // ============================================================
-// altura_rally_ubx_crowpanel_M9N_35.ino — Altura Rally Computer  v1.1.7-M9N-35
+// altura_rally_ubx_crowpanel_M9N_35.ino — Altura Rally Computer  v1.1.9-M9N-35
 //
 // Change history: CHANGELOG.md in this sketch folder, newest first.
 // Every change gets a block there (version, CHANGE / BUG FIX, WAS, NOW,
@@ -111,7 +111,7 @@
 
 //#define ALTURA_RICHO /* v1.0.9-M9N-35 CHANGE 2 — on only in the generated _RICHO folder (see the changelog) */
 //#define ALTURA_ARGONAUT /* v1.0.15-M9N-35 CHANGE 1 — on only in the generated _ARGONAUT folder (see the changelog) */
-#define FIRMWARE_VERSION_BASE "v1.1.7-M9N-35" /* v1.1.7-M9N-35; v1.1.6-M9N-35; v1.1.5-M9N-35; v1.1.4-M9N-35; v1.1.3-M9N-35; v1.1.2-M9N-35; v1.1.1-M9N-35; v1.1.0-M9N-35; v1.0.99-M9N-35; v1.0.98-M9N-35; v1.0.97-M9N-35; v1.0.96-M9N-35; v1.0.95-M9N-35; v1.0.94-M9N-35; v1.0.93-M9N-35; v1.0.92-M9N-35; v1.0.91-M9N-35; v1.0.90-M9N-35; v1.0.89-M9N-35; v1.0.88-M9N-35; v1.0.87-M9N-35; v1.0.86-M9N-35; v1.0.85-M9N-35; v1.0.84-M9N-35; v1.0.83-M9N-35; v1.0.82-M9N-35; v1.0.81-M9N-35; v1.0.80-M9N-35; v1.0.79-M9N-35; v1.0.78-M9N-35; v1.0.77-M9N-35; v1.0.76-M9N-35; v1.0.75-M9N-35; v1.0.74-M9N-35; v1.0.73-M9N-35; v1.0.72-M9N-35; v1.0.71-M9N-35; v1.0.70-M9N-35; v1.0.69-M9N-35; v1.0.68-M9N-35; v1.0.67-M9N-35; v1.0.66-M9N-35; v1.0.65-M9N-35; v1.0.64-M9N-35; v1.0.63-M9N-35; v1.0.62-M9N-35; v1.0.61-M9N-35; v1.0.60-M9N-35; v1.0.59-M9N-35; v1.0.58-M9N-35; v1.0.57-M9N-35; v1.0.56-M9N-35; v1.0.55-M9N-35; v1.0.54-M9N-35; v1.0.53-M9N-35; v1.0.52-M9N-35; v1.0.51-M9N-35; v1.0.50-M9N-35; v1.0.49-M9N-35; v1.0.48-M9N-35; v1.0.47-M9N-35; v1.0.46-M9N-35; v1.0.45-M9N-35; v1.0.44-M9N-35; v1.0.43-M9N-35; v1.0.42-M9N-35; v1.0.41-M9N-35; v1.0.40-M9N-35; v1.0.39-M9N-35; v1.0.38-M9N-35; v1.0.37-M9N-35; v1.0.36-M9N-35; v1.0.35-M9N-35; v1.0.34-M9N-35; v1.0.33-M9N-35; v1.0.32-M9N-35; v1.0.31-M9N-35; v1.0.30-M9N-35; v1.0.29-M9N-35; v1.0.28-M9N-35; v1.0.27-M9N-35; v1.0.26-M9N-35; v1.0.25-M9N-35; v1.0.24-M9N-35; v1.0.23-M9N-35; v1.0.22-M9N-35; v1.0.21-M9N-35; v1.0.20-M9N-35; v1.0.19-M9N-35; v1.0.18-M9N-35; v1.0.17-M9N-35; v1.0.16-M9N-35; v1.0.15-M9N-35; v1.0.14-M9N-35; v1.0.13-M9N-35; v1.0.12-M9N-35; v1.0.11-M9N-35; v1.0.10-M9N-35; v1.0.9-M9N-35; v1.0.8-M9N-35; v1.0.7-M9N-35; v1.0.6-M9N-35; v1.0.5-M9N-35; v1.0.4-M9N-35; v1.0.3-M9N-35; v1.0.2-M9N-35; v1.0.1-M9N-35; v1.0.0-M9N-35 — NEO-M9N build, from v1.3.11-NeoGPS-35; v1.3.10-NeoGPS-35; v1.3.9-NeoGPS-35; v1.3.8-NeoGPS-35; v1.3.7-NeoGPS-35; v1.3.6-NeoGPS-35; v1.3.5-NeoGPS-35; v1.3.4-NeoGPS-35; v1.3.3-NeoGPS-35; v1.3.2-NeoGPS-35; v1.3.1-NeoGPS-35; v1.3.0-NeoGPS-35; v1.2.7-NeoGPS-35; v1.2.6-NeoGPS-35; v1.2.5-NeoGPS-35; v1.2.4-NeoGPS-35; v1.2.3-NeoGPS-35; v1.2.2-NeoGPS-35; v1.2.1-NeoGPS-35; v1.2.0-NeoGPS-35; v1.1.1-NeoGPS-35; v1.1.0-NeoGPS-35; v1.0.0-NeoGPS-35 CHANGE 7 — was "v1.0.88-NeoGPS" */
+#define FIRMWARE_VERSION_BASE "v1.1.9-M9N-35" /* v1.1.9-M9N-35; v1.1.8-M9N-35; v1.1.7-M9N-35; v1.1.6-M9N-35; v1.1.5-M9N-35; v1.1.4-M9N-35; v1.1.3-M9N-35; v1.1.2-M9N-35; v1.1.1-M9N-35; v1.1.0-M9N-35; v1.0.99-M9N-35; v1.0.98-M9N-35; v1.0.97-M9N-35; v1.0.96-M9N-35; v1.0.95-M9N-35; v1.0.94-M9N-35; v1.0.93-M9N-35; v1.0.92-M9N-35; v1.0.91-M9N-35; v1.0.90-M9N-35; v1.0.89-M9N-35; v1.0.88-M9N-35; v1.0.87-M9N-35; v1.0.86-M9N-35; v1.0.85-M9N-35; v1.0.84-M9N-35; v1.0.83-M9N-35; v1.0.82-M9N-35; v1.0.81-M9N-35; v1.0.80-M9N-35; v1.0.79-M9N-35; v1.0.78-M9N-35; v1.0.77-M9N-35; v1.0.76-M9N-35; v1.0.75-M9N-35; v1.0.74-M9N-35; v1.0.73-M9N-35; v1.0.72-M9N-35; v1.0.71-M9N-35; v1.0.70-M9N-35; v1.0.69-M9N-35; v1.0.68-M9N-35; v1.0.67-M9N-35; v1.0.66-M9N-35; v1.0.65-M9N-35; v1.0.64-M9N-35; v1.0.63-M9N-35; v1.0.62-M9N-35; v1.0.61-M9N-35; v1.0.60-M9N-35; v1.0.59-M9N-35; v1.0.58-M9N-35; v1.0.57-M9N-35; v1.0.56-M9N-35; v1.0.55-M9N-35; v1.0.54-M9N-35; v1.0.53-M9N-35; v1.0.52-M9N-35; v1.0.51-M9N-35; v1.0.50-M9N-35; v1.0.49-M9N-35; v1.0.48-M9N-35; v1.0.47-M9N-35; v1.0.46-M9N-35; v1.0.45-M9N-35; v1.0.44-M9N-35; v1.0.43-M9N-35; v1.0.42-M9N-35; v1.0.41-M9N-35; v1.0.40-M9N-35; v1.0.39-M9N-35; v1.0.38-M9N-35; v1.0.37-M9N-35; v1.0.36-M9N-35; v1.0.35-M9N-35; v1.0.34-M9N-35; v1.0.33-M9N-35; v1.0.32-M9N-35; v1.0.31-M9N-35; v1.0.30-M9N-35; v1.0.29-M9N-35; v1.0.28-M9N-35; v1.0.27-M9N-35; v1.0.26-M9N-35; v1.0.25-M9N-35; v1.0.24-M9N-35; v1.0.23-M9N-35; v1.0.22-M9N-35; v1.0.21-M9N-35; v1.0.20-M9N-35; v1.0.19-M9N-35; v1.0.18-M9N-35; v1.0.17-M9N-35; v1.0.16-M9N-35; v1.0.15-M9N-35; v1.0.14-M9N-35; v1.0.13-M9N-35; v1.0.12-M9N-35; v1.0.11-M9N-35; v1.0.10-M9N-35; v1.0.9-M9N-35; v1.0.8-M9N-35; v1.0.7-M9N-35; v1.0.6-M9N-35; v1.0.5-M9N-35; v1.0.4-M9N-35; v1.0.3-M9N-35; v1.0.2-M9N-35; v1.0.1-M9N-35; v1.0.0-M9N-35 — NEO-M9N build, from v1.3.11-NeoGPS-35; v1.3.10-NeoGPS-35; v1.3.9-NeoGPS-35; v1.3.8-NeoGPS-35; v1.3.7-NeoGPS-35; v1.3.6-NeoGPS-35; v1.3.5-NeoGPS-35; v1.3.4-NeoGPS-35; v1.3.3-NeoGPS-35; v1.3.2-NeoGPS-35; v1.3.1-NeoGPS-35; v1.3.0-NeoGPS-35; v1.2.7-NeoGPS-35; v1.2.6-NeoGPS-35; v1.2.5-NeoGPS-35; v1.2.4-NeoGPS-35; v1.2.3-NeoGPS-35; v1.2.2-NeoGPS-35; v1.2.1-NeoGPS-35; v1.2.0-NeoGPS-35; v1.1.1-NeoGPS-35; v1.1.0-NeoGPS-35; v1.0.0-NeoGPS-35 CHANGE 7 — was "v1.0.88-NeoGPS" */
 #ifdef ALTURA_RICHO
 #define FIRMWARE_VERSION FIRMWARE_VERSION_BASE "-RICHO" /* v1.0.9-M9N-35 CHANGE 2 */
 #elif defined(ALTURA_ARGONAUT)
@@ -607,6 +607,8 @@ static bool ubxRfOk = false;     /* v1.0.10-M9N-35 CHANGE 1 */
 static uint16_t ubxRfNoise = 0, ubxRfAgc = 0; /* v1.1.0-M9N-35 CHANGE 1 — MON-RF block 0 noisePerMS (+12)
    and agcCnt (+14): already in the frame the jamming state is read from */
 static uint8_t ubxFixType = 0;   /* v1.0.10-M9N-35 CHANGE 1 — NAV-PVT fixType of the last epoch */
+static bool ubxDiffSoln = false; /* v1.1.8-M9N-35 CHANGE 4 — NAV-PVT flags bit 1: differential corrections applied */
+static int8_t ubxSbasSys = -1;   /* v1.1.8-M9N-35 CHANGE 4 — NAV-SBAS sys: 0 WAAS, 1 EGNOS, 2 MSAS, 3 GAGAN, -1 unknown */
 static double ubxHAccM = 0.0, ubxSAccMph = 0.0; /* v1.0.10-M9N-35 CHANGE 1 — NAV-PVT hAcc (m), sAcc (mph) of the last epoch */
 #ifdef ALTURA_GPX_LOGGER
 static int32_t ubxNano = 0;  /* v1.0.48-M9N-35 CHANGE 1 — NAV-PVT nano of the epoch (fraction of the rounded UTC second), set by ubxFillFix() */
@@ -655,6 +657,8 @@ struct RallyData {
   double avgDistBase = 0.0;          /* miles of totalTrip excluded from avgSpeed — set at boot only when avg_spd cannot rebuild movingTimeMs (v1.2.3-NeoGPS-35 BUG FIX 1) */
   /* v1.0.10-M9N-35 CHANGE 1 — GPS LIVE DATA extended fields (display only, written by gpsTask under dataMutex) */
   uint8_t fixType = 0;               /* NAV-PVT fixType: 0 none, 2 = 2D, 3 = 3D (other values shown as NONE) */
+  bool diffSoln = false;             /* v1.1.8-M9N-35 CHANGE 4 — NAV-PVT diffSoln: SBAS corrections applied */
+  int8_t sbasSys = -1;               /* v1.1.8-M9N-35 CHANGE 4 — NAV-SBAS sys of the GEO in use */
   double hAccM = 0.0;                /* NAV-PVT hAcc, metres */
   double sAccMph = 0.0;              /* NAV-PVT sAcc, mph */
   bool accValid = false;             /* hAccM / sAccMph are from a fix with a valid location */
@@ -6623,6 +6627,7 @@ void ui_update(lv_timer_t *t) {
   uint32_t hzSnap  = rally.observedHz;       /* v1.0.77-NeoGPS CHANGE 1 */
   /* v1.0.10-M9N-35 CHANGE 1 — GPS LIVE DATA extended fields */
   uint8_t fixTypeSnap = rally.fixType;
+  bool diffSnap = rally.diffSoln; int8_t sbasSysSnap = rally.sbasSys; /* v1.1.8-M9N-35 CHANGE 5 */
   double hAccSnap = rally.hAccM, sAccSnap = rally.sAccMph;
   bool accSnap = rally.accValid;
   double hdgSnap = rally.headingDeg;
@@ -6979,6 +6984,19 @@ void ui_update(lv_timer_t *t) {
     const char *fixText = "NONE";
     if (fixTypeSnap == 3) fixText = "3D";
     else if (fixTypeSnap == 2) fixText = "2D";
+    /* v1.1.8-M9N-35 CHANGE 5 — append the augmentation system when corrections are actually being
+       applied, so the crew can see SBAS working rather than infer it. The GPS table is full at 20
+       fields across two columns of ten and the one attempt at an eleventh row was reverted as a bug
+       in v1.3.5-NeoGPS-35, so this shares the FIX cell: "3D EGNOS" is eight characters in a 120 px
+       cell at roughly 8 px per character in montserrat_16. Naming the system rather than the PRN
+       means the reading is the same answer in Europe, North America or Japan. */
+    char fixBuf[20];
+    if (fixTypeSnap != 0 && diffSnap) {
+      const char *sysName = (sbasSysSnap == 0) ? "WAAS" : (sbasSysSnap == 1) ? "EGNOS"
+                          : (sbasSysSnap == 2) ? "MSAS" : (sbasSysSnap == 3) ? "GAGAN" : "SBAS";
+      snprintf(fixBuf, sizeof(fixBuf), "%s %s", fixText, sysName);
+      fixText = fixBuf;
+    }
     /* BUG FIX (v4.9.4): LVGL 9.x lv_snprintf does not correctly handle
            double arguments to %f/%Nf format specifiers on ESP32 — all such
            values are routed through standard C library snprintf() into stack
@@ -7500,6 +7518,7 @@ void gpsTask(void *arg) {
         }
         /* v1.0.10-M9N-35 CHANGE 1 — GPS LIVE DATA extended fields: no usable location */
         rally.fixType = ubxFixType;
+        rally.diffSoln = ubxDiffSoln; rally.sbasSys = ubxSbasSys; /* v1.1.8-M9N-35 CHANGE 4 */
         rally.accValid = false;
         rally.headingValid = false;
         if (fix.valid.date) { rally.gpsDay = fix.dateTime.date; rally.gpsMonth = fix.dateTime.month; rally.gpsYear = fix.dateTime.year; rally.dateValid = true; }
@@ -7771,6 +7790,7 @@ void gpsTask(void *arg) {
         rally.longitude = fix.longitude();
         /* v1.0.10-M9N-35 CHANGE 1 — GPS LIVE DATA extended fields (display only) */
         rally.fixType = ubxFixType;
+        rally.diffSoln = ubxDiffSoln; rally.sbasSys = ubxSbasSys; /* v1.1.8-M9N-35 CHANGE 4 */
         rally.hAccM = ubxHAccM;
         rally.sAccMph = ubxSAccMph;
         rally.accValid = true;
@@ -7983,6 +8003,11 @@ static bool ubxPoll() {
           }
           ubxSatGps = g; ubxSatGal = e; ubxSatBds = b; ubxSatGlo = r;
           ubxSatOk = true;
+        } else if (ubxCls == 0x01 && ubxId == 0x32 && ubxLen >= 12 && ubxLen <= sizeof(ubxPay) && ubxLen == 12u + 12u * (uint16_t)ubxPay[8]) {
+          /* v1.1.8-M9N-35 CHANGE 4 — NAV-SBAS (interface description 3.15.14): geo PRN at +4,
+             sys I1 at +6 (0 WAAS, 1 EGNOS, 2 MSAS, 3 GAGAN, 16 GPS, -1 unknown), cnt at +8.
+             sys is what reaches the screen: it names the system without the crew decoding a PRN. */
+          ubxSbasSys = (int8_t)ubxPay[6];
         } else if (ubxCls == 0x0A && ubxId == 0x38 && ubxLen >= 28 && ubxLen <= sizeof(ubxPay)) {
           /* v1.0.10-M9N-35 CHANGE 1 — MON-RF (3.14.7): nBlocks at 1; block 0 from 4: flags +1 (bits 0-1
              jammingState: 0 unknown, 1 OK, 2 WARN, 3 CRIT), jamInd +16 (0-255). */
@@ -8008,6 +8033,10 @@ static void ubxFillFix() {
   fix.init();
   uint8_t fixType = p[20];
   uint8_t flags = p[21];
+  /* v1.1.8-M9N-35 CHANGE 4 — bit 1 of this same byte is diffSoln, "differential corrections were
+     applied" (interface description 3.15.12). The byte was already read for gnssFixOK at bit 0;
+     until now bit 1 was discarded, so there was no way to tell whether SBAS was doing anything. */
+  ubxDiffSoln = (flags & 0x02) != 0;
   uint16_t flags3 = ubxU2(&p[78]);
   bool locOk = (fixType == 2 || fixType == 3) && (flags & 0x01) && !(flags3 & 0x0001);
   ubxFixType = (fixType == 2 || fixType == 3) ? fixType : 0; /* v1.0.10-M9N-35 CHANGE 1 — shown on the GPS screen as 3D / 2D / NONE */
@@ -8136,13 +8165,26 @@ static void ubxValSetBegin() {
 }
 static void ubxValAdd(uint32_t key, uint32_t value) {
   uint8_t size = (uint8_t)((key >> 28) & 0x07);
-  uint8_t n = (size <= 2) ? 1 : ((size == 3) ? 2 : 4);
+  /* v1.1.8-M9N-35 CHANGE 1 — size 5 is eight bytes (interface description 5.2: "0x05: eight
+     bytes", U8 / I8 / X8). Without this an X8 key such as CFG-SBAS-PRNSCANMASK emitted a 4-byte
+     value, the frame length did not match the key, and the whole VALSET was NAKed — taking the
+     other items in the same frame down with it. value is uint32_t, so an 8-byte item is written
+     zero-extended; that is exact for every value this firmware sets and would truncate only a
+     key needing more than 32 bits, which none of them do. */
+  uint8_t n = (size <= 2) ? 1 : ((size == 3) ? 2 : ((size == 5) ? 8 : 4));
   if (valLen + 4 + n > sizeof(valBuf)) return;
   valBuf[valLen++] = (uint8_t)(key & 0xFF);
   valBuf[valLen++] = (uint8_t)((key >> 8) & 0xFF);
   valBuf[valLen++] = (uint8_t)((key >> 16) & 0xFF);
   valBuf[valLen++] = (uint8_t)((key >> 24) & 0xFF);
-  for (uint8_t i = 0; i < n; i++) valBuf[valLen++] = (uint8_t)((value >> (8 * i)) & 0xFF);
+  /* v1.1.9-M9N-35 BUG FIX 1 — widen before shifting. value is uint32_t, so once v1.1.8 CHANGE 1
+     allowed n = 8 the last four iterations shifted it by 32, 40, 48 and 56. A shift at or beyond
+     the width of the operand is undefined behaviour; xtensa-gcc happens to mask the count to five
+     bits, which repeats bytes 0-3 into 4-7. For the one eight-byte item this firmware writes,
+     CFG-SBAS-PRNSCANMASK = 0, that repeat is four more zero bytes and the frame on the wire is
+     correct by luck. It would be silently wrong for any non-zero eight-byte value. */
+  uint64_t v64 = (uint64_t)value;
+  for (uint8_t i = 0; i < n; i++) valBuf[valLen++] = (uint8_t)((v64 >> (8 * i)) & 0xFF);
 }
 /* Send the VALSET; returns 1 ACK, 0 NAK, -1 no reply (ubxWaitAck). */
 static int ubxValSetSend(uint32_t timeoutMs) {
@@ -8194,6 +8236,8 @@ static bool ubxValGet(uint32_t key, uint32_t *value) {
 #define K_NAVSPG_INFIL_MINELEV  0x201100a4u
 #define K_NAVSPG_OUTFIL_TACC    0x301100b4u
 #define K_MOT_GNSSSPEED_THRS    0x20250038u
+#define K_SBAS_PRNSCANMASK      0x50360006u /* v1.1.8-M9N-35 CHANGE 2 — X8, CFG-SBAS group */
+#define K_MSGOUT_NAV_SBAS_UART1 0x2091006bu /* v1.1.8-M9N-35 CHANGE 3 */
 #define K_SIGNAL_GPS_ENA        0x1031001fu
 #define K_SIGNAL_GPS_L1CA_ENA   0x10310001u
 #define K_SIGNAL_SBAS_ENA       0x10310020u
@@ -8662,6 +8706,8 @@ static void gpsConfigure(bool boot) {
     ubxValAdd(K_MSGOUT_NAV_EOE_UART1, 1);
     ubxValAdd(K_MSGOUT_NAV_SAT_UART1, 25); /* v1.0.10-M9N-35 CHANGE 1 — every 25th epoch = 1 Hz: satellites used per system */
     ubxValAdd(K_MSGOUT_MON_RF_UART1, 25);  /* v1.0.10-M9N-35 CHANGE 1 — every 25th epoch = 1 Hz: jamming state / indicator */
+    ubxValAdd(K_MSGOUT_NAV_SBAS_UART1, 25); /* v1.1.8-M9N-35 CHANGE 3 — 1 Hz: which SBAS system is being used.
+       12 + cnt*12 bytes, so ~56 B with three SBAS SVs against an 11.5 kB/s link already carrying ~3.9 kB/s. */
     ackOut = ubxValSetSend(1000);
   }
   /* Navigation: automotive, min elevation 10 deg, tAcc 300 m, static hold 0.40 m/s.
@@ -8675,6 +8721,18 @@ static void gpsConfigure(bool boot) {
     ubxValAdd(K_NAVSPG_INFIL_MINELEV, 10);  /* deg (I1) */
     ubxValAdd(K_NAVSPG_OUTFIL_TACC, 300);   /* m (U2) */
     ubxValAdd(K_MOT_GNSSSPEED_THRS, 40);    /* 0.01 m/s (U1) */
+    /* v1.1.8-M9N-35 CHANGE 2 — search every SBAS PRN. The module default is 0x72b88, a fixed list
+       of nine (123, 127, 128, 129, 131, 133, 136, 137, 138) that is wrong in both markets we sell
+       into: EGNOS runs operationally on PRN 121 and 136 (123 is test mode, and USE_TESTMODE is 0
+       by default so it is found and refused), and WAAS runs on 131, 133 and 135 since PRN 138 was
+       decommissioned in 2022. The default therefore misses 121 in Europe and 135 in North America
+       and still hunts a satellite that stopped transmitting three years ago. 0 means auto-scan
+       all, which is a superset of the default: it cannot remove a satellite, only add. Chosen over
+       a region-specific list because EGNOS has reshuffled its PRNs repeatedly and a hardcoded mask
+       would strand a unit in the field with no indication why.
+       CFG-SBAS is not CFG-SIGNAL: it does not reset the GNSS subsystem (interface description
+       5.9.22 carries that warning, 5.9.20 does not), so it belongs in this block. */
+    ubxValAdd(K_SBAS_PRNSCANMASK, 0);
     ackNav = ubxValSetSend(1000);
   }
   /* v1.0.24-M9N-35 BUG FIX 1 — interference monitor on, so MON-RF jammingState is OK / WARN / CRIT
