@@ -2,6 +2,105 @@
 
 Newest first. Each version block lists its CHANGE and BUG FIX entries with WAS, NOW, Scope and Revert. Up to v1.0.40-M9N-35 these blocks were the comment header of `altura_rally_ubx_crowpanel_M9N_35.ino`; they were moved here unchanged in v1.0.41-M9N-35 (2026-11-26). The change sites in the code still carry version-keyed comments.
 
+## v1.1.9-M9N-35
+
+```text
+  One bug fix in the VALSET builder. Both variants. No functional change on the wire.
+  BUG FIX 1 — widen the value before shifting it into the frame.
+    WAS — for (uint8_t i = 0; i < n; i++) ... ((value >> (8 * i)) & 0xFF), with value a uint32_t.
+      That was correct while n was at most 4. v1.1.8 CHANGE 1 allowed n = 8 for the X8 types, and
+      from then on iterations 4 to 7 shifted a 32-bit operand by 32, 40, 48 and 56. A shift at or
+      beyond the width of the operand is undefined behaviour.
+      It did not misbehave: xtensa-gcc masks the shift count to five bits, so bytes 4-7 repeat
+      bytes 0-3. The only eight-byte item this firmware writes is CFG-SBAS-PRNSCANMASK = 0, where
+      the repeat is four more zero bytes, so the frame emitted by v1.1.8 was byte-for-byte correct.
+      Correct by luck, and only for zero.
+    NOW — the value is copied into a uint64_t first and shifted there. Same bytes for every item
+      this firmware writes today; defined behaviour, and right for a non-zero eight-byte value if
+      one is ever needed.
+    Found by hand-checking the byte layout rather than by a failure, because the bench unit has an
+      M8N fitted and cannot execute a VALSET at all to test against.
+  Scope — two lines in ubxValAdd. Nothing else.
+  Revert — shift value directly again, and do not pass n = 8.
+  Test — needs an M9N on the bench. v1.1.8 and v1.1.9 should produce an identical VALSET frame, so
+    the observable test is the same one v1.1.8 still owes: the GPS screen CFG row reads OK rather
+    than FAIL, which is what proves the eight-byte item was accepted.
+  Note on the bench unit — the M8N currently fitted reports CFG: FAIL 3 R0, and that is expected,
+    not a regression. UBX-CFG-VALSET is a generation-9 message, so the output, navigation and rate
+    VALSETs all fail on an M8: three. The constellation block reads back with ubxValGet first,
+    that readback also fails, sigReadOk goes false, the write is never attempted and ackSig keeps
+    its not-sent sentinel of 2, contributing nothing. Three is the whole count. POLL RATE 0 Hz and
+    the dashed fields follow from the same cause: the module stays at its NMEA default while the
+    firmware listens for UBX at 115200.
+```
+
+## v1.1.8-M9N-35
+
+```text
+  SBAS: search for the satellites that actually exist, and show when corrections are being used.
+  Both variants. Prompted by a customer taking a unit to Italy for tarmac testing in January.
+  Context — the receiver had SBAS enabled and was outputting the right message all along, but the
+    firmware set no CFG-SBAS-* item and read no differential flag, so the module ran on u-blox
+    defaults and nothing about SBAS ever reached the screen. Reading the SPG 4.04 interface
+    description (UBX-21022436) showed the defaults are mostly right and one is badly wrong.
+    USE_DIFFCORR already defaults to 1 and USE_INTEGRITY to 0 — exactly what we would have set,
+    so no change is needed there and none is made. PRNSCANMASK is the problem.
+  CHANGE 1 — the VALSET builder can emit an eight-byte value.
+    WAS — size = (key >> 28) & 7, then n = 1, 2 or 4 bytes. Size 5 fell through to 4.
+    NOW — size 5 writes eight bytes. Interface description 5.2 lists "0x05: eight bytes" for the
+      U8 / I8 / X8 types. CFG-SBAS-PRNSCANMASK is X8, so without this the item would have gone out
+      four bytes short, the frame length would not have matched the key, and the module would have
+      NAKed the whole VALSET — taking the dynamic model, elevation mask and speed threshold in the
+      same frame down with it. Found before flashing, not after.
+      value stays uint32_t and an eight-byte item is written zero-extended. Exact for every key
+      this firmware sets; a key needing more than 32 bits would truncate, and none does.
+  CHANGE 2 — CFG-SBAS-PRNSCANMASK (0x50360006) is set to 0, search all SBAS PRNs.
+    WAS — unset, so the module default 0x0000000000072b88 stood: a fixed list of nine PRNs —
+      123, 127, 128, 129, 131, 133, 136, 137, 138.
+    NOW — 0, which the interface description defines as auto-scanning all SBAS PRNs.
+      The default is wrong in both markets. EGNOS operates on PRN 121 and 136; 121 is not in the
+      default list at all, and 123, which is, has been in test mode, which USE_TESTMODE=0 refuses.
+      So in Europe the module searched for one of the two operational birds. WAAS operates on
+      131, 133 and 135; 135 is not in the default list, while 138 — which is — was decommissioned
+      in 2022. So in North America it searched two of three and hunted a dead satellite.
+      0 is a superset of the default: it can only add satellites, never remove one. Preferred over
+      a region-specific mask because EGNOS has reshuffled PRNs repeatedly and a hardcoded list
+      would strand a unit in the field with no symptom but silence.
+      Placed in the navigation VALSET block: CFG-SBAS does not reset the GNSS subsystem. That
+      warning belongs to CFG-SIGNAL (5.9.22) and not to CFG-SBAS (5.9.20), which is why this needs
+      none of the read-back-first handling the constellation block does.
+  CHANGE 3 — UBX-NAV-SBAS is enabled on UART1 at 1 Hz.
+    CFG-MSGOUT-UBX_NAV_SBAS_UART1 = 0x2091006b, rate 25, matching NAV-SAT and MON-RF.
+    Payload is 12 + cnt*12, about 56 bytes with three SBAS satellites, against a 115200 link
+    already carrying roughly 3.9 kB/s of an 11.5 kB/s budget. Under half a percent.
+  CHANGE 4 — diffSoln and the SBAS system are read and published.
+    WAS — ubxFillFix read NAV-PVT byte 21 and used bit 0 (gnssFixOK) only.
+    NOW — bit 1 of that same byte is diffSoln, "differential corrections were applied". The byte
+      was already in hand; only the bit was being thrown away. NAV-SBAS byte 6 (sys) gives the
+      augmentation system: 0 WAAS, 1 EGNOS, 2 MSAS, 3 GAGAN. Both travel to the UI the way
+      fixType already does — global, then rally under dataMutex, then snapshot.
+  CHANGE 5 — the FIX row names the system when corrections are applied.
+    WAS — "3D", "2D" or "NONE".
+    NOW — "3D EGNOS" while corrections are being applied, "3D" when they are not.
+      It shares the FIX cell rather than taking a row: the GPS table is full at 20 fields over two
+      columns of ten, and the one attempt at an eleventh row was reverted as a bug in
+      v1.3.5-NeoGPS-35. "3D EGNOS" is eight characters in a 120 px cell at about 8 px per
+      character in montserrat_16. The system name is shown rather than the PRN so the reading
+      means the same thing in Europe, North America or Japan.
+  Scope — gpsTask configuration and parsing, one VALSET builder fix, two rally fields, one display
+    string. No threshold, no navigation parameter, no constellation change, no NVS key.
+  Not changed — USE_DIFFCORR, USE_INTEGRITY, USE_TESTMODE and USE_RANGING are left at their
+    defaults, which the interface description confirms are already the values we want. Writing
+    them would be a no-op and would only add items that could NAK.
+  Revert — drop the PRNSCANMASK item and the NAV-SBAS message; the rest is read-only and display.
+  Test — on hardware, outdoors with sky view:
+    1. The FIX row should read "3D WAAS" here in Wisconsin once a WAAS GEO is acquired and
+       corrections are applied. Before this change it read "3D" whatever SBAS was doing.
+    2. hAcc on the GPS screen should settle slightly lower with corrections applied than without.
+    3. The boot CFG row must still read OK: a NAKed VALSET from CHANGE 1 would show there.
+    4. For the Italy unit the same row should read "3D EGNOS".
+```
+
 ## v1.1.7-M9N-35
 
 ```text
