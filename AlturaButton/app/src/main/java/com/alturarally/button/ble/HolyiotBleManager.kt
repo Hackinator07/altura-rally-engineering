@@ -139,7 +139,7 @@ class HolyiotBleManager(private val context: Context) {
 
     private val loginTimeout = Runnable {
         if (_connectionState.value == ConnectionState.AUTHENTICATING || _connectionState.value == ConnectionState.CONNECTING) {
-            teardown(BleError(false, "The beacon did not answer. Move closer and try again."))
+            teardown(BleError(false, "The button did not answer. Move closer and try again."))
         }
     }
 
@@ -232,7 +232,11 @@ class HolyiotBleManager(private val context: Context) {
         val address = result.device?.address ?: return
         val record = result.scanRecord
         val prev = beaconMap[address]
-        val name = record?.deviceName ?: prev?.name ?: UNKNOWN_NAME
+        // v2.6.5: the Complete Local Name is advertised padded to 12 bytes with 00, and Android hands
+        // those NULs back inside the String. Left in, the config screen's own Name value failed its own
+        // validator ("plain letters only") the moment the dialog opened, with Send dead.
+        val advertised = record?.deviceName?.replace("\u0000", "")?.trim()?.takeIf { it.isNotEmpty() }
+        val name = advertised ?: prev?.name ?: UNKNOWN_NAME
         val status = HolyiotProtocol.parseStatus5242(record?.getServiceData(ParcelUuid(HolyiotProtocol.HOLYIOT_SERVICE_DATA_UUID)))
 
         var frame = prev?.frame
@@ -496,7 +500,7 @@ class HolyiotBleManager(private val context: Context) {
                 return
             }
             if (newState == BluetoothProfile.STATE_CONNECTED) gatt.discoverServices()
-            else if (newState == BluetoothProfile.STATE_DISCONNECTED) teardown(BleError(false, "The beacon disconnected"))
+            else if (newState == BluetoothProfile.STATE_DISCONNECTED) teardown(BleError(false, "The button disconnected"))
         }
 
         override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
@@ -526,7 +530,7 @@ class HolyiotBleManager(private val context: Context) {
         override fun onDescriptorWrite(gatt: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
             if (gatt !== this@HolyiotBleManager.gatt) return
             if (descriptor.uuid == HolyiotProtocol.CCCD_UUID && status == BluetoothGatt.GATT_SUCCESS) authenticateWithPassword()
-            else teardown(BleError(false, "Could not enable notifications on the beacon"))
+            else teardown(BleError(false, "Could not enable notifications on the button"))
         }
 
         override fun onCharacteristicWrite(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) {
@@ -571,7 +575,7 @@ class HolyiotBleManager(private val context: Context) {
                 _connectionState.value = ConnectionState.READY
                 readBattery()
             } else {
-                mainHandler.post { teardown(BleError(true, "The beacon rejected that password")) }
+                mainHandler.post { teardown(BleError(true, "The button rejected that password")) }
                 return
             }
         } else if (reply.cmd == 0x16 && reply.isOk) {

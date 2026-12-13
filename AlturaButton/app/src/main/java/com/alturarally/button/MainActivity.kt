@@ -4,6 +4,7 @@ import android.Manifest
 import android.bluetooth.BluetoothAdapter
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -60,6 +61,27 @@ class MainActivity : ComponentActivity() {
         return runCatching {
             enableBluetoothLauncher.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)); true
         }.getOrDefault(false)
+    }
+
+    /** Held between the WebView asking for a file and the picker coming back with one. */
+    private var fileChooserCallback: android.webkit.ValueCallback<Array<Uri>>? = null
+    private val fileChooserLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val callback = fileChooserCallback
+        fileChooserCallback = null
+        callback?.onReceiveValue(
+            android.webkit.WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
+        )
+    }
+
+    /** Opens the system file picker for the rally computer page's Browse button. */
+    fun showFileChooser(
+        callback: android.webkit.ValueCallback<Array<Uri>>,
+        params: android.webkit.WebChromeClient.FileChooserParams
+    ): Boolean {
+        fileChooserCallback?.onReceiveValue(null) // a picker left open by an earlier ask
+        fileChooserCallback = callback
+        return runCatching { fileChooserLauncher.launch(params.createIntent()); true }
+            .getOrElse { fileChooserCallback = null; false }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
