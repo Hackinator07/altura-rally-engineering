@@ -2,7 +2,11 @@ package com.alturarally.button.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -11,16 +15,20 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.alturarally.button.R
@@ -36,38 +44,56 @@ private data class AlturaColors(
     val navy: Color, val navyDark: Color, val blueGray: Color, val blueGrayLight: Color,
     val lightAccent: Color, val surface: Color, val card: Color,
     val red: Color, val green: Color, val amber: Color, val onNavy: Color,
-    val accent: Color
+    val accent: Color,
+    // v2.2.0. Measured against WCAG AA: 4.5:1 for text, 3:1 for the edge of a control.
+    // blueGrayLight is the edge of a control (field borders, the app bar's buttons) and was 1.9:1 on
+    // white and 2.9:1 on the dark card, so a field had no visible boundary at all.
+    val track: Color,        // a slider's unfilled part, which lightAccent at 1.3:1 did not show
+    val disabledOn: Color,   // a disabled control's own label
+    val redFill: Color,      // red carrying white text, which plain red is too light for in the dark
+    val onAmberWarn: Color   // a fault written on the amber card, where red loses to the amber
 )
 
 private val LightAltura = AlturaColors(
     navy = Color(0xFF1A2A6C), navyDark = Color(0xFF10194A),
     blueGray = Color(0xFF50608F), // darker than the brand blue-gray so small text clears WCAG AA on white
-    blueGrayLight = Color(0xFFAEB9E6),
+    blueGrayLight = Color(0xFF7A86B8), // 3.5:1 on white, 3.7:1 on navy (was AEB9E6, 1.9:1)
     lightAccent = Color(0xFFDDDDE8), surface = Color(0xFFF6F7FB), card = Color.White,
     red = Color(0xFFB3261E), green = Color(0xFF1B7F3B), amber = Color(0xFFFFC94D), onNavy = Color.White,
-    accent = Color(0xFF1A2A6C)
+    accent = Color(0xFF1A2A6C),
+    track = Color(0xFF8A90B4),      // 3.1:1 on white
+    disabledOn = Color(0xFF636EA0), // 4.9:1 on white, still clearly dimmer than the navy label
+    redFill = Color(0xFFB3261E),    // white on it: 6.5:1
+    onAmberWarn = Color(0xFF8F1D16) // 5.8:1 on amber
 )
 
 private val DarkAltura = AlturaColors(
     navy = Color(0xFF2E3F8F), navyDark = Color(0xFFE3E7F7),
     blueGray = Color(0xFF9AA7CF),
-    blueGrayLight = Color(0xFF55639C),
+    blueGrayLight = Color(0xFF8A95C8), // 5.7:1 on the card, 3.2:1 on navy (was 55639C, 2.9:1 and 1.6:1)
     lightAccent = Color(0xFF262E52), surface = Color(0xFF0B1020), card = Color(0xFF161D38),
     red = Color(0xFFE06A62), green = Color(0xFF63C584), amber = Color(0xFF6B5300), onNavy = Color.White,
-    accent = Color(0xFF9FAEE8)
+    accent = Color(0xFF9FAEE8),
+    track = Color(0xFF5A66A0),      // 3.0:1 on the card
+    disabledOn = Color(0xFF7E8AB8), // 4.9:1 on the card, still dimmer than the accent label
+    redFill = Color(0xFFC4453C),    // white on it: 4.9:1, where plain red gave 3.3:1
+    onAmberWarn = Color(0xFFFFC9C4) // 5.0:1 on amber, where red gave 2.2:1
 )
 
 private val LocalAltura = staticCompositionLocalOf { LightAltura }
 
+/** The navy the rally computer's own page paints its header in, so the app bar above it continues it. */
+private val UnitPageNavy = Color(0xFF1A2A6C)
+
 private fun alturaScheme(dark: Boolean, c: AlturaColors) = if (dark) darkColorScheme(
     // primary is also the text of outlined and dialog buttons, so in the dark it must be bright, not navy
     primary = Color(0xFF9FAEE8), onPrimary = Color(0xFF10194A), primaryContainer = c.lightAccent, onPrimaryContainer = c.navyDark,
-    secondary = c.blueGray, onSecondary = c.onNavy, secondaryContainer = c.blueGrayLight, onSecondaryContainer = c.navyDark,
+    secondary = c.blueGray, onSecondary = c.onNavy, secondaryContainer = c.lightAccent, onSecondaryContainer = c.navyDark,
     background = c.surface, onBackground = c.navyDark, surface = c.card, onSurface = c.navyDark,
     surfaceVariant = c.lightAccent, onSurfaceVariant = c.blueGray, outline = c.blueGray, error = c.red
 ) else lightColorScheme(
     primary = c.navy, onPrimary = c.onNavy, primaryContainer = c.lightAccent, onPrimaryContainer = c.navyDark,
-    secondary = c.blueGray, onSecondary = c.onNavy, secondaryContainer = c.blueGrayLight, onSecondaryContainer = c.navyDark,
+    secondary = c.blueGray, onSecondary = c.onNavy, secondaryContainer = c.lightAccent, onSecondaryContainer = c.navyDark,
     background = c.surface, onBackground = c.navyDark, surface = c.card, onSurface = c.navyDark,
     surfaceVariant = c.lightAccent, onSurfaceVariant = c.blueGray, outline = c.blueGray, error = c.red
 )
@@ -101,6 +127,12 @@ fun MainScreen(viewModel: BeaconViewModel, onRequestPermissions: () -> Unit) {
     }
 
     LaunchedEffect(bleError) { bleError?.let { viewModel.onBleError(it) } }
+    // A dropped link used to leave the config screen showing an editable form for a beacon that was no longer
+    // there. However the connection ended - Disconnect, Apply and disconnect, range, or Bluetooth going off -
+    // the config screen now closes behind it, the way the background timeout already did.
+    LaunchedEffect(connState) {
+        if (connState == ConnectionState.DISCONNECTED && viewModel.screen == Screen.CONFIG) viewModel.screen = Screen.SCANNER
+    }
     BackHandler(enabled = screen != Screen.SCANNER) {
         if (screen == Screen.MONITOR) viewModel.closeMonitor() else viewModel.screen = Screen.SCANNER
     }
@@ -114,22 +146,28 @@ fun MainScreen(viewModel: BeaconViewModel, onRequestPermissions: () -> Unit) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     TopAppBar(
                         title = {
-                            Image(
+                            // The unit's page opens with this same logo in its own header, and the two stacked
+                            // read as a printing error. On that screen the page's header is the header.
+                            if (screen != Screen.RALLY) Image(
                                 painter = painterResource(id = R.drawable.altura_logo_white),
                                 contentDescription = stringResource(id = R.string.logo_desc),
                                 modifier = Modifier.height(40.dp).clickable { showAbout = true }
                             )
                         },
-                        colors = TopAppBarDefaults.topAppBarColors(containerColor = c.navy),
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = if (screen == Screen.RALLY) UnitPageNavy else c.navy),
                         actions = {
-                            OutlinedButton(
-                                onClick = { viewModel.cycleTheme() },
-                                modifier = Modifier.padding(end = 8.dp),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = c.onNavy),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, c.blueGrayLight),
-                                contentPadding = PaddingValues(horizontal = 10.dp)
-                            ) {
-                                Text(when (viewModel.themeMode) { ThemeMode.SYSTEM -> "Auto"; ThemeMode.DARK -> "Dark"; ThemeMode.LIGHT -> "Light" })
+                            // The theme pill used to sit here looking like a peer of the navigation button while
+                            // doing something entirely different. It is a labelled choice in About now.
+                            // The unit's page has no reload of its own, and the row that used to carry one was a
+                            // third stacked bar above it, so Reload lives here, on that screen only.
+                            if (screen == Screen.RALLY) {
+                                OutlinedButton(
+                                    onClick = { viewModel.rallyReload?.invoke() },
+                                    modifier = Modifier.padding(end = 8.dp),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = c.onNavy),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, c.blueGrayLight),
+                                    contentPadding = PaddingValues(horizontal = 10.dp)
+                                ) { Text("Reload") }
                             }
                             val showConfig = screen == Screen.SCANNER && connState != ConnectionState.DISCONNECTED
                             if (screen != Screen.SCANNER || showConfig) {
@@ -138,6 +176,7 @@ fun MainScreen(viewModel: BeaconViewModel, onRequestPermissions: () -> Unit) {
                                         when {
                                             screen == Screen.MONITOR -> viewModel.closeMonitor()
                                             screen == Screen.CONFIG -> viewModel.screen = Screen.SCANNER
+                                            screen == Screen.RALLY -> viewModel.screen = Screen.SCANNER
                                             else -> viewModel.screen = Screen.CONFIG
                                         }
                                     },
@@ -154,29 +193,50 @@ fun MainScreen(viewModel: BeaconViewModel, onRequestPermissions: () -> Unit) {
             }
         ) { innerPadding ->
             Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
-                Card(
+                // The beacon's status card has nothing to say about the rally computer, and on that screen it
+                // only pushes the unit's own page down the display.
+                if (screen != Screen.RALLY) Card(
                     modifier = Modifier.fillMaxWidth().padding(8.dp),
                     colors = CardDefaults.cardColors(containerColor = c.card)
                 ) {
                     Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Status: ${connState.name}" + (connectedAddress?.let { " ($it)" } ?: ""), fontWeight = FontWeight.Medium, color = c.navyDark)
-                            Text("Battery: ${batteryPercent?.let { "$it%" } ?: "N/A"}", fontWeight = FontWeight.Bold, color = c.accent)
+                            // Every line is capped, so the card is the same height in every state and nothing below
+                            // it jumps when a long state name replaces a short one.
+                            // A battery reading only means anything once the beacon has answered: before that this
+                            // showed the last advertised value as though it were live.
+                            Text(
+                                stateLabel(connState) + if (connState == ConnectionState.READY)
+                                    batteryPercent?.let { "  \u00b7  $it%" } ?: "" else "",
+                                fontWeight = FontWeight.Medium, color = c.navyDark, maxLines = 1, overflow = TextOverflow.Ellipsis
+                            )
+                            // The address on its own line: beside the battery it was wide enough to be cut off,
+                            // and "No button connected" under "Not connected" only said it twice.
+                            Text(
+                                connectedAddress ?: "",
+                                color = c.accent,
+                                style = MaterialTheme.typography.bodySmall, minLines = 1, maxLines = 1, overflow = TextOverflow.Ellipsis
+                            )
                             // Two lines are always reserved so a short or a wrapping message does not change the card's height.
-                            Text(viewModel.statusMessage, style = MaterialTheme.typography.bodySmall, color = c.blueGray, minLines = 2)
+                            Text(viewModel.statusMessage, style = MaterialTheme.typography.bodySmall, color = c.blueGray, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             if (connState != ConnectionState.DISCONNECTED) {
                                 OutlinedButton(onClick = { viewModel.refreshBattery() }, enabled = connState == ConnectionState.READY) { Text("Batt") }
-                                Button(onClick = { viewModel.disconnect() }, enabled = connState != ConnectionState.DISCONNECTED, colors = ButtonDefaults.buttonColors(containerColor = c.red, contentColor = c.onNavy)) { Text("Disconnect") }
+                                // Before the login finishes there is no connection to drop yet, so the same button
+                                // cancels the attempt and says that is what it does.
+                                Button(onClick = { viewModel.disconnect() }, colors = alturaButtonColors(danger = true)) {
+                                    Text(if (connState == ConnectionState.READY) "Disconnect" else "Cancel")
+                                }
                             }
                         }
                     }
                 }
                 when (screen) {
-                    Screen.SCANNER -> ScannerPane(viewModel, scannedBeacons, isScanning, onRequestPermissions)
+                    Screen.SCANNER -> ScannerPane(viewModel, scannedBeacons, isScanning, connectedAddress, onRequestPermissions)
                     Screen.CONFIG -> ConfigPane(viewModel, connState, results, logs)
                     Screen.MONITOR -> MonitorPane(viewModel, monitor, connectedAddress)
+                    Screen.RALLY -> RallyComputerPane(viewModel, dark)
                 }
             }
         }
@@ -189,17 +249,36 @@ fun MainScreen(viewModel: BeaconViewModel, onRequestPermissions: () -> Unit) {
             }
             AlertDialog(
                 onDismissRequest = { showAbout = false },
-                title = { Text("Altura Button $version") },
+                title = { Text("Altura $version") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Configures the Holyiot button beacon used as the driver / co-driver button with the Altura Rally Computer.", style = MaterialTheme.typography.bodySmall, color = c.navyDark)
-                        Text("Privacy: this app talks only to the beacon, over Bluetooth. Nothing is collected or sent anywhere. Beacon passwords are saved only on this phone.", style = MaterialTheme.typography.bodySmall, color = c.navyDark)
+                        Text("Configures the Altura Button, the Bluetooth driver / co-driver button, and opens the Altura Rally Computer's own pages over its Wi-Fi hotspot.", style = MaterialTheme.typography.bodySmall, color = c.navyDark)
+                        Text("Privacy: this app talks only to the button, over Bluetooth. Nothing is collected or sent anywhere. Button passwords are saved only on this phone.", style = MaterialTheme.typography.bodySmall, color = c.navyDark)
                         Text("Factory password: AA14061112", style = MaterialTheme.typography.bodySmall, color = c.navyDark)
-                        Text("Beacon protocol documented by Michael Sidenius.", style = MaterialTheme.typography.bodySmall, color = c.blueGray)
+                        Text("Theme", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall, color = c.navyDark)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ThemeMode.values().forEach { mode ->
+                                val label = when (mode) { ThemeMode.SYSTEM -> "Auto"; ThemeMode.DARK -> "Dark"; ThemeMode.LIGHT -> "Light" }
+                                if (viewModel.themeMode == mode) {
+                                    Button(
+                                        onClick = { viewModel.setTheme(mode) },
+                                        contentPadding = PaddingValues(horizontal = 14.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = c.navy, contentColor = c.onNavy)
+                                    ) { Text(label) }
+                                } else {
+                                    OutlinedButton(
+                                        onClick = { viewModel.setTheme(mode) },
+                                        contentPadding = PaddingValues(horizontal = 14.dp)
+                                    ) { Text(label) }
+                                }
+                            }
+                        }
                         Text("Altura Rally Engineering\nEmail: hack.jason@gmail.com\nPhone: 1-262-498-4425\nEffective date: December 1, 2026", style = MaterialTheme.typography.bodySmall, color = c.blueGray)
                     }
                 },
-                confirmButton = { TextButton(onClick = { showAbout = false }) { Text("OK") } }
+                confirmButton = {
+                    Button(onClick = { showAbout = false }, colors = alturaButtonColors()) { Text("OK") }
+                }
             )
         }
         viewModel.infoDialog?.let { info ->
@@ -208,7 +287,7 @@ fun MainScreen(viewModel: BeaconViewModel, onRequestPermissions: () -> Unit) {
                 title = { Text(info.title) },
                 text = { Text(info.text) },
                 confirmButton = {
-                    Button(onClick = { viewModel.infoDialog = null }, colors = ButtonDefaults.buttonColors(containerColor = c.navy, contentColor = c.onNavy)) { Text("OK") }
+                    Button(onClick = { viewModel.infoDialog = null }, colors = alturaButtonColors()) { Text("OK") }
                 }
             )
         }
@@ -216,14 +295,50 @@ fun MainScreen(viewModel: BeaconViewModel, onRequestPermissions: () -> Unit) {
             AlertDialog(
                 onDismissRequest = { viewModel.confirmRequest = null; req.onCancel() },
                 title = { Text(req.title) },
-                text = { Text(req.text) },
+                text = {
+                    Column {
+                        Text(req.text, style = MaterialTheme.typography.bodySmall, color = c.blueGray)
+                        req.rows.forEachIndexed { i, row ->
+                            if (i == 0) Spacer(modifier = Modifier.height(12.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(row.label, style = MaterialTheme.typography.bodySmall, color = c.blueGray)
+                                Text(
+                                    row.from + "  \u2192  " + row.to,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = c.navyDark,
+                                    textAlign = TextAlign.End,
+                                    modifier = Modifier.padding(start = 10.dp)
+                                )
+                            }
+                            if (i < req.rows.lastIndex) {
+                                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(c.lightAccent))
+                            }
+                        }
+                        req.caution?.let {
+                            Spacer(modifier = Modifier.height(13.dp))
+                            Box(
+                                modifier = Modifier
+                                    .background(c.amber, RoundedCornerShape(11.dp))
+                                    .padding(horizontal = 13.dp, vertical = 11.dp)
+                            ) {
+                                Text(it, style = MaterialTheme.typography.bodySmall, color = c.onAmberWarn)
+                            }
+                        }
+                    }
+                },
                 confirmButton = {
                     Button(
                         onClick = { viewModel.confirmRequest = null; req.onConfirm() },
-                        colors = ButtonDefaults.buttonColors(containerColor = if (req.danger) c.red else c.navy)
+                        colors = alturaButtonColors(danger = req.danger)
                     ) { Text(req.confirmLabel) }
                 },
-                dismissButton = { TextButton(onClick = { viewModel.confirmRequest = null; req.onCancel() }) { Text("Cancel") } }
+                dismissButton = {
+                    TextButton(onClick = { viewModel.confirmRequest = null; req.onCancel() }) { Text(req.cancelLabel) }
+                }
             )
         }
     }
@@ -234,10 +349,15 @@ private fun PasswordPrompt(viewModel: BeaconViewModel, beacon: ScannedBeacon) {
     val c = LocalAltura.current
     AlertDialog(
         onDismissRequest = { viewModel.cancelConnect() },
-        title = { Text("Beacon password") },
+        title = { Text("Password required") },
         text = {
             Column {
-                Text("${beacon.name} (${beacon.address})", style = MaterialTheme.typography.bodySmall, color = c.blueGray)
+                Text(
+                    "${beacon.name}  \u00b7  ${beacon.address}",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = c.blueGray
+                )
                 Spacer(modifier = Modifier.height(8.dp))
                 OutlinedTextField(
                     value = viewModel.promptPassword,
@@ -247,23 +367,32 @@ private fun PasswordPrompt(viewModel: BeaconViewModel, beacon: ScannedBeacon) {
                     isError = viewModel.promptError != null
                 )
                 viewModel.promptError?.let { Text(it, color = c.red, style = MaterialTheme.typography.bodySmall) }
-                viewModel.promptHint?.let { Text(it, color = c.navyDark, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall) }
+                viewModel.promptHint?.let {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .background(c.lightAccent, RoundedCornerShape(11.dp))
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                    ) {
+                        Text(it, color = c.navyDark, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    "Enter it exactly as in the Holyiot app (digits 0-9, A-F). Factory default: ${HolyiotProtocol.DEFAULT_PASSWORD_HEX}. " +
+                    "Enter the button's current password (digits 0-9, A-F). Factory default: ${HolyiotProtocol.DEFAULT_PASSWORD_HEX}. " +
                         "Trailing 00 pairs can be left off. A wrong password changes nothing.",
                     style = MaterialTheme.typography.bodySmall,
                     color = c.blueGray
                 )
             }
         },
-        confirmButton = { Button(onClick = { viewModel.confirmConnect() }, colors = ButtonDefaults.buttonColors(containerColor = c.navy, contentColor = c.onNavy)) { Text("Connect") } },
+        confirmButton = { Button(onClick = { viewModel.confirmConnect() }, colors = alturaButtonColors()) { Text("Connect") } },
         dismissButton = { TextButton(onClick = { viewModel.cancelConnect() }) { Text("Cancel") } }
     )
 }
 
 @Composable
-private fun ScannerPane(viewModel: BeaconViewModel, scannedBeacons: List<ScannedBeacon>, isScanning: Boolean, onRequestPermissions: () -> Unit) {
+private fun ScannerPane(viewModel: BeaconViewModel, scannedBeacons: List<ScannedBeacon>, isScanning: Boolean, connectedAddress: String?, onRequestPermissions: () -> Unit) {
     val c = LocalAltura.current
     val ble = viewModel.bleManager
     val base = if (viewModel.showAllDevices) scannedBeacons else scannedBeacons.filter { it.isHolyiot }
@@ -280,45 +409,129 @@ private fun ScannerPane(viewModel: BeaconViewModel, scannedBeacons: List<Scanned
         ) {
             Text(if (isScanning) "Stop Scan" else "Scan Buttons")
         }
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { viewModel.showAllDevices = !viewModel.showAllDevices }) {
-            Checkbox(
-                checked = viewModel.showAllDevices,
-                onCheckedChange = { viewModel.showAllDevices = it },
-                colors = CheckboxDefaults.colors(checkedColor = c.accent)
+        OutlinedButton(
+            onClick = { viewModel.screen = Screen.RALLY },
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+        ) { Text("Rally Computer") }
+        // The filter and the scope of the list belong together, so they share a row. The checkbox that used
+        // to carry "Show all Bluetooth devices" was a third control in its own line saying the same thing.
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
+            OutlinedTextField(
+                value = viewModel.scanFilter,
+                onValueChange = { viewModel.scanFilter = it },
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+                label = { Text("Search name or MAC") },
+                trailingIcon = {
+                    if (viewModel.scanFilter.isNotEmpty()) {
+                        TextButton(onClick = { viewModel.scanFilter = "" }) { Text("Clear") }
+                    }
+                },
+                colors = fieldColors()
             )
-            Text("Show all Bluetooth devices", style = MaterialTheme.typography.bodySmall, color = c.navyDark)
+            Spacer(modifier = Modifier.width(8.dp))
+            val allLabel = if (viewModel.showAllDevices) "Showing every Bluetooth device" else "Showing Altura buttons only"
+            if (viewModel.showAllDevices) {
+                Button(
+                    onClick = { viewModel.showAllDevices = false },
+                    colors = alturaButtonColors(),
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    modifier = Modifier.semantics { contentDescription = allLabel }
+                ) { Text("All") }
+            } else {
+                OutlinedButton(
+                    onClick = { viewModel.showAllDevices = true },
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    modifier = Modifier.semantics { contentDescription = allLabel }
+                ) { Text("All") }
+            }
         }
-        OutlinedTextField(
-            value = viewModel.scanFilter,
-            onValueChange = { viewModel.scanFilter = it },
-            modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
-            singleLine = true,
-            label = { Text("Search name or MAC") },
-            trailingIcon = {
-                if (viewModel.scanFilter.isNotEmpty()) {
-                    TextButton(onClick = { viewModel.scanFilter = "" }) { Text("Clear") }
-                }
-            },
-            colors = fieldColors()
-        )
-        if (isScanning && shown.isEmpty()) {
+        if (viewModel.showAllDevices) {
             Text(
-                "Looking for Altura Buttons... ${scannedBeacons.size - shown.size} other devices hidden.",
+                "Every Bluetooth device nearby is listed. Tap All again for Altura buttons only.",
                 style = MaterialTheme.typography.bodySmall,
                 color = c.blueGray,
-                modifier = Modifier.padding(vertical = 8.dp)
+                modifier = Modifier.padding(top = 6.dp, start = 2.dp)
             )
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        if (shown.isEmpty()) {
+            // An empty list used to be a grey sentence under the search box. It is the whole screen, so it
+            // says what is happening and what to do about it.
+            val hidden = scannedBeacons.size - shown.size
+            Column(
+                modifier = Modifier.fillMaxSize().padding(bottom = 72.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(
+                    modifier = Modifier.size(76.dp).border(2.dp, c.track, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(modifier = Modifier.size(16.dp).background(if (isScanning) c.accent else c.track, CircleShape))
+                }
+                Spacer(modifier = Modifier.height(18.dp))
+                Text(
+                    if (isScanning) "Listening for buttons" else "Nothing found yet",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = c.navyDark
+                )
+                Spacer(modifier = Modifier.height(5.dp))
+                Text(
+                    when {
+                        !isScanning -> "Tap Scan Buttons to look for your Altura Button."
+                        hidden > 0 -> "Press the button once to wake it. $hidden other Bluetooth device" +
+                            (if (hidden == 1) " is" else "s are") + " hidden \u2014 tap All to show " +
+                            (if (hidden == 1) "it." else "them.")
+                        else -> "Press the button once to wake it."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.blueGray,
+                    textAlign = TextAlign.Center
+                )
+            }
         }
         LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(shown, key = { it.address }) { beacon ->
+                val connectedToThis = connectedAddress == beacon.address
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = c.card)
                 ) {
                     Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
-                        Text(beacon.name, fontWeight = FontWeight.Bold, color = c.navyDark)
-                        Text(beacon.address, style = MaterialTheme.typography.bodySmall, color = c.blueGray)
-                        Text("RSSI: ${beacon.rssi} dBm • Batt: ${beacon.batteryPercent?.let { "$it%" } ?: "N/A"}", style = MaterialTheme.typography.bodySmall, color = c.blueGray)
+                        Row(verticalAlignment = Alignment.Top) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(beacon.name, fontWeight = FontWeight.Bold, color = c.navyDark)
+                                    if (connectedToThis) {
+                                        Spacer(modifier = Modifier.width(7.dp))
+                                        Text(
+                                            "CONNECTED",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = c.onNavy,
+                                            modifier = Modifier
+                                                .background(c.navy, RoundedCornerShape(5.dp))
+                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                                Text(
+                                    beacon.address,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = c.blueGray
+                                )
+                            }
+                            // "RSSI: -85 dBm" is a number you have to translate. Bars are the translation.
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                SignalBars(beacon.rssi)
+                                beacon.batteryPercent?.let {
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("$it%", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = c.accent)
+                                }
+                            }
+                        }
                         val details = listOfNotNull(
                             beacon.frameMode?.label,
                             beacon.frame?.let { "Major ${it.major}" },
@@ -328,7 +541,14 @@ private fun ScannerPane(viewModel: BeaconViewModel, scannedBeacons: List<Scanned
                             beacon.frame?.let { "1 m ${it.measuredPower} dBm" }
                         )
                         if (details.isNotEmpty()) {
-                            Text(details.joinToString(" • "), style = MaterialTheme.typography.bodySmall, color = c.navyDark)
+                            Spacer(modifier = Modifier.height(8.dp))
+                            // Chunked rather than wrapped: no experimental layout, and three short facts fit.
+                            details.chunked(3).forEach { line ->
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    modifier = Modifier.padding(bottom = 4.dp)
+                                ) { line.forEach { DetailChip(it) } }
+                            }
                         }
                         beacon.frame?.let {
                             Text(
@@ -338,13 +558,42 @@ private fun ScannerPane(viewModel: BeaconViewModel, scannedBeacons: List<Scanned
                                 color = c.blueGray
                             )
                         }
-                        Spacer(modifier = Modifier.height(6.dp))
+                        if (connectedToThis) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                "Connected, so it is not broadcasting. Disconnect to run a button test.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = c.blueGray
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(
-                                onClick = { viewModel.requestConnect(beacon) },
-                                colors = ButtonDefaults.buttonColors(containerColor = c.navy, contentColor = c.onNavy)
-                            ) { Text("Connect") }
-                            OutlinedButton(onClick = { viewModel.openMonitor(beacon) }) { Text("Button test") }
+                            if (connectedToThis) {
+                                // v2.3.1: this card used to carry two dead buttons while the only live actions
+                                // sat in the top bar and the status card - the card for the button you are
+                                // connected to was the one thing on screen you could not act on. Connecting
+                                // again and testing a beacon that has stopped broadcasting are still not
+                                // things to offer, so the two actions that do apply take their place.
+                                Button(
+                                    onClick = { viewModel.screen = Screen.CONFIG },
+                                    colors = alturaButtonColors()
+                                ) { Text("Config") }
+                                OutlinedButton(
+                                    onClick = { viewModel.disconnect() },
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = c.red),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, c.red)
+                                ) { Text("Disconnect") }
+                            } else {
+                                Button(
+                                    onClick = { viewModel.requestConnect(beacon) },
+                                    colors = alturaButtonColors()
+                                ) { Text("Connect") }
+                                // Only an Altura button has a button field to watch; on anything else this
+                                // screen is just a listener, so it says so.
+                                OutlinedButton(onClick = { viewModel.openMonitor(beacon) }) {
+                                    Text(if (beacon.isHolyiot) "Button Test" else "Listen")
+                                }
+                            }
                         }
                     }
                 }
@@ -361,199 +610,159 @@ private fun ConfigPane(viewModel: BeaconViewModel, connState: ConnectionState, r
     val controlsEnabled = ready && !viewModel.applying
     val intervalIdx = Math.round(viewModel.intervalStep).coerceIn(0, 6)
     val txIdx = Math.round(viewModel.txPowerStep).coerceIn(0, 6)
-    val sliderColors = SliderDefaults.colors(thumbColor = c.accent, activeTrackColor = c.accent, inactiveTrackColor = c.lightAccent)
-    LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item {
-            Text(
-                when (connState) {
-                    ConnectionState.READY -> "Values shown are what the beacon is broadcasting. Changes take effect when you disconnect."
-                    ConnectionState.DISCONNECTED -> "Not connected. Go to the scanner and connect to a beacon."
-                    else -> "Connecting and logging in..."
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = if (ready) c.blueGray else c.red
-            )
-        }
-        item {
-            Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = c.card)) {
-                Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
-                    Text("Altura setup", fontWeight = FontWeight.Bold, color = c.navyDark)
+    // v2.4.0: one value is edited at a time, in a dialog, so the list can show what every setting is now.
+    var editing by remember { mutableStateOf<EditTarget?>(null) }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            item {
+                if (ready) {
                     Text(
-                        "Sets ADV interval to step ${HolyiotProtocol.DEFAULT_INTERVAL_STEP} (${HolyiotProtocol.INTERVAL_LABELS[HolyiotProtocol.DEFAULT_INTERVAL_STEP]}) " +
-                            "and TX power to step ${HolyiotProtocol.DEFAULT_TX_STEP} (max) for use with the Altura Rally Computer. " +
-                            "The rally computer pairs on the beacon's MAC address, so name, UUID, major and minor are not changed. " +
-                            "Driver or co-driver is chosen on the rally computer's BUTTON screen.",
+                        "Values are what the button is broadcasting now. Edits are held here and written when you " +
+                        "tap Apply and disconnect.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = c.blueGray
+                        color = c.blueGray,
+                        modifier = Modifier.padding(top = 2.dp, bottom = 8.dp)
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Button(
-                        onClick = { viewModel.applyAlturaPreset() },
-                        enabled = controlsEnabled,
-                        colors = ButtonDefaults.buttonColors(containerColor = c.navy, contentColor = c.onNavy)
-                    ) { Text("Apply Altura setup") }
                 }
             }
-        }
-        item {
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                    BeaconFrameMode.entries.forEach { mode ->
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { viewModel.frameMode = mode }.padding(end = 6.dp)) {
-                            RadioButton(
-                                selected = viewModel.frameMode == mode,
-                                onClick = { viewModel.frameMode = mode },
-                                colors = RadioButtonDefaults.colors(selectedColor = c.accent, unselectedColor = c.blueGray)
-                            )
-                            Text(mode.label, style = MaterialTheme.typography.bodySmall, color = c.navyDark)
-                        }
+            item {
+                Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = c.card)) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                        Text("Altura setup", fontWeight = FontWeight.Bold, color = c.navyDark)
+                        Text(
+                            "Sets ADV interval to step ${HolyiotProtocol.DEFAULT_INTERVAL_STEP} (${HolyiotProtocol.INTERVAL_LABELS[HolyiotProtocol.DEFAULT_INTERVAL_STEP]}) " +
+                                "and TX power to step ${HolyiotProtocol.DEFAULT_TX_STEP} (max) for use with the Altura Rally Computer. " +
+                                "The rally computer pairs on the button's MAC address, so name, UUID, major and minor are not changed. " +
+                                "Driver or co-driver is chosen on the rally computer's BUTTON screen.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = c.blueGray
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Button(
+                            onClick = { viewModel.applyAlturaPreset() },
+                            enabled = controlsEnabled,
+                            colors = alturaButtonColors()
+                        ) { Text("Apply Altura setup") }
                     }
                 }
-                ModifyButton(onClick = { viewModel.modifyFrameMode() }, enabled = controlsEnabled)
             }
-            if (!viewModel.frameKnown) NotReadNote()
-            ResultLine(results[0x2F])
-            HorizontalDivider(color = c.lightAccent)
-        }
-        item { FieldRow("Major", viewModel.majorText, { viewModel.majorText = it }, { viewModel.modifyMajor() }, controlsEnabled, results[0x03]) }
-        item { FieldRow("Minor", viewModel.minorText, { viewModel.minorText = it }, { viewModel.modifyMinor() }, controlsEnabled, results[0x04]) }
-        item { FieldRow("Name", viewModel.nameText, { viewModel.nameText = it }, { viewModel.modifyName() }, controlsEnabled, results[0x05]) }
-        item { FieldRow("MAC", viewModel.macText, { viewModel.macText = it }, { viewModel.modifyMac() }, controlsEnabled, results[0x09]) }
-        item { FieldRow("UUID", viewModel.uuidText, { viewModel.uuidText = it }, { viewModel.modifyUuid() }, controlsEnabled, results[0x02]) }
-        item {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Text("Password", fontWeight = FontWeight.SemiBold, color = c.navyDark)
-                Text(
-                    "Logged in with ${viewModel.currentPassword} (stored on the beacon as ${HolyiotProtocol.storedPasswordForm(viewModel.currentPassword)})",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = c.blueGray
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                OutlinedTextField(
-                    value = viewModel.newPasswordText,
-                    onValueChange = { viewModel.newPasswordText = it; viewModel.passwordError = null },
-                    singleLine = true,
-                    label = { Text("New password") },
+
+            item { SectionLabel("IDENTITY") }
+            item {
+                SettingRow("Name", viewModel.nameText, controlsEnabled, true, false, results[0x05], false, viewModel.isPending(0x05)) {
+                    editing = EditTarget.TextValue(0x05, "Name", "1 to 12 plain characters. This is what the scanner list shows.")
+                }
+            }
+            item {
+                SettingRow("Major", viewModel.majorText, controlsEnabled, false, false, results[0x03], false, viewModel.isPending(0x03)) {
+                    editing = EditTarget.TextValue(0x03, "Major", "0 to 65535.")
+                }
+            }
+            item {
+                SettingRow("Minor", viewModel.minorText, controlsEnabled, false, true, results[0x04], false, viewModel.isPending(0x04)) {
+                    editing = EditTarget.TextValue(0x04, "Minor", "0 to 65535.")
+                }
+            }
+
+            item { SectionLabel("RADIO") }
+            item {
+                // v2.4.0: three states, one of which is always chosen - a button group says that, and the tap
+                // is the choice, so there is nothing left for a Modify button to confirm.
+                Card(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = fieldColors()
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
-                        value = viewModel.confirmPasswordText,
-                        onValueChange = { viewModel.confirmPasswordText = it; viewModel.passwordError = null },
-                        singleLine = true,
-                        label = { Text("Repeat new password") },
-                        modifier = Modifier.weight(1f),
-                        colors = fieldColors()
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    ModifyButton(onClick = { viewModel.changePassword() }, enabled = controlsEnabled)
+                    shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 5.dp, bottomEnd = 5.dp),
+                    colors = CardDefaults.cardColors(containerColor = c.card)
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp)) {
+                        Text("Frame type", fontWeight = FontWeight.Medium, color = c.navyDark)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        FrameModeSegments(viewModel.frameMode, controlsEnabled) { viewModel.frameMode = it }
+                        if (viewModel.isPending(0x2F)) PendingNote()
+                        if (!viewModel.frameKnown) NotReadNote()
+                        ResultLine(results[0x2F])
+                    }
                 }
-                viewModel.passwordError?.let { Text(it, color = c.red, style = MaterialTheme.typography.bodySmall) }
-                if (HolyiotProtocol.passwordHasLetters(viewModel.newPasswordText)) {
-                    Text(
-                        "Contains letters A-F: the Holyiot app may only let you type digits, so you might not be able to enter this password there.",
-                        color = c.red,
-                        style = MaterialTheme.typography.bodySmall
-                    )
+            }
+            item {
+                SettingRow(
+                    "TX power",
+                    HolyiotProtocol.TX_LABELS[txIdx] + if (txIdx == HolyiotProtocol.DEFAULT_TX_STEP) "  —  Altura recommended" else "",
+                    controlsEnabled, false, false, results[0x06], !viewModel.txKnown, viewModel.isPending(0x06)
+                ) { editing = EditTarget.Stepper(true) }
+            }
+            item {
+                SettingRow(
+                    "Advertising interval",
+                    HolyiotProtocol.INTERVAL_LABELS[intervalIdx] + if (intervalIdx == HolyiotProtocol.DEFAULT_INTERVAL_STEP) "  —  Altura recommended" else "",
+                    controlsEnabled, false, false, results[0x07], !viewModel.intervalKnown, viewModel.isPending(0x07)
+                ) { editing = EditTarget.Stepper(false) }
+            }
+            item {
+                SettingRow("One metre RSSI", viewModel.rssi1mText, controlsEnabled, false, true, results[0x08], false, viewModel.isPending(0x08)) {
+                    editing = EditTarget.TextValue(0x08, "One metre RSSI", "A signed value, -128 to 127. What the button reads at one metre.")
                 }
+            }
+
+            item { SectionLabel("SECURITY") }
+            item {
+                SettingRow(
+                    "Password",
+                    "Logged in with ${viewModel.currentPassword}",
+                    controlsEnabled, true, true, results[0x01], false
+                ) { editing = EditTarget.Password }
+            }
+
+            item { SectionLabel("DEVICE") }
+            item {
+                SettingRow("MAC address", viewModel.macText, controlsEnabled, true, false, results[0x09], false) {
+                    editing = EditTarget.TextValue(0x09, "MAC address", "Six pairs of hex digits. The rally computer pairs on this.")
+                }
+            }
+            item {
+                SettingRow("UUID", viewModel.uuidText, controlsEnabled, false, true, results[0x02], false, viewModel.isPending(0x02)) {
+                    editing = EditTarget.TextValue(0x02, "UUID", "32 hex digits.")
+                }
+            }
+
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
+                    colors = CardDefaults.cardColors(containerColor = c.card)
+                ) {
+                    Column(modifier = Modifier.padding(10.dp)) {
+                        Text("Protocol Log", fontWeight = FontWeight.Bold, color = c.navyDark)
+                        logs.takeLast(12).forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = c.blueGray) }
+                    }
+                }
+            }
+            item {
                 Text(
-                    "2 to 12 digits, an even count, 0-9 (A-F also work in this app), no 00 pair. Digits only is safest for use with the Holyiot app.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = c.blueGray
+                    stringResource(id = R.string.company),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = c.blueGray,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
+                    textAlign = TextAlign.Center
                 )
-                ResultLine(results[0x01])
-                Spacer(modifier = Modifier.height(8.dp))
-                HorizontalDivider(color = c.lightAccent)
             }
         }
-        item {
-            Column {
-                Text("Tx power", fontWeight = FontWeight.SemiBold, color = c.navyDark)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    StepButton("\u2212", controlsEnabled) { viewModel.nudgeTx(-1) }
-                    Slider(
-                        value = viewModel.txPowerStep,
-                        onValueChange = { viewModel.onTxPowerDrag(it) },
-                        onValueChangeFinished = { viewModel.onTxPowerRelease() },
-                        valueRange = 0f..6f,
-                        steps = 5,
-                        enabled = controlsEnabled,
-                        modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-                        colors = sliderColors
-                    )
-                    StepButton("+", controlsEnabled) { viewModel.nudgeTx(1) }
-                }
-                Text(HolyiotProtocol.TX_LABELS[txIdx], style = MaterialTheme.typography.bodySmall, color = c.blueGray)
-                if (!viewModel.txKnown) NotReadNote()
-                ResultLine(results[0x06])
-                HorizontalDivider(color = c.lightAccent)
-            }
-        }
-        item {
-            Column {
-                Text("ADV_interval", fontWeight = FontWeight.SemiBold, color = c.navyDark)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    StepButton("\u2212", controlsEnabled) { viewModel.nudgeInterval(-1) }
-                    Slider(
-                        value = viewModel.intervalStep,
-                        onValueChange = { viewModel.onIntervalDrag(it) },
-                        onValueChangeFinished = { viewModel.onIntervalRelease() },
-                        valueRange = 0f..6f,
-                        steps = 5,
-                        enabled = controlsEnabled,
-                        modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-                        colors = sliderColors
-                    )
-                    StepButton("+", controlsEnabled) { viewModel.nudgeInterval(1) }
-                }
-                Text(HolyiotProtocol.INTERVAL_LABELS[intervalIdx], modifier = Modifier.align(Alignment.CenterHorizontally), color = c.navyDark)
-                Text(
-                    "Altura recommended: step ${HolyiotProtocol.DEFAULT_INTERVAL_STEP} (${HolyiotProtocol.INTERVAL_LABELS[HolyiotProtocol.DEFAULT_INTERVAL_STEP]})",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = c.blueGray
-                )
-                if (!viewModel.intervalKnown) NotReadNote()
-                ResultLine(results[0x07])
-                HorizontalDivider(color = c.lightAccent)
-            }
-        }
-        item { FieldRow("One meter RSSI", viewModel.rssi1mText, { viewModel.rssi1mText = it }, { viewModel.modifyRssi1m() }, controlsEnabled, results[0x08]) }
-        item {
+
+        // Pinned: it used to sit at the end of a scroll, past the protocol log.
+        Column(modifier = Modifier.fillMaxWidth().background(c.surface).padding(horizontal = 12.dp, vertical = 10.dp)) {
             Button(
                 onClick = { viewModel.applyAndDisconnect() },
                 enabled = connState != ConnectionState.DISCONNECTED && !viewModel.applying,
                 modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = c.navy, contentColor = c.onNavy)
+                colors = alturaButtonColors()
             ) { Text(if (viewModel.applying) "Sending changes..." else "Apply and disconnect") }
-            Text(
-                "Sends any edits you have not sent with Modify (MAC and password excepted), disconnects, and lists what changed. " +
-                    "The beacon starts using new values only after the disconnect.",
-                style = MaterialTheme.typography.bodySmall,
-                color = c.blueGray
-            )
         }
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
-                colors = CardDefaults.cardColors(containerColor = c.card)
-            ) {
-                Column(modifier = Modifier.padding(10.dp)) {
-                    Text("Protocol Log", fontWeight = FontWeight.Bold, color = c.navyDark)
-                    logs.takeLast(12).forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = c.blueGray) }
-                }
-            }
-        }
-        item {
-            Text(
-                "${stringResource(id = R.string.company)} • Beacon protocol documented by Michael Sidenius",
-                style = MaterialTheme.typography.labelSmall,
-                color = c.blueGray,
-                modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
-                textAlign = TextAlign.Center
-            )
-        }
+    }
+
+    editing?.let { target ->
+        ConfigEditDialog(viewModel, target, controlsEnabled, results) { editing = null }
     }
 }
 
@@ -574,63 +783,133 @@ private fun MonitorPane(viewModel: BeaconViewModel, monitor: MonitorState?, conn
     val live = silentMs in 0L..1500L
     LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
-            Text("${monitor.name} (${monitor.address})", fontWeight = FontWeight.Bold, color = c.navyDark)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
+                Text(monitor.name, fontWeight = FontWeight.Bold, color = c.navyDark)
+                Text(monitor.address, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = c.blueGray)
+            }
+            // The long explanation used to sit between the driver and the reading. One line does the job.
             Text(
-                "Press the button and watch below. This screen listens to the beacon's broadcast, the same way the rally computer does, " +
-                    "and highlights anything that differs from when the test started.",
+                "Listening the same way the rally computer does.",
                 style = MaterialTheme.typography.bodySmall,
                 color = c.blueGray
             )
             if (connectedAddress == monitor.address) {
-                Text("This beacon is connected, so it is not broadcasting. Disconnect first.", color = c.red, style = MaterialTheme.typography.bodySmall)
+                Text("This beacon is connected, so it is not broadcasting. Disconnect first.", color = c.blueGray, style = MaterialTheme.typography.bodySmall)
             }
         }
         item {
+            // The same condition decides the card's colour and what can be read on top of it.
+            val onAmber = live && (if (monitor.buttonKnown) monitor.pressed else monitor.differsNow)
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = if (live && (if (monitor.buttonKnown) monitor.pressed else monitor.differsNow)) c.amber else c.card
-                )
+                colors = CardDefaults.cardColors(containerColor = if (onAmber) c.amber else c.card)
             ) {
-                Column(modifier = Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp, horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         when {
-                            monitor.lastSeenMs == 0L -> "WAITING FOR BROADCAST"
+                            monitor.lastSeenMs == 0L -> "WAITING"
                             !live -> "SILENT"
                             monitor.buttonKnown && monitor.pressed -> "PRESSED"
                             monitor.buttonKnown -> "RELEASED"
                             monitor.differsNow -> "CHANGE DETECTED"
-                            else -> "BROADCASTING (no change)"
+                            else -> "BROADCASTING"
                         },
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
-                        color = if (!live) c.red else c.navyDark
+                        // Waiting and silent are states, not faults: red is kept for a real one.
+                        color = if (!live) c.blueGray else c.navyDark
                     )
                     if (monitor.buttonKnown) {
-                        Text("Presses counted: ${monitor.pressCount}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = c.navyDark)
+                        // The count is what you walk away from the car to read, so it is the biggest thing here.
                         Text(
-                            "Counted the way the rally computer counts them (one per 300 ms). A tap shorter than the advertising interval can be missed.",
+                            "${monitor.pressCount}",
+                            style = MaterialTheme.typography.displayMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = if (!live) c.blueGray else c.navyDark
+                        )
+                        Text(
+                            "PRESSES COUNTED",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (!live) c.blueGray else c.navyDark
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            if (!live && monitor.lastSeenMs != 0L) {
+                                "Nothing heard for ${"%.1f".format(silentMs / 1000f)} s. Out of range, asleep, or something connected to it."
+                            } else {
+                                "Counted the way the rally computer counts them, one per 300 ms. A tap shorter than the advertising interval can be missed."
+                            },
                             style = MaterialTheme.typography.bodySmall,
-                            color = c.navyDark,
+                            color = if (!live) c.blueGray else c.navyDark,
                             textAlign = TextAlign.Center
                         )
                     } else {
-                        Text("Changes seen: ${monitor.changeCount}", color = c.navyDark)
-                        if (monitor.lastSeenMs != 0L) {
-                            Text(
-                                "No button field in this beacon's broadcast, so the rally computer cannot pair with it as it is.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = c.red,
-                                textAlign = TextAlign.Center
-                            )
-                        }
+                        Text(
+                            "${monitor.changeCount}",
+                            style = MaterialTheme.typography.displayMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = if (!live) c.blueGray else c.navyDark
+                        )
+                        Text(
+                            "CHANGES SEEN",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (!live) c.blueGray else c.navyDark
+                        )
                     }
+                }
+            }
+        }
+        item {
+            // The three numbers that were crammed into one line under the reading.
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatTile("PACKETS/S") {
                     Text(
-                        "${"%.1f".format(if (live) monitor.packetsPerSecond else 0f)} packets/s • RSSI ${monitor.rssi ?: "--"} dBm • last heard " +
-                            (if (silentMs < 0) "never" else "${"%.1f".format(silentMs / 1000f)} s ago"),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = c.navyDark
+                        "%.1f".format(if (live) monitor.packetsPerSecond else 0f),
+                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                        color = if (live) c.navyDark else c.blueGray
                     )
+                }
+                StatTile("SIGNAL") {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        SignalBars(if (live) monitor.rssi else null)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            if (live) "${monitor.rssi ?: "--"}" else "--",
+                            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                            color = if (live) c.navyDark else c.blueGray
+                        )
+                    }
+                }
+                StatTile("LAST HEARD") {
+                    Text(
+                        if (silentMs < 0) "never" else "${"%.1f".format(silentMs / 1000f)} s",
+                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                        color = if (live) c.navyDark else c.blueGray
+                    )
+                }
+            }
+        }
+        // A beacon with no button field cannot drive the rally computer at all, which is too important to
+        // leave as one red line in the middle of the reading.
+        if (!monitor.buttonKnown && monitor.lastSeenMs != 0L) {
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = c.card),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, c.red)
+                ) {
+                    Column(modifier = Modifier.padding(13.dp)) {
+                        Text("Not usable as a button", fontWeight = FontWeight.Bold, color = c.red)
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            "This beacon carries no button field in its broadcast, so the rally computer cannot pair with it as it is. " +
+                                "Open Config and apply the Altura setup, or use a different button.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = c.navyDark
+                        )
+                    }
                 }
             }
         }
@@ -676,17 +955,29 @@ private fun hexWithHighlights(bytes: ByteArray, changed: Set<Int>, amber: Color)
 @Composable
 private fun NotReadNote() {
     val c = LocalAltura.current
-    Text("Current value not read from the beacon.", style = MaterialTheme.typography.bodySmall, color = c.blueGray)
+    Text("Current value not read from the button.", style = MaterialTheme.typography.bodySmall, color = c.blueGray)
+}
+
+/** This row holds an edit the button has not been told about yet. */
+@Composable
+private fun PendingNote() {
+    val c = LocalAltura.current
+    Text(
+        "Not sent yet \u2014 goes with Apply",
+        style = MaterialTheme.typography.bodySmall,
+        color = c.accent,
+        fontWeight = FontWeight.SemiBold
+    )
 }
 
 @Composable
 private fun ResultLine(result: CommandResult?) {
     val c = LocalAltura.current
     when (result) {
-        CommandResult.PENDING -> Text("Sent, waiting for the beacon...", style = MaterialTheme.typography.bodySmall, color = c.blueGray)
-        CommandResult.OK -> Text("Accepted by the beacon", style = MaterialTheme.typography.bodySmall, color = c.green, fontWeight = FontWeight.SemiBold)
-        CommandResult.REJECTED -> Text("Rejected by the beacon", style = MaterialTheme.typography.bodySmall, color = c.red, fontWeight = FontWeight.SemiBold)
-        CommandResult.NO_ANSWER -> Text("No answer from the beacon. It may not have taken this.", style = MaterialTheme.typography.bodySmall, color = c.red, fontWeight = FontWeight.SemiBold)
+        CommandResult.PENDING -> Text("Sent, waiting for the button...", style = MaterialTheme.typography.bodySmall, color = c.blueGray)
+        CommandResult.OK -> Text("Accepted by the button", style = MaterialTheme.typography.bodySmall, color = c.green, fontWeight = FontWeight.SemiBold)
+        CommandResult.REJECTED -> Text("Rejected by the button", style = MaterialTheme.typography.bodySmall, color = c.red, fontWeight = FontWeight.SemiBold)
+        CommandResult.NO_ANSWER -> Text("No answer from the button. It may not have taken this.", style = MaterialTheme.typography.bodySmall, color = c.red, fontWeight = FontWeight.SemiBold)
         CommandResult.NOT_SENT -> Text("Not sent (the phone refused the write). Try again.", style = MaterialTheme.typography.bodySmall, color = c.red, fontWeight = FontWeight.SemiBold)
         null -> Unit
     }
@@ -696,7 +987,8 @@ private fun ResultLine(result: CommandResult?) {
 private fun fieldColors(): TextFieldColors {
     val c = LocalAltura.current
     return OutlinedTextFieldDefaults.colors(
-        focusedBorderColor = c.navy,
+        // Navy on the dark card was 1.8:1 - the focused field read fainter than an unfocused one.
+        focusedBorderColor = c.accent,
         unfocusedBorderColor = c.blueGrayLight,
         cursorColor = c.navy,
         focusedTextColor = c.navyDark,
@@ -704,41 +996,412 @@ private fun fieldColors(): TextFieldColors {
     )
 }
 
+/** Four bars for a signal, because -85 dBm is a number you have to translate first. */
+@Composable
+private fun SignalBars(rssi: Int?) {
+    val c = LocalAltura.current
+    val filled = when {
+        rssi == null -> 0
+        rssi >= -55 -> 4
+        rssi >= -67 -> 3
+        rssi >= -80 -> 2
+        rssi >= -92 -> 1
+        else -> 0
+    }
+    val label = rssi?.let { "Signal $filled of 4, $it dBm" } ?: "No signal"
+    Row(
+        modifier = Modifier.semantics { contentDescription = label },
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        for (i in 1..4) {
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .height((3 + i * 3).dp)
+                    .background(if (i <= filled) c.accent else c.track, RoundedCornerShape(1.dp))
+            )
+        }
+    }
+}
+
+/** One fact off the broadcast. A row of these replaces a sentence of them joined by bullets. */
+@Composable
+private fun DetailChip(text: String) {
+    val c = LocalAltura.current
+    Text(
+        text,
+        style = MaterialTheme.typography.labelSmall,
+        color = c.navyDark,
+        modifier = Modifier
+            .background(c.lightAccent, RoundedCornerShape(6.dp))
+            .padding(horizontal = 7.dp, vertical = 3.dp)
+    )
+}
+
+/** One live number on the button test screen, with its name above it. */
+@Composable
+private fun RowScope.StatTile(label: String, value: @Composable () -> Unit) {
+    val c = LocalAltura.current
+    Card(modifier = Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = c.card)) {
+        Column(modifier = Modifier.padding(horizontal = 11.dp, vertical = 10.dp)) {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = c.blueGray)
+            Spacer(modifier = Modifier.height(2.dp))
+            value()
+        }
+    }
+}
+
+/** v2.4.0: what the edit dialog is open on. Frame type is not here: it commits from its own buttons. */
+private sealed interface EditTarget {
+    data class TextValue(val cmd: Int, val label: String, val help: String) : EditTarget
+    data class Stepper(val isTx: Boolean) : EditTarget
+    object Password : EditTarget
+}
+
+private fun editText(vm: BeaconViewModel, cmd: Int): String = when (cmd) {
+    0x03 -> vm.majorText
+    0x04 -> vm.minorText
+    0x05 -> vm.nameText
+    0x09 -> vm.macText
+    0x02 -> vm.uuidText
+    0x08 -> vm.rssi1mText
+    else -> ""
+}
+
+private fun setEditText(vm: BeaconViewModel, cmd: Int, v: String) {
+    when (cmd) {
+        0x03 -> vm.majorText = v
+        0x04 -> vm.minorText = v
+        0x05 -> vm.nameText = v
+        0x09 -> vm.macText = v
+        0x02 -> vm.uuidText = v
+        0x08 -> vm.rssi1mText = v
+    }
+}
+
+/** v2.7.0: only the MAC still goes out from its own row. Everything else waits for Apply. */
+private fun sendEdit(vm: BeaconViewModel, cmd: Int) {
+    if (cmd == 0x09) vm.modifyMac()
+}
+
+/** A run of settings under one name. */
+@Composable
+private fun SectionLabel(text: String) {
+    val c = LocalAltura.current
+    Text(
+        text,
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.SemiBold,
+        color = c.accent,
+        modifier = Modifier.padding(start = 6.dp, top = 14.dp, bottom = 6.dp)
+    )
+}
+
+/**
+ * One setting: its name, and what the beacon currently has. Tapping opens the dialog that edits it.
+ * The ends of a run get the big corners, so a group reads as one block without a divider between rows.
+ */
+@Composable
+private fun SettingRow(
+    label: String,
+    value: String,
+    enabled: Boolean,
+    isFirst: Boolean,
+    isLast: Boolean,
+    result: CommandResult?,
+    notRead: Boolean,
+    pending: Boolean = false,
+    onClick: () -> Unit
+) {
+    val c = LocalAltura.current
+    val big = 20.dp
+    val small = 5.dp
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(
+            topStart = if (isFirst) big else small,
+            topEnd = if (isFirst) big else small,
+            bottomStart = if (isLast) big else small,
+            bottomEnd = if (isLast) big else small
+        ),
+        colors = CardDefaults.cardColors(containerColor = c.card)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(enabled = enabled, onClick = onClick)
+                .alpha(if (enabled) 1f else 0.5f)
+                .padding(horizontal = 14.dp, vertical = 10.dp)
+        ) {
+            Text(label, fontWeight = FontWeight.Medium, color = c.navyDark)
+            Text(
+                value.ifBlank { "Not read from the button" },
+                style = MaterialTheme.typography.bodySmall,
+                color = c.blueGray,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (notRead) NotReadNote()
+            if (pending) PendingNote() else ResultLine(result)
+        }
+    }
+}
+
+/** The three frame types as one connected control. Tapping chooses; Apply writes it. */
+@Composable
+private fun FrameModeSegments(selected: BeaconFrameMode, enabled: Boolean, onSelect: (BeaconFrameMode) -> Unit) {
+    val modes = BeaconFrameMode.entries
+    Row(modifier = Modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.5f)) {
+        modes.forEachIndexed { i, mode ->
+            val shape = RoundedCornerShape(
+                topStart = if (i == 0) 22.dp else 0.dp,
+                bottomStart = if (i == 0) 22.dp else 0.dp,
+                topEnd = if (i == modes.size - 1) 22.dp else 0.dp,
+                bottomEnd = if (i == modes.size - 1) 22.dp else 0.dp
+            )
+            if (mode == selected) {
+                Button(
+                    onClick = { onSelect(mode) },
+                    enabled = enabled,
+                    shape = shape,
+                    colors = alturaButtonColors(),
+                    contentPadding = PaddingValues(horizontal = 2.dp),
+                    modifier = Modifier.weight(1f)
+                ) { Text(mode.label, style = MaterialTheme.typography.bodySmall, maxLines = 1) }
+            } else {
+                OutlinedButton(
+                    onClick = { onSelect(mode) },
+                    enabled = enabled,
+                    shape = shape,
+                    contentPadding = PaddingValues(horizontal = 2.dp),
+                    modifier = Modifier.weight(1f)
+                ) { Text(mode.label, style = MaterialTheme.typography.bodySmall, maxLines = 1) }
+            }
+        }
+    }
+}
+
+/**
+ * Edits one setting. The value lives in the view model so the encode check can run against it while you
+ * type; Cancel puts back what was there when the dialog opened. Send is dead until the value is legal,
+ * which is the whole point: the beacon used to be the thing that told you it was not.
+ */
+@Composable
+private fun ConfigEditDialog(
+    viewModel: BeaconViewModel,
+    target: EditTarget,
+    enabled: Boolean,
+    results: Map<Int, CommandResult>,
+    onClose: () -> Unit
+) {
+    val c = LocalAltura.current
+    when (target) {
+        is EditTarget.TextValue -> {
+            val original = remember(target) { editText(viewModel, target.cmd) }
+            val error = viewModel.fieldError(target.cmd)
+            val cancel = { setEditText(viewModel, target.cmd, original); onClose() }
+            AlertDialog(
+                onDismissRequest = cancel,
+                title = { Text(target.label) },
+                text = {
+                    Column {
+                        OutlinedTextField(
+                            value = editText(viewModel, target.cmd),
+                            onValueChange = { setEditText(viewModel, target.cmd, it) },
+                            singleLine = true,
+                            isError = error != null,
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = fieldColors()
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            error ?: target.help,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (error != null) c.red else c.blueGray
+                        )
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = { if (target.cmd == 0x09) sendEdit(viewModel, 0x09); onClose() },
+                        enabled = enabled && error == null,
+                        colors = alturaButtonColors()
+                    ) { Text(if (target.cmd == 0x09) "Send" else "Set") }
+                },
+                dismissButton = { TextButton(onClick = cancel) { Text("Cancel") } }
+            )
+        }
+
+        is EditTarget.Stepper -> {
+            val labels = if (target.isTx) HolyiotProtocol.TX_LABELS else HolyiotProtocol.INTERVAL_LABELS
+            val recommended = if (target.isTx) HolyiotProtocol.DEFAULT_TX_STEP else HolyiotProtocol.DEFAULT_INTERVAL_STEP
+            val committed = Math.round(if (target.isTx) viewModel.txPowerStep else viewModel.intervalStep).coerceIn(0, 6)
+            // Local until Send, so stepping from 0 to 6 is one write and not six.
+            var step by remember(target) { mutableIntStateOf(committed) }
+            AlertDialog(
+                onDismissRequest = onClose,
+                title = { Text(if (target.isTx) "TX power" else "Advertising interval") },
+                text = {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            StepButton("−", enabled && step > 0) { step = (step - 1).coerceAtLeast(0) }
+                            Text(
+                                labels[step],
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = c.navyDark,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.weight(1f).padding(horizontal = 6.dp)
+                            )
+                            StepButton("+", enabled && step < 6) { step = (step + 1).coerceAtMost(6) }
+                        }
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            for (i in 0..6) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(6.dp)
+                                        .background(if (i <= step) c.accent else c.track, RoundedCornerShape(3.dp))
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            if (step == recommended) {
+                                "This is what the rally computer expects."
+                            } else {
+                                "Altura recommends ${labels[recommended]}."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (step == recommended) c.green else c.blueGray,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            if (target.isTx) viewModel.setTxStep(step) else viewModel.setIntervalStep(step)
+                            onClose()
+                        },
+                        enabled = enabled && step != committed,
+                        colors = alturaButtonColors()
+                    ) { Text("Set") }
+                },
+                dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } }
+            )
+        }
+
+        EditTarget.Password -> {
+            val cancel = {
+                viewModel.newPasswordText = ""
+                viewModel.confirmPasswordText = ""
+                viewModel.passwordError = null
+                onClose()
+            }
+            AlertDialog(
+                onDismissRequest = cancel,
+                title = { Text("Change password") },
+                text = {
+                    Column {
+                        Text(
+                            "Logged in with ${viewModel.currentPassword}, stored on the button as " +
+                                HolyiotProtocol.storedPasswordForm(viewModel.currentPassword) + ".",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = c.blueGray
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        OutlinedTextField(
+                            value = viewModel.newPasswordText,
+                            onValueChange = { viewModel.newPasswordText = it; viewModel.passwordError = null },
+                            singleLine = true,
+                            label = { Text("New password") },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = fieldColors()
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        OutlinedTextField(
+                            value = viewModel.confirmPasswordText,
+                            onValueChange = { viewModel.confirmPasswordText = it; viewModel.passwordError = null },
+                            singleLine = true,
+                            label = { Text("Repeat new password") },
+                            isError = viewModel.passwordError != null,
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = fieldColors()
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        viewModel.passwordError?.let {
+                            Text(it, color = c.red, style = MaterialTheme.typography.bodySmall)
+                            Spacer(modifier = Modifier.height(4.dp))
+                        }
+                        if (HolyiotProtocol.passwordHasLetters(viewModel.newPasswordText)) {
+                            Text(
+                                "Contains letters A-F: some beacon apps only accept digits, so you may not be able to type this password in one of those.",
+                                color = c.red,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                        }
+                        Text(
+                            "2 to 12 digits, an even count, 0-9 (A-F also work here), no 00 pair. Write the new one down before you send it.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = c.blueGray
+                        )
+                        ResultLine(results[0x01])
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            // changePassword() either sets passwordError, which belongs in this dialog, or
+                            // raises its own confirmation, which must not open behind this one.
+                            viewModel.changePassword()
+                            if (viewModel.passwordError == null) onClose()
+                        },
+                        enabled = enabled && viewModel.newPasswordText.isNotBlank() && viewModel.confirmPasswordText.isNotBlank(),
+                        colors = alturaButtonColors()
+                    ) { Text("Change") }
+                },
+                dismissButton = { TextButton(onClick = cancel) { Text("Cancel") } }
+            )
+        }
+    }
+}
+
+/** The connection state in words. The enum name belongs in the log, not on the driver's screen. */
+private fun stateLabel(s: ConnectionState) = when (s) {
+    ConnectionState.DISCONNECTED -> "Not connected"
+    ConnectionState.CONNECTING -> "Connecting"
+    ConnectionState.AUTHENTICATING -> "Logging in"
+    ConnectionState.READY -> "Connected"
+}
+
+/** The filled brand button, with a disabled form that reads as disabled in both themes. */
+@Composable
+internal fun alturaButtonColors(danger: Boolean = false): ButtonColors {
+    val c = LocalAltura.current
+    return ButtonDefaults.buttonColors(
+        containerColor = if (danger) c.redFill else c.navy, contentColor = c.onNavy,
+        disabledContainerColor = c.lightAccent, disabledContentColor = c.blueGray
+    )
+}
+
 /** A big glove-friendly step button beside a slider. */
 @Composable
 private fun StepButton(label: String, enabled: Boolean, onClick: () -> Unit) {
+    val c = LocalAltura.current
     OutlinedButton(
         onClick = onClick, enabled = enabled,
         modifier = Modifier.size(44.dp),
-        contentPadding = PaddingValues(0.dp)
+        contentPadding = PaddingValues(0.dp),
+        colors = ButtonDefaults.outlinedButtonColors(disabledContentColor = c.disabledOn)
     ) { Text(label, style = MaterialTheme.typography.titleMedium) }
 }
 
-@Composable
-private fun ModifyButton(onClick: () -> Unit, enabled: Boolean = true) {
-    val c = LocalAltura.current
-    Button(onClick = onClick, enabled = enabled, colors = ButtonDefaults.buttonColors(containerColor = c.navy, contentColor = c.onNavy)) { Text("Modify", color = c.onNavy) }
-}
 
-@Composable
-private fun FieldRow(label: String, value: String, onValueChange: (String) -> Unit, onModify: () -> Unit, enabled: Boolean, result: CommandResult?) {
-    val c = LocalAltura.current
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Text(label, fontWeight = FontWeight.SemiBold, color = c.navyDark)
-        Spacer(modifier = Modifier.height(4.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = value,
-                onValueChange = onValueChange,
-                singleLine = true,
-                modifier = Modifier.weight(1f),
-                colors = fieldColors()
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            ModifyButton(onClick = onModify, enabled = enabled)
-        }
-        ResultLine(result)
-        Spacer(modifier = Modifier.height(8.dp))
-        HorizontalDivider(color = c.lightAccent)
-    }
-}

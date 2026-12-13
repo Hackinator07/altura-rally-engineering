@@ -16,7 +16,7 @@ import com.alturarally.button.ble.HolyiotBleManager
 import com.alturarally.button.ble.HolyiotProtocol
 import com.alturarally.button.ble.ScannedBeacon
 
-enum class Screen { SCANNER, CONFIG, MONITOR }
+enum class Screen { SCANNER, CONFIG, MONITOR, RALLY }
 
 /** How the app chooses light or dark: follow the phone, or forced. */
 enum class ThemeMode { SYSTEM, DARK, LIGHT }
@@ -24,8 +24,16 @@ enum class ThemeMode { SYSTEM, DARK, LIGHT }
 /** A question the user must answer before a risky command is sent. */
 class ConfirmRequest(
     val title: String, val text: String, val confirmLabel: String,
-    val onConfirm: () -> Unit, val onCancel: () -> Unit = {}, val danger: Boolean = true
+    val onConfirm: () -> Unit, val onCancel: () -> Unit = {}, val danger: Boolean = true,
+    // v2.6.2: pending edits as aligned old -> new rows rather than bullets inside `text`, and the
+    // amber note for the settings this dialog deliberately does not send.
+    val rows: List<ChangeRow> = emptyList(),
+    val caution: String? = null,
+    val cancelLabel: String = "Cancel"
 )
+
+/** One pending edit in a confirmation: what it is, what the button holds, what it would become. */
+class ChangeRow(val label: String, val from: String, val to: String)
 
 /** Something the user is told once and dismisses. */
 class InfoDialog(val title: String, val text: String)
@@ -44,6 +52,12 @@ class BeaconViewModel(application: Application) : AndroidViewModel(application) 
             .getOrDefault(ThemeMode.SYSTEM)
     )
 
+    /** Picks a theme directly, from the labelled choice in About. */
+    fun setTheme(mode: ThemeMode) {
+        themeMode = mode
+        settings.edit().putString("theme", themeMode.name).apply()
+    }
+
     /** Cycles follow-the-phone, always dark, always light. */
     fun cycleTheme() {
         themeMode = when (themeMode) {
@@ -55,6 +69,9 @@ class BeaconViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     var screen by mutableStateOf(Screen.SCANNER)
+
+    /** The rally computer screen registers its reload here while it is open, for the app bar's Reload button. */
+    var rallyReload: (() -> Unit)? = null
     var showAllDevices by mutableStateOf(false)
     var scanFilter by mutableStateOf("")
     var statusMessage by mutableStateOf("Scan and connect to your Altura Button")
@@ -188,7 +205,8 @@ class BeaconViewModel(application: Application) : AndroidViewModel(application) 
         promptError = null
         loadFromBroadcast(beacon)
         newPasswordText = ""; confirmPasswordText = ""; passwordError = null
-        statusMessage = "Connecting..."
+        // The status card names the state on its own line; this said it a second time.
+        statusMessage = ""
         screen = Screen.CONFIG
         bleManager.connect(beacon.address, pw, beacon.batteryPercent)
     }
@@ -231,7 +249,7 @@ class BeaconViewModel(application: Application) : AndroidViewModel(application) 
             val other = unconfirmedPassword(beacon.address)
             promptBeacon = beacon
             promptPassword = if (other != null && other != currentPassword) other else currentPassword
-            promptError = "The beacon rejected $currentPassword. Nothing was changed."
+            promptError = "The button rejected $currentPassword. Nothing was changed."
             promptHint = unconfirmedHint(beacon.address)
         }
         bleManager.startScan(clearList = false)
@@ -253,15 +271,16 @@ class BeaconViewModel(application: Application) : AndroidViewModel(application) 
                     currentPassword = pw
                     newPasswordText = ""; confirmPasswordText = ""
                     statusMessage = "Password changed to $pw. Write it down."
-                } else if (!reply.isOk) statusMessage = "The beacon rejected the new password"
+                } else if (!reply.isOk) statusMessage = "The button rejected the new password"
                 pendingNewPassword = null
             }
             0x09 -> {
                 val mac = pendingNewMac
                 if (reply.isOk && mac != null) { savePassword(mac, currentPassword); statusMessage = "MAC accepted" }
-                else if (!reply.isOk) { statusMessage = "The beacon rejected the MAC"; pendingNewMac = null }
+                else if (!reply.isOk) { statusMessage = "The button rejected the MAC"; pendingNewMac = null }
             }
-            0x16 -> if (reply.isOk && reply.payload.isNotEmpty()) statusMessage = "Battery ${reply.payload[0].toInt() and 0xFF}%"
+            // The percentage itself goes to the status card; repeating it here printed the battery twice.
+            0x16 -> if (reply.isOk && reply.payload.isNotEmpty()) statusMessage = "Battery reading updated."
             HolyiotProtocol.CMD_BUTTON_EVENT -> statusMessage =
                 if (reply.payload.firstOrNull() == 0x01.toByte()) "Button pressed" else "Button released"
             0x06 -> { if (!reply.isOk) revertTx(); genericStatus(reply) }
@@ -272,7 +291,7 @@ class BeaconViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun genericStatus(reply: BeaconReply) {
-        statusMessage = if (reply.isOk) "Accepted by the beacon. Applies on disconnect." else "Rejected by the beacon"
+        statusMessage = if (reply.isOk) "Accepted by the button. Applies on disconnect." else "Rejected by the button"
     }
     private fun revertTx() { txCommitted = txBefore; txPowerStep = txBefore.toFloat() }
     private fun revertInterval() { intervalCommitted = intervalBefore; intervalStep = intervalBefore.toFloat() }
@@ -286,11 +305,11 @@ class BeaconViewModel(application: Application) : AndroidViewModel(application) 
             pendingNewPassword = null
             if (pw != null && address != null) {
                 prefs.edit().putString(unconfirmedKey(address), pw).apply()
-                statusMessage = "No answer to the password change. The beacon may have kept the old password or taken $pw. " +
+                statusMessage = "No answer to the password change. The button may have kept the old password or taken $pw. " +
                     "The next login will offer both."
             }
         } else if (cmd != 0x00 && cmd != 0x16 && bleManager.connectionState.value != ConnectionState.DISCONNECTED) {
-            statusMessage = "No answer from the beacon. That change may not have been taken."
+            statusMessage = "No answer from the button. That change may not have been taken."
         }
         maybeFinishApply()
     }
@@ -305,12 +324,46 @@ class BeaconViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     /** The Disconnect button: sends nothing more, and reports what this connection changed. */
+    /** Every edit the config screen is holding but has not written, as rows. */
+    private fun stagedRows(): List<ChangeRow> {
+        val rows = ArrayList<ChangeRow>()
+        textFields.filter { it.value() != (sentValues[it.cmd] ?: "") }
+            .forEach { rows += ChangeRow(it.label, shown(sentValues[it.cmd] ?: ""), it.value()) }
+        if (isPending(0x06)) rows += ChangeRow(
+            "TX power", if (txKnown) "step $txCommitted" else "(not read)", "step $txStaged"
+        )
+        if (isPending(0x07)) rows += ChangeRow(
+            "ADV interval",
+            if (intervalKnown) HolyiotProtocol.INTERVAL_LABELS[intervalCommitted] else "(not read)",
+            HolyiotProtocol.INTERVAL_LABELS[intervalStaged]
+        )
+        return rows
+    }
+
     fun disconnect() {
+        val staged = stagedRows()
+        if (staged.isEmpty()) { dropConnection(); return }
+        confirmRequest = ConfirmRequest(
+            title = if (staged.size == 1) "Discard this edit?" else "Discard these ${staged.size} edits?",
+            text = "These have not gone to the button. Disconnecting now loses them.",
+            rows = staged,
+            confirmLabel = "Discard and disconnect",
+            cancelLabel = "Back",
+            danger = true,
+            onConfirm = { dropConnection() }
+        )
+    }
+
+    private fun dropConnection() {
         val summary = changeSummary()
         handler.removeCallbacks(applyTimeout)
         applying = false
         bleManager.disconnect()
-        statusMessage = "Disconnected."
+        // The same as the background timeout does: a config screen for a beacon that is gone is a dead form.
+        screen = Screen.SCANNER
+        // The card already says "Not connected" on its own line; this said it a second time. What the driver
+        // cannot see for themselves is that the button is advertising again, which is what the unit listens for.
+        statusMessage = "The button is broadcasting again."
         infoDialog = InfoDialog("Disconnected", summary)
     }
 
@@ -324,7 +377,7 @@ class BeaconViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun nameError(): String? = when {
         nameText.isBlank() -> "Enter a name (1-12 characters)"
-        nameText.length > 12 -> "Name is ${nameText.length} characters; the beacon holds 12 at most"
+        nameText.length > 12 -> "Name is ${nameText.length} characters; the button holds 12 at most"
         nameText.any { it.code !in 0x20..0x7E } -> "Use plain letters, digits and punctuation only (no accents or emoji)"
         else -> null
     }
@@ -347,6 +400,45 @@ class BeaconViewModel(application: Application) : AndroidViewModel(application) 
         if (existing != null) existing.to = to else sessionChanges[cmd] = Change(label, from, to)
     }
 
+    /**
+     * v2.4.0: the same check sendField() makes, run while the edit dialog is open so Send can refuse a value
+     * before it reaches the beacon. The beacon used to be the thing that told you a value was wrong.
+     */
+    fun fieldError(cmd: Int): String? = when (cmd) {
+        0x09 -> if (HolyiotProtocol.encodeMac(macText) == null) "Six pairs of hex digits, like EC:21:10:3A:96:5B" else null
+        else -> textFields.firstOrNull { it.cmd == cmd }?.let { if (it.encode() == null) it.error() else null }
+    }
+
+    /** v2.4.0: the stepper dialog settles on a value and sends once, instead of one write per tap. */
+    // v2.7.0: the config screen stages edits and writes them when Apply is tapped. Only the MAC and the
+    // password still go out on their own, because each carries a consequence of its own to confirm.
+    fun setTxStep(step: Int) {
+        val r = step.coerceIn(0, 6)
+        txPowerStep = r.toFloat()
+        if (r == 0 && txCommitted != 0) {
+            confirmRequest = ConfirmRequest(
+                title = "Set TX power to step 0?",
+                text = "Step 0 is the weakest setting and is untested. The button may become too weak to connect " +
+                    "to again, which would leave it stuck at this setting.",
+                confirmLabel = "Keep step 0",
+                onConfirm = {},
+                onCancel = { txPowerStep = txCommitted.toFloat() }
+            )
+        }
+    }
+    fun setIntervalStep(step: Int) { intervalStep = step.coerceIn(0, 6).toFloat() }
+
+    private val txStaged: Int get() = Math.round(txPowerStep).coerceIn(0, 6)
+    private val intervalStaged: Int get() = Math.round(intervalStep).coerceIn(0, 6)
+
+    /** True when a row holds an edit the button has not been told about yet. */
+    fun isPending(cmd: Int): Boolean = when (cmd) {
+        0x06 -> txStaged != txCommitted
+        0x07 -> intervalStaged != intervalCommitted
+        0x09 -> false
+        else -> textFields.firstOrNull { it.cmd == cmd }?.let { it.value() != (sentValues[it.cmd] ?: "") } ?: false
+    }
+
     /** Sends one setting. False (with a message) when what was typed cannot be sent. */
     private fun sendField(f: TextField): Boolean {
         val data = f.encode() ?: run { statusMessage = f.error(); return false }
@@ -357,7 +449,6 @@ class BeaconViewModel(application: Application) : AndroidViewModel(application) 
         return true
     }
 
-    fun modifyFrameMode() { sendField(fFrame) }
     fun modifyMajor() { sendField(fMajor) }
     fun modifyMinor() { sendField(fMinor) }
     fun modifyName() { sendField(fName) }
@@ -369,7 +460,7 @@ class BeaconViewModel(application: Application) : AndroidViewModel(application) 
         val newMac = data.joinToString(":") { "%02X".format(it.toInt() and 0xFF) }
         confirmRequest = ConfirmRequest(
             title = "Change the MAC address?",
-            text = "The beacon will appear as a different device ($newMac) after you disconnect. Anything paired to its " +
+            text = "The button will appear as a different device ($newMac) after you disconnect. Anything paired to its " +
                 "current address, including a rally computer, will stop recognising it until it is set up again.",
             confirmLabel = "Change MAC",
             onConfirm = {
@@ -381,23 +472,6 @@ class BeaconViewModel(application: Application) : AndroidViewModel(application) 
         )
     }
 
-    /** Slider is being dragged: only the display changes. The command goes out on release. */
-    fun onTxPowerDrag(v: Float) { txPowerStep = v }
-    fun onTxPowerRelease() {
-        val r = Math.round(txPowerStep).coerceIn(0, 6)
-        txPowerStep = r.toFloat()
-        if (r == txCommitted && txKnown) return
-        if (r == 0) {
-            confirmRequest = ConfirmRequest(
-                title = "Set TX power to step 0?",
-                text = "Step 0 is the weakest setting and is untested. The beacon may become too weak to connect to again, " +
-                    "which would leave it stuck at this setting.",
-                confirmLabel = "Set step 0",
-                onConfirm = { sendTx(0) },
-                onCancel = { txPowerStep = txCommitted.toFloat() }
-            )
-        } else sendTx(r)
-    }
     private fun sendTx(step: Int) {
         recordChange(0x06, "TX power", if (txKnown) "step $txCommitted" else "", "step $step")
         txBefore = txCommitted
@@ -405,23 +479,6 @@ class BeaconViewModel(application: Application) : AndroidViewModel(application) 
         bleManager.sendCommand(0x06, byteArrayOf(step.toByte()), "tx"); statusMessage = "Sent TX step $step"
     }
 
-    /** One slider step from the big - / + buttons. Sends exactly like a slider release. */
-    fun nudgeTx(delta: Int) {
-        txPowerStep = (Math.round(txPowerStep) + delta).coerceIn(0, 6).toFloat()
-        onTxPowerRelease()
-    }
-    fun nudgeInterval(delta: Int) {
-        intervalStep = (Math.round(intervalStep) + delta).coerceIn(0, 6).toFloat()
-        onIntervalRelease()
-    }
-
-    fun onIntervalDrag(v: Float) { intervalStep = v }
-    fun onIntervalRelease() {
-        val r = Math.round(intervalStep).coerceIn(0, 6)
-        intervalStep = r.toFloat()
-        if (r == intervalCommitted && intervalKnown) return
-        sendInterval(r)
-    }
     private fun sendInterval(r: Int) {
         recordChange(0x07, "ADV interval", if (intervalKnown) HolyiotProtocol.INTERVAL_LABELS[intervalCommitted] else "", HolyiotProtocol.INTERVAL_LABELS[r])
         intervalBefore = intervalCommitted
@@ -437,10 +494,8 @@ class BeaconViewModel(application: Application) : AndroidViewModel(application) 
         val interval = HolyiotProtocol.DEFAULT_INTERVAL_STEP
         val tx = HolyiotProtocol.DEFAULT_TX_STEP
         intervalStep = interval.toFloat()
-        sendInterval(interval)
         txPowerStep = tx.toFloat()
-        sendTx(tx)
-        statusMessage = "Altura setup sent. Tap Apply and disconnect to use it."
+        statusMessage = "Altura setup ready. Tap Apply and disconnect to write it."
     }
 
     fun changePassword() {
@@ -451,10 +506,9 @@ class BeaconViewModel(application: Application) : AndroidViewModel(application) 
         val data = HolyiotProtocol.encodeNewPassword(pw) ?: run { passwordError = "Invalid password"; return }
         passwordError = null
         confirmRequest = ConfirmRequest(
-            title = "Change the beacon password?",
-            text = "New password: $pw\nStored on the beacon as: ${HolyiotProtocol.storedPasswordForm(pw)}\n\n" +
-                "Write it down first. Holyiot documents no way to reset a forgotten password. " +
-                "The same password works in the Holyiot app.",
+            title = "Change the button password?",
+            text = "New password: $pw\nStored on the button as: ${HolyiotProtocol.storedPasswordForm(pw)}\n\n" +
+                "Write it down first. There is no documented way to reset a forgotten password.",
             confirmLabel = "Change password",
             onConfirm = {
                 pendingNewPassword = pw
@@ -485,28 +539,35 @@ class BeaconViewModel(application: Application) : AndroidViewModel(application) 
             statusMessage = "${it.label} cannot be sent: ${it.error()}. Fix it or put the old value back."
             return
         }
-        val notes = ArrayList<String>()
         // Compared digit by digit, so retyping the same MAC without colons does not count as an edit.
-        if (macDigits(macText) != macDigits(sentValues[0x09] ?: "")) notes += "MAC was edited but is NOT sent from here. Use its Modify button."
-        if (newPasswordText.isNotBlank()) notes += "A new password was typed but is NOT sent from here. Use its Modify button."
-        if (unsent.isEmpty() && notes.isEmpty()) { finishApply(); return }
-        val parts = ArrayList<String>()
-        if (unsent.isNotEmpty()) {
-            parts += "These edits have not been sent yet and will be sent now:\n" +
-                unsent.joinToString("\n") { "\u2022 ${it.label}: ${shown(sentValues[it.cmd] ?: "")} \u2192 ${it.value()}" }
-        }
-        if (notes.isNotEmpty()) parts += notes.joinToString("\n")
+        val excluded = ArrayList<String>()
+        if (macDigits(macText) != macDigits(sentValues[0x09] ?: "")) excluded += "the MAC address"
+        if (newPasswordText.isNotBlank()) excluded += "the new password"
+        val txGo = isPending(0x06)
+        val intervalGo = isPending(0x07)
+        val nothing = unsent.isEmpty() && !txGo && !intervalGo
+        if (nothing && excluded.isEmpty()) { finishApply(); return }
+        val rows = stagedRows()
         confirmRequest = ConfirmRequest(
-            title = if (unsent.isEmpty()) "Disconnect?" else "Send unsent changes?",
-            text = parts.joinToString("\n\n"),
-            confirmLabel = if (unsent.isEmpty()) "Disconnect" else "Send and disconnect",
+            title = if (nothing) "Disconnect?" else "Send these first?",
+            text = if (nothing) "Nothing is waiting to be sent."
+                   else "These edits have not gone to the button yet. They will be sent now, then it disconnects.",
+            rows = rows,
+            caution = if (excluded.isEmpty()) null else
+                "Not sent from here: " + excluded.joinToString(" and ") +
+                    ". Each has its own confirmation, so send it from its own row first if you want it.",
+            confirmLabel = if (nothing) "Disconnect" else "Send and disconnect",
+            cancelLabel = if (nothing) "Cancel" else "Back",
             danger = false,
             onConfirm = {
-                if (unsent.isEmpty()) finishApply()
+                if (nothing) finishApply()
                 else {
                     applying = true
-                    applyCmds = unsent.map { it.cmd }
+                    applyCmds = unsent.map { it.cmd } +
+                        listOfNotNull(if (txGo) 0x06 else null, if (intervalGo) 0x07 else null)
                     unsent.forEach { sendField(it) }
+                    if (txGo) sendTx(txStaged)
+                    if (intervalGo) sendInterval(intervalStaged)
                     statusMessage = "Sending changes..."
                     handler.postDelayed(applyTimeout, APPLY_TIMEOUT_MS)
                 }
@@ -529,7 +590,7 @@ class BeaconViewModel(application: Application) : AndroidViewModel(application) 
         val summary = changeSummary()
         bleManager.disconnect()
         screen = Screen.SCANNER
-        statusMessage = "Disconnected."
+        statusMessage = "The button is broadcasting again."
         infoDialog = InfoDialog("Disconnected", summary)
         // Off screen, a scan would run unseen and drain the phone: note it instead, and onAppStart starts it.
         if (appVisible) bleManager.startScan() else resumeScanOnStart = true
@@ -545,16 +606,16 @@ class BeaconViewModel(application: Application) : AndroidViewModel(application) 
             val line = "\u2022 ${c.label}: ${shown(c.from)} \u2192 ${c.to}"
             when (results[cmd]) {
                 CommandResult.OK -> applied += line
-                CommandResult.REJECTED -> failed += "$line (rejected by the beacon)"
+                CommandResult.REJECTED -> failed += "$line (rejected by the button)"
                 CommandResult.NOT_SENT -> failed += "$line (not sent)"
                 else -> failed += "$line (no answer; it may not have been taken)"
             }
         }
         if (applied.isEmpty() && failed.isEmpty()) return "No settings were changed."
         val parts = ArrayList<String>()
-        if (applied.isNotEmpty()) parts += "Accepted by the beacon and now active:\n" + applied.joinToString("\n")
+        if (applied.isNotEmpty()) parts += "Accepted by the button and now active:\n" + applied.joinToString("\n")
         if (failed.isNotEmpty()) parts += "NOT applied:\n" + failed.joinToString("\n")
-        parts += "Scan to check the values the beacon is broadcasting."
+        parts += "Scan to check the values the button is broadcasting."
         return parts.joinToString("\n\n")
     }
 

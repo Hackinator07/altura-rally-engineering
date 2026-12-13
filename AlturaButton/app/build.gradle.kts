@@ -20,8 +20,8 @@ android {
         applicationId = "com.alturarally.button"
         minSdk = 26
         targetSdk = 36
-        versionCode = 23
-        versionName = "2.0.3"
+        versionCode = 49
+        versionName = "2.7.1"
     }
 
     signingConfigs {
@@ -62,5 +62,7 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
+    // v2.1.8: QR scanner for the join code on the unit's GPX LOG screen. Bundled, so it works with no signal.
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

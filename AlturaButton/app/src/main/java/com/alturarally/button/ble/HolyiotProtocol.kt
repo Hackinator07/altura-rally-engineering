@@ -154,7 +154,7 @@ object HolyiotProtocol {
     fun loginPasswordError(raw: String): String? {
         val p = cleanPassword(raw)
         return when {
-            p.isEmpty() -> "Enter the beacon password"
+            p.isEmpty() -> "Enter the button password"
             !isHex(p) -> "Only 0-9 and A-F are allowed"
             p.length % 2 != 0 -> "Needs an even number of digits"
             p.length > MAX_PASSWORD_DIGITS -> "At most $MAX_PASSWORD_DIGITS digits"
@@ -169,7 +169,7 @@ object HolyiotProtocol {
     fun newPasswordError(raw: String): String? {
         loginPasswordError(raw)?.let { return it }
         val p = cleanPassword(raw)
-        if (p.chunked(2).any { it == "00" }) return "Must not contain a 00 pair (the beacon pads with 00)"
+        if (p.chunked(2).any { it == "00" }) return "Must not contain a 00 pair (the button pads with 00)"
         return null
     }
 
