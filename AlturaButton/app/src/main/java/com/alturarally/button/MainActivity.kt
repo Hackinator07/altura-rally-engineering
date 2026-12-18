@@ -68,9 +68,10 @@ class MainActivity : ComponentActivity() {
     private val fileChooserLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val callback = fileChooserCallback
         fileChooserCallback = null
-        callback?.onReceiveValue(
-            android.webkit.WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
-        )
+        val picked = android.webkit.WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
+        // v2.9.3: from here an upload may be running on the unit's page; leaving that tab asks first.
+        if (callback != null && !picked.isNullOrEmpty()) viewModel.unitFilePicked = true
+        callback?.onReceiveValue(picked)
     }
 
     /** Opens the system file picker for the rally computer page's Browse button. */
@@ -88,7 +89,15 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // Cold start only: not after a rotation or theme rebuild.
         if (savedInstanceState == null) playStartupSound()
-        setContent { MainScreen(viewModel = viewModel, onRequestPermissions = { requestBlePermissions() }) }
+        setContent {
+            MainScreen(
+                viewModel = viewModel,
+                onRequestPermissions = { requestBlePermissions() },
+                // v2.9.4: Connect with the radio off raises the phone's own prompt, instead of a
+                // connection attempt that could only time out.
+                onRequestBluetooth = { promptBluetoothIfOff(thenScan = false) }
+            )
+        }
         // Nothing here works with the radio off, so ask at startup rather than failing at the first scan.
         if (savedInstanceState == null) promptBluetoothIfOff(thenScan = false)
     }

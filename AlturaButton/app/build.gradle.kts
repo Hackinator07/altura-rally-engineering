@@ -20,8 +20,8 @@ android {
         applicationId = "com.alturarally.button"
         minSdk = 26
         targetSdk = 36
-        versionCode = 49
-        versionName = "2.7.1"
+        versionCode = 61
+        versionName = "2.9.6"
     }
 
     signingConfigs {

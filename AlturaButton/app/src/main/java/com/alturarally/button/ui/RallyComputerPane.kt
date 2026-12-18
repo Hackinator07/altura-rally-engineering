@@ -16,6 +16,7 @@ import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -122,6 +123,7 @@ fun RallyComputerPane(viewModel: BeaconViewModel, dark: Boolean) {
 
     // The one way the user starts a load (Reload, Try again), so the one place the message is cleared.
     val startLoad: () -> Unit = {
+        viewModel.unitFilePicked = false
         attemptFailed.value = false
         pageCommitted.value = false
         pageFinished.value = false
@@ -146,9 +148,11 @@ fun RallyComputerPane(viewModel: BeaconViewModel, dark: Boolean) {
     }
     val currentAutoRetry = rememberUpdatedState(autoRetry)
 
-    // v2.1.8: the app's own connection to the unit's hotspot (see UnitLink). Held only while this screen is
-    // open: leaving it gives the network back and puts the app's traffic back on the phone's own connection.
-    val link = remember { UnitLink(ctx) }
+    // v2.1.8: the app's own connection to the unit's hotspot (see UnitLink).
+    // v2.9.2: it belongs to the view model now and outlives this screen, so coming back from another
+    // tab finds the unit still joined. The view model gives the network back five minutes after this
+    // screen was last open, and when the app closes.
+    val link = viewModel.unitLink
     // Set when a scanned code was not a unit's; shown on the cover until the next scan or join.
     var scanNote by remember { mutableStateOf<String?>(null) }
     DisposableEffect(Unit) {
@@ -157,6 +161,7 @@ fun RallyComputerPane(viewModel: BeaconViewModel, dark: Boolean) {
         // range) puts the cover back at once, with Connect on it, instead of leaving the last page up
         // looking live.
         link.onLost = {
+            viewModel.unitFilePicked = false
             loaded = false
             loadError = "Lost the connection to the unit."
         }
@@ -164,8 +169,6 @@ fun RallyComputerPane(viewModel: BeaconViewModel, dark: Boolean) {
         onDispose {
             link.onLinked = null
             link.onLost = null
-            link.leave()
-            link.releaseInternet()
         }
     }
     // The in-app scanner for the code on the unit's GPX LOG screen. A good code is saved and joined at once.
@@ -181,6 +184,16 @@ fun RallyComputerPane(viewModel: BeaconViewModel, dark: Boolean) {
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) link.join()
             }
         }
+    }
+    // v2.9.3: Android 8 and 9 need storage permission before the download service may write to the
+    // public Downloads folder. Asked for at the first download; the arrow is tapped again after.
+    val storagePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        Toast.makeText(
+            ctx,
+            if (granted) "Storage allowed. Tap the download arrow again."
+            else "Without storage permission the file cannot be saved.",
+            Toast.LENGTH_LONG
+        ).show()
     }
     val startScan: () -> Unit = {
         scanLauncher.launch(
@@ -238,6 +251,7 @@ fun RallyComputerPane(viewModel: BeaconViewModel, dark: Boolean) {
         viewModel.rallyReload = startLoad
         onDispose {
             viewModel.rallyReload = null
+            viewModel.unitFilePicked = false
             // A question still on screen when the user leaves would hold the page waiting for an answer forever.
             jsRequest.value?.result?.cancel()
             jsRequest.value = null
@@ -254,6 +268,14 @@ fun RallyComputerPane(viewModel: BeaconViewModel, dark: Boolean) {
             modifier = Modifier.fillMaxSize(),
             factory = { context ->
                 WebView(context).apply {
+                    // v2.9.1: without explicit match-parent parameters the WebView reports a viewport
+                    // height of zero, so every vh in the unit's page is zero too. The ride's track is
+                    // capped at max-height:70vh and collapsed to nothing, while the map, with a fixed
+                    // height, still showed.
+                    layoutParams = android.view.ViewGroup.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                    )
                     // Until the unit's page paints, the WebView itself is what shows - including the sliver under
                     // the gesture bar that the cover does not reach. Dark, to match the cover, instead of white.
                     setBackgroundColor(coverBackground)
@@ -348,6 +370,14 @@ fun RallyComputerPane(viewModel: BeaconViewModel, dark: Boolean) {
                             }
                             return@setDownloadListener
                         }
+                        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q &&
+                            androidx.core.content.ContextCompat.checkSelfPermission(
+                                context, android.Manifest.permission.WRITE_EXTERNAL_STORAGE
+                            ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                        ) {
+                            storagePermission.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                            return@setDownloadListener
+                        }
                         val saved = runCatching {
                             val request = DownloadManager.Request(Uri.parse(url))
                                 .setTitle(name)
@@ -366,6 +396,18 @@ fun RallyComputerPane(viewModel: BeaconViewModel, dark: Boolean) {
                     loadUrl(unitUrl)
                     web = this
                 }
+            },
+            // v2.9.4: each visit to this tab built a WebView and left the last one to the garbage
+            // collector, which does not free what a WebView holds outside the heap. onRelease is
+            // Compose's own hook for this and runs once the view has left the hierarchy.
+            onRelease = { view ->
+                if (web === view) web = null
+                runCatching {
+                    view.stopLoading()
+                    view.webChromeClient = WebChromeClient()
+                    view.loadUrl("about:blank")
+                    view.destroy()
+                }
             }
         )
         if (!loaded) {
@@ -374,7 +416,13 @@ fun RallyComputerPane(viewModel: BeaconViewModel, dark: Boolean) {
             val joining = link.state == UnitLink.State.JOINING
             val joinFailed = link.state == UnitLink.State.FAILED
             val known = link.saved
-            val failure: String? = if (joining) null else when {
+            // v2.9.2: the unit's network is already held - the usual case now when coming back from
+            // another tab - and its page is on the way. Without this the cover offered Connect for
+            // the half second the page took to arrive.
+            val opening = link.state == UnitLink.State.LINKED && loadError == null &&
+                !attemptFailed.value && scanNote == null
+            val busy = joining || opening
+            val failure: String? = if (busy) null else when {
                 link.state == UnitLink.State.FAILED -> "Couldn't join " + (known?.ssid ?: "the unit")
                 scanNote != null -> scanNote
                 loadError != null -> loadError
@@ -391,7 +439,7 @@ fun RallyComputerPane(viewModel: BeaconViewModel, dark: Boolean) {
                         modifier = Modifier.size(96.dp).background(scheme.surfaceVariant, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
-                        if (joining) {
+                        if (busy) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(46.dp),
                                 color = scheme.primary,
@@ -413,7 +461,7 @@ fun RallyComputerPane(viewModel: BeaconViewModel, dark: Boolean) {
 
                     Spacer(modifier = Modifier.height(22.dp))
 
-                    if (known != null && failure == null && !joining) {
+                    if (known != null && failure == null && !busy) {
                         Text(
                             "YOUR UNIT",
                             style = MaterialTheme.typography.labelSmall,
@@ -426,6 +474,7 @@ fun RallyComputerPane(viewModel: BeaconViewModel, dark: Boolean) {
                     Text(
                         when {
                             joining -> "Joining " + (known?.ssid ?: "the unit")
+                            opening -> "Opening " + (known?.ssid ?: "the unit")
                             failure != null -> failure
                             known != null -> known.ssid
                             else -> "Connect to your unit"
@@ -470,6 +519,7 @@ fun RallyComputerPane(viewModel: BeaconViewModel, dark: Boolean) {
                         Text(
                             when {
                                 joining -> "This takes a few seconds. Approve Android's prompt if it appears."
+                                opening -> "Loading the unit's pages."
                                 known != null -> "Switch the hotspot on from the unit's MENU, then tap Connect."
                                 link.canJoin -> "Switch the hotspot on from the unit's MENU, then scan the QR code on its " +
                                     "GPX LOG screen. After the first time it is one tap."
@@ -482,7 +532,7 @@ fun RallyComputerPane(viewModel: BeaconViewModel, dark: Boolean) {
                         )
                     }
 
-                    if (!joining) {
+                    if (!busy) {
                         Spacer(modifier = Modifier.height(26.dp))
                         Column(
                             modifier = Modifier.widthIn(max = 320.dp).fillMaxWidth(),
@@ -550,7 +600,7 @@ fun RallyComputerPane(viewModel: BeaconViewModel, dark: Boolean) {
                     TextButton(onClick = {
                         runCatching { ctx.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }
                     }) { Text("Wi-Fi settings", style = MaterialTheme.typography.bodySmall) }
-                    if (link.canJoin && !joining && failure == null) {
+                    if (link.canJoin && !busy && failure == null) {
                         TextButton(onClick = startLoad) {
                             Text("Try again", style = MaterialTheme.typography.bodySmall)
                         }
@@ -567,7 +617,7 @@ fun RallyComputerPane(viewModel: BeaconViewModel, dark: Boolean) {
         if (req.needsCancel) {
             AlertDialog(
                 onDismissRequest = answerCancel,
-                title = { Text("Rally Computer") },
+                title = { Text("Unit") },
                 text = { Text(req.message) },
                 confirmButton = { Button(onClick = answerOk, colors = alturaButtonColors()) { Text("OK") } },
                 dismissButton = { TextButton(onClick = answerCancel) { Text("Cancel") } }
@@ -575,7 +625,7 @@ fun RallyComputerPane(viewModel: BeaconViewModel, dark: Boolean) {
         } else {
             AlertDialog(
                 onDismissRequest = answerOk,
-                title = { Text("Rally Computer") },
+                title = { Text("Unit") },
                 text = { Text(req.message) },
                 confirmButton = { Button(onClick = answerOk, colors = alturaButtonColors()) { Text("OK") } }
             )
