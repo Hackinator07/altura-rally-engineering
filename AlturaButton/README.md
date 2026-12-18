@@ -1,11 +1,16 @@
 # Altura Button
 
-Android app from **Altura Rally Engineering** for configuring the Holyiot nRF52810 BLE beacon ("Altura Button")
-used as the driver / co-driver button with the Altura Rally Computer.
+Android app from **Altura Rally Engineering** for the Altura Rally Computer. It configures the Holyiot nRF52810
+BLE beacon ("Altura Button") used as the driver / co-driver button, opens the rally computer's own pages over the
+unit's Wi-Fi hotspot, and includes a rally time calculator.
 
-Package `com.alturarally.button` · min Android 8.0 (API 26) · Kotlin + Jetpack Compose.
+Package `com.alturarally.button` · min Android 8.0 (API 26), Bluetooth LE · Kotlin + Jetpack Compose.
+Joining the unit's hotspot from inside the app needs Android 10 or later.
 
 ## What it does
+A navigation bar along the foot of the screen holds three tabs: **Button**, **Unit** and **Calculator**.
+
+### Button
 - Scans for nearby Holyiot beacons only (tick "Show all Bluetooth devices" to see everything) and shows each one's
   battery, frame type, major/minor, advertising interval and TX step, read from its own broadcast.
 - Asks for the beacon's current password before connecting (remembered per beacon on the phone) and says so when
@@ -34,8 +39,22 @@ The password is typed as hex digits and sent packed two digits per byte; the bea
 that is 2 to 12 digits, an even count, hex only, with no `00` pair. Use digits 0-9 only if the beacon will also be
 used with the Holyiot app. Holyiot documents no reset for a forgotten password.
 
+### Unit
+- Opens the rally computer's own web pages in a WebView, loaded from the unit's Wi-Fi hotspot (previously the
+  "Rally Computer" tab).
+- Can join that hotspot from inside the app and keep mobile data up alongside it for the map (Android 10 or later);
+  scan the join code from the unit's GPX LOG screen with the camera.
+- Covers the page while it joins and opens the network, and asks before leaving while a firmware file is chosen,
+  so an upload is not abandoned by accident.
+
+### Calculator
+- Adds and subtracts times in H:MM or H:MM:SS for road-book arithmetic, with **+24 / −24** for sums across midnight.
+- Time now from the clock key; memory with a running register; twenty editable minute presets.
+- Keeps a history of the last twenty sums that can be shared, and offers a choice of × / ÷ or * / / signs.
+- Works with the phone in flight mode.
+
 ## Build the APK (Android Studio)
-1. Open this folder in Android Studio (Ladybug or newer). Let it sync; it downloads Gradle 8.9 and the SDK 35
+1. Open this folder in Android Studio (latest stable). Let it sync; it downloads Gradle 8.11.1 and the SDK 36
    platform/build-tools if they are missing.
 2. **Build → Build App Bundle(s) / APK(s) → Build APK(s)**.
 3. The APK is at `app/build/outputs/apk/debug/app-debug.apk`. Copy it to any Android phone and open it
