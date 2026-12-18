@@ -18,10 +18,16 @@
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
     <!-- v2.1.8: scanning the join code on the unit's GPX LOG screen. Asked for when the scanner first opens. -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- v2.9.3: Android 8 and 9 only. There the ride and run downloads go through Android's download
+         service into the public Downloads folder, which needs this; without it every one failed.
+         Android 10 and newer save through MediaStore and never ask. -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="true" />
     <application
-        android:allowBackup="true"
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"

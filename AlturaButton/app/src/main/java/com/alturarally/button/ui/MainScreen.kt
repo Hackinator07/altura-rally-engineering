@@ -8,9 +8,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bluetooth
+import androidx.compose.material.icons.outlined.Calculate
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -108,7 +114,11 @@ fun AlturaTheme(dark: Boolean, content: @Composable () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MainScreen(viewModel: BeaconViewModel, onRequestPermissions: () -> Unit) {
+fun MainScreen(
+    viewModel: BeaconViewModel,
+    onRequestPermissions: () -> Unit,
+    onRequestBluetooth: () -> Unit = {}
+) {
     val ble = viewModel.bleManager
     val scannedBeacons by ble.scannedBeacons.collectAsState()
     val isScanning by ble.isScanning.collectAsState()
@@ -127,15 +137,19 @@ fun MainScreen(viewModel: BeaconViewModel, onRequestPermissions: () -> Unit) {
     }
 
     LaunchedEffect(bleError) { bleError?.let { viewModel.onBleError(it) } }
+    // v2.9.4: raised by a Connect tapped with the radio off.
+    LaunchedEffect(viewModel.bluetoothPrompt) {
+        if (viewModel.bluetoothPrompt) { viewModel.bluetoothPrompt = false; onRequestBluetooth() }
+    }
     // A dropped link used to leave the config screen showing an editable form for a beacon that was no longer
     // there. However the connection ended - Disconnect, Apply and disconnect, range, or Bluetooth going off -
     // the config screen now closes behind it, the way the background timeout already did.
     LaunchedEffect(connState) {
         if (connState == ConnectionState.DISCONNECTED && viewModel.screen == Screen.CONFIG) viewModel.screen = Screen.SCANNER
     }
-    BackHandler(enabled = screen != Screen.SCANNER) {
-        if (screen == Screen.MONITOR) viewModel.closeMonitor() else viewModel.screen = Screen.SCANNER
-    }
+    // v2.9.2: through the same door as the bottom bar, so leaving the Unit tab by the back gesture
+    // starts the same clock on its Wi-Fi as leaving it by a tap.
+    BackHandler(enabled = screen != Screen.SCANNER) { viewModel.selectTab(Screen.SCANNER) }
 
     AlturaTheme(dark) {
         val c = LocalAltura.current
@@ -169,14 +183,18 @@ fun MainScreen(viewModel: BeaconViewModel, onRequestPermissions: () -> Unit) {
                                     contentPadding = PaddingValues(horizontal = 10.dp)
                                 ) { Text("Reload") }
                             }
+                            // v2.9.0: the bottom bar moves between the three destinations, so this pill
+                            // is left with one job - stepping in and out of the Button tab's own child
+                            // screens. On the unit's page and the calculator it would only repeat the
+                            // tab directly beneath it.
                             val showConfig = screen == Screen.SCANNER && connState != ConnectionState.DISCONNECTED
-                            if (screen != Screen.SCANNER || showConfig) {
+                            val onChild = screen == Screen.CONFIG || screen == Screen.MONITOR
+                            if (onChild || showConfig) {
                                 OutlinedButton(
                                     onClick = {
                                         when {
                                             screen == Screen.MONITOR -> viewModel.closeMonitor()
                                             screen == Screen.CONFIG -> viewModel.screen = Screen.SCANNER
-                                            screen == Screen.RALLY -> viewModel.screen = Screen.SCANNER
                                             else -> viewModel.screen = Screen.CONFIG
                                         }
                                     },
@@ -184,10 +202,49 @@ fun MainScreen(viewModel: BeaconViewModel, onRequestPermissions: () -> Unit) {
                                     colors = ButtonDefaults.outlinedButtonColors(contentColor = c.onNavy),
                                     border = androidx.compose.foundation.BorderStroke(1.dp, c.blueGrayLight)
                                 ) {
-                                    Text(if (showConfig) "Config" else "Scanner")
+                                    Text(if (showConfig) "Config" else "Button")
                                 }
                             }
                         }
+                    )
+                }
+            },
+            // v2.9.0: three top-level destinations is the navigation bar's range, not a drawer's, and
+            // the bottom edge is the one a belted-in co-driver can reach. The labels are the three
+            // things themselves; "Unit" is what the rally pages already call the computer.
+            bottomBar = {
+                val onButtonTab = screen == Screen.SCANNER || screen == Screen.CONFIG || screen == Screen.MONITOR
+                // Leaving the button test by way of the bar still has to stop its listener; the view
+                // model does that, and since v2.9.2 the rest of what a tab change involves.
+                val go: (Screen) -> Unit = { target -> viewModel.selectTab(target) }
+                val itemColors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = if (dark) c.onNavy else c.navy,
+                    selectedTextColor = c.navyDark,
+                    indicatorColor = if (dark) c.navy else c.lightAccent,
+                    unselectedIconColor = c.blueGray,
+                    unselectedTextColor = c.blueGray
+                )
+                NavigationBar(containerColor = c.card) {
+                    NavigationBarItem(
+                        selected = onButtonTab,
+                        onClick = { go(Screen.SCANNER) },
+                        icon = { Icon(Icons.Filled.Bluetooth, contentDescription = null) },
+                        label = { Text("Button") },
+                        colors = itemColors
+                    )
+                    NavigationBarItem(
+                        selected = screen == Screen.RALLY,
+                        onClick = { go(Screen.RALLY) },
+                        icon = { Icon(Icons.Filled.Speed, contentDescription = null) },
+                        label = { Text("Unit") },
+                        colors = itemColors
+                    )
+                    NavigationBarItem(
+                        selected = screen == Screen.CALC,
+                        onClick = { go(Screen.CALC) },
+                        icon = { Icon(Icons.Outlined.Calculate, contentDescription = null) },
+                        label = { Text("Calculator") },
+                        colors = itemColors
                     )
                 }
             }
@@ -195,7 +252,7 @@ fun MainScreen(viewModel: BeaconViewModel, onRequestPermissions: () -> Unit) {
             Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
                 // The beacon's status card has nothing to say about the rally computer, and on that screen it
                 // only pushes the unit's own page down the display.
-                if (screen != Screen.RALLY) Card(
+                if (screen != Screen.RALLY && screen != Screen.CALC) Card(
                     modifier = Modifier.fillMaxWidth().padding(8.dp),
                     colors = CardDefaults.cardColors(containerColor = c.card)
                 ) {
@@ -237,6 +294,7 @@ fun MainScreen(viewModel: BeaconViewModel, onRequestPermissions: () -> Unit) {
                     Screen.CONFIG -> ConfigPane(viewModel, connState, results, logs)
                     Screen.MONITOR -> MonitorPane(viewModel, monitor, connectedAddress)
                     Screen.RALLY -> RallyComputerPane(viewModel, dark)
+                    Screen.CALC -> TimeCalcPane(viewModel, dark)
                 }
             }
         }
@@ -251,9 +309,17 @@ fun MainScreen(viewModel: BeaconViewModel, onRequestPermissions: () -> Unit) {
                 onDismissRequest = { showAbout = false },
                 title = { Text("Altura $version") },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Configures the Altura Button, the Bluetooth driver / co-driver button, and opens the Altura Rally Computer's own pages over its Wi-Fi hotspot.", style = MaterialTheme.typography.bodySmall, color = c.navyDark)
-                        Text("Privacy: this app talks only to the button, over Bluetooth. Nothing is collected or sent anywhere. Button passwords are saved only on this phone.", style = MaterialTheme.typography.bodySmall, color = c.navyDark)
+                    // v2.9.2: scrolls. With the fuller privacy text below, a small phone or a large
+                    // font setting would otherwise cut the bottom of this off with no way to reach it.
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text("Configures the Altura Button, the Bluetooth driver / co-driver button; opens the Altura Rally Computer's own pages over its Wi-Fi hotspot; and includes a rally time calculator.", style = MaterialTheme.typography.bodySmall, color = c.navyDark)
+                        // v2.9.2: this said the app talks only to the button, over Bluetooth, which stopped
+                        // being true when the Unit tab arrived, and that passwords stay on this phone,
+                        // which Android's backup did not honour until it was switched off for this app.
+                        Text("Privacy: the app talks to your Altura Button over Bluetooth and to your unit over the unit's own Wi-Fi hotspot. The map on the unit's pages is loaded from the internet (OpenStreetMap and unpkg.com) when this phone has data. Altura collects nothing and the app sends nothing to Altura. Button passwords, the unit's Wi-Fi password and calculator history are kept in this app on this phone only, and are left out of Android's backup.", style = MaterialTheme.typography.bodySmall, color = c.navyDark)
                         Text("Factory password: AA14061112", style = MaterialTheme.typography.bodySmall, color = c.navyDark)
                         Text("Theme", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall, color = c.navyDark)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -285,7 +351,8 @@ fun MainScreen(viewModel: BeaconViewModel, onRequestPermissions: () -> Unit) {
             AlertDialog(
                 onDismissRequest = { viewModel.infoDialog = null },
                 title = { Text(info.title) },
-                text = { Text(info.text) },
+                // v2.9.2: scrolls, for a long list of changes on a small screen.
+                text = { Text(info.text, modifier = Modifier.verticalScroll(rememberScrollState())) },
                 confirmButton = {
                     Button(onClick = { viewModel.infoDialog = null }, colors = alturaButtonColors()) { Text("OK") }
                 }
@@ -296,7 +363,7 @@ fun MainScreen(viewModel: BeaconViewModel, onRequestPermissions: () -> Unit) {
                 onDismissRequest = { viewModel.confirmRequest = null; req.onCancel() },
                 title = { Text(req.title) },
                 text = {
-                    Column {
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                         Text(req.text, style = MaterialTheme.typography.bodySmall, color = c.blueGray)
                         req.rows.forEachIndexed { i, row ->
                             if (i == 0) Spacer(modifier = Modifier.height(12.dp))
@@ -351,7 +418,7 @@ private fun PasswordPrompt(viewModel: BeaconViewModel, beacon: ScannedBeacon) {
         onDismissRequest = { viewModel.cancelConnect() },
         title = { Text("Password required") },
         text = {
-            Column {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 Text(
                     "${beacon.name}  \u00b7  ${beacon.address}",
                     style = MaterialTheme.typography.bodySmall,
@@ -401,6 +468,15 @@ private fun ScannerPane(viewModel: BeaconViewModel, scannedBeacons: List<Scanned
         it.name.contains(query, ignoreCase = true) ||
             it.address.replace(":", "").contains(query.replace(":", ""), ignoreCase = true)
     }
+    // v2.9.4: a button switched off, carried away or connected to by something else stayed in the
+    // list with its last signal bars for the whole scan, looking exactly like one that is there.
+    var nowMs by remember { mutableLongStateOf(android.os.SystemClock.elapsedRealtime()) }
+    LaunchedEffect(isScanning) {
+        while (isScanning) {
+            nowMs = android.os.SystemClock.elapsedRealtime()
+            kotlinx.coroutines.delay(1000)
+        }
+    }
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
         Button(
             onClick = { if (isScanning) ble.stopScan() else onRequestPermissions() },
@@ -409,10 +485,6 @@ private fun ScannerPane(viewModel: BeaconViewModel, scannedBeacons: List<Scanned
         ) {
             Text(if (isScanning) "Stop Scan" else "Scan Buttons")
         }
-        OutlinedButton(
-            onClick = { viewModel.screen = Screen.RALLY },
-            modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
-        ) { Text("Rally Computer") }
         // The filter and the scope of the list belong together, so they share a row. The checkbox that used
         // to carry "Show all Bluetooth devices" was a third control in its own line saying the same thing.
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
@@ -458,7 +530,11 @@ private fun ScannerPane(viewModel: BeaconViewModel, scannedBeacons: List<Scanned
         if (shown.isEmpty()) {
             // An empty list used to be a grey sentence under the search box. It is the whole screen, so it
             // says what is happening and what to do about it.
-            val hidden = scannedBeacons.size - shown.size
+            // v2.9.3: two different things can empty the list - the scope (All off) and the search
+            // box - and the hint used to blame the scope for both, telling you to tap All when All
+            // was already on.
+            val hidden = scannedBeacons.size - base.size
+            val searchHides = query.isNotEmpty() && base.isNotEmpty()
             Column(
                 modifier = Modifier.fillMaxSize().padding(bottom = 72.dp),
                 verticalArrangement = Arrangement.Center,
@@ -472,13 +548,15 @@ private fun ScannerPane(viewModel: BeaconViewModel, scannedBeacons: List<Scanned
                 }
                 Spacer(modifier = Modifier.height(18.dp))
                 Text(
-                    if (isScanning) "Listening for buttons" else "Nothing found yet",
+                    if (searchHides) "No match" else if (isScanning) "Listening for buttons" else "Nothing found yet",
                     style = MaterialTheme.typography.titleMedium,
                     color = c.navyDark
                 )
                 Spacer(modifier = Modifier.height(5.dp))
                 Text(
                     when {
+                        searchHides -> "Nothing here matches \u201c" + query + "\u201d. Clear the search to see " +
+                            base.size + (if (base.size == 1) " device." else " devices.")
                         !isScanning -> "Tap Scan Buttons to look for your Altura Button."
                         hidden > 0 -> "Press the button once to wake it. $hidden other Bluetooth device" +
                             (if (hidden == 1) " is" else "s are") + " hidden \u2014 tap All to show " +
@@ -494,8 +572,12 @@ private fun ScannerPane(viewModel: BeaconViewModel, scannedBeacons: List<Scanned
         LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(shown, key = { it.address }) { beacon ->
                 val connectedToThis = connectedAddress == beacon.address
+                // Not heard for a while: dimmed and said in words. Nothing is removed from the list -
+                // a card that disappears under a finger is worse than one that says it is stale.
+                val silentMs = if (beacon.lastSeenMs == 0L) 0L else (nowMs - beacon.lastSeenMs).coerceAtLeast(0L)
+                val stale = isScanning && !connectedToThis && silentMs > 8_000L
                 Card(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().alpha(if (stale) 0.55f else 1f),
                     colors = CardDefaults.cardColors(containerColor = c.card)
                 ) {
                     Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
@@ -525,7 +607,7 @@ private fun ScannerPane(viewModel: BeaconViewModel, scannedBeacons: List<Scanned
                             }
                             // "RSSI: -85 dBm" is a number you have to translate. Bars are the translation.
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                SignalBars(beacon.rssi)
+                                SignalBars(if (stale) null else beacon.rssi)
                                 beacon.batteryPercent?.let {
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text("$it%", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = c.accent)
@@ -562,6 +644,14 @@ private fun ScannerPane(viewModel: BeaconViewModel, scannedBeacons: List<Scanned
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
                                 "Connected, so it is not broadcasting. Disconnect to run a button test.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = c.blueGray
+                            )
+                        } else if (stale) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                "Not heard for " + (silentMs / 1000L) + " s. Out of range, switched off, or " +
+                                    "something else has connected to it.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = c.blueGray
                             )
@@ -654,7 +744,7 @@ private fun ConfigPane(viewModel: BeaconViewModel, connState: ConnectionState, r
             item { SectionLabel("IDENTITY") }
             item {
                 SettingRow("Name", viewModel.nameText, controlsEnabled, true, false, results[0x05], false, viewModel.isPending(0x05)) {
-                    editing = EditTarget.TextValue(0x05, "Name", "1 to 12 plain characters. This is what the scanner list shows.")
+                    editing = EditTarget.TextValue(0x05, "Name", "1 to 12 plain characters. This is the name shown in the list on the Button tab.")
                 }
             }
             item {
@@ -680,7 +770,7 @@ private fun ConfigPane(viewModel: BeaconViewModel, connState: ConnectionState, r
                     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp)) {
                         Text("Frame type", fontWeight = FontWeight.Medium, color = c.navyDark)
                         Spacer(modifier = Modifier.height(8.dp))
-                        FrameModeSegments(viewModel.frameMode, controlsEnabled) { viewModel.frameMode = it }
+                        FrameModeSegments(viewModel.frameMode, controlsEnabled) { viewModel.chooseFrameMode(it) }
                         if (viewModel.isPending(0x2F)) PendingNote()
                         if (!viewModel.frameKnown) NotReadNote()
                         ResultLine(results[0x2F])
@@ -836,7 +926,7 @@ private fun MonitorPane(viewModel: BeaconViewModel, monitor: MonitorState?, conn
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             if (!live && monitor.lastSeenMs != 0L) {
-                                "Nothing heard for ${"%.1f".format(silentMs / 1000f)} s. Out of range, asleep, or something connected to it."
+                                "Nothing heard for ${"%.1f".format(java.util.Locale.US, silentMs / 1000f)} s. Out of range, asleep, or something connected to it."
                             } else {
                                 "Counted the way the rally computer counts them, one per 300 ms. A tap shorter than the advertising interval can be missed."
                             },
@@ -866,7 +956,7 @@ private fun MonitorPane(viewModel: BeaconViewModel, monitor: MonitorState?, conn
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatTile("PACKETS/S") {
                     Text(
-                        "%.1f".format(if (live) monitor.packetsPerSecond else 0f),
+                        "%.1f".format(java.util.Locale.US, if (live) monitor.packetsPerSecond else 0f),
                         style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
                         color = if (live) c.navyDark else c.blueGray
                     )
@@ -884,7 +974,7 @@ private fun MonitorPane(viewModel: BeaconViewModel, monitor: MonitorState?, conn
                 }
                 StatTile("LAST HEARD") {
                     Text(
-                        if (silentMs < 0) "never" else "${"%.1f".format(silentMs / 1000f)} s",
+                        if (silentMs < 0) "never" else "${"%.1f".format(java.util.Locale.US, silentMs / 1000f)} s",
                         style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
                         color = if (live) c.navyDark else c.blueGray
                     )
@@ -1239,6 +1329,9 @@ private fun ConfigEditDialog(
             val committed = Math.round(if (target.isTx) viewModel.txPowerStep else viewModel.intervalStep).coerceIn(0, 6)
             // Local until Send, so stepping from 0 to 6 is one write and not six.
             var step by remember(target) { mutableIntStateOf(committed) }
+            // v2.9.3: when the button's own value was not read, the one shown is a placeholder and
+            // setting it is a real edit.
+            val known = if (target.isTx) viewModel.txKnown else viewModel.intervalKnown
             AlertDialog(
                 onDismissRequest = onClose,
                 title = { Text(if (target.isTx) "TX power" else "Advertising interval") },
@@ -1290,7 +1383,7 @@ private fun ConfigEditDialog(
                             if (target.isTx) viewModel.setTxStep(step) else viewModel.setIntervalStep(step)
                             onClose()
                         },
-                        enabled = enabled && step != committed,
+                        enabled = enabled && (step != committed || !known),
                         colors = alturaButtonColors()
                     ) { Text("Set") }
                 },
@@ -1309,7 +1402,7 @@ private fun ConfigEditDialog(
                 onDismissRequest = cancel,
                 title = { Text("Change password") },
                 text = {
-                    Column {
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                         Text(
                             "Logged in with ${viewModel.currentPassword}, stored on the button as " +
                                 HolyiotProtocol.storedPasswordForm(viewModel.currentPassword) + ".",

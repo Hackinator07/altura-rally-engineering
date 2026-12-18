@@ -16,7 +16,7 @@ import com.alturarally.button.ble.HolyiotBleManager
 import com.alturarally.button.ble.HolyiotProtocol
 import com.alturarally.button.ble.ScannedBeacon
 
-enum class Screen { SCANNER, CONFIG, MONITOR, RALLY }
+enum class Screen { SCANNER, CONFIG, MONITOR, RALLY, CALC }
 
 /** How the app chooses light or dark: follow the phone, or forced. */
 enum class ThemeMode { SYSTEM, DARK, LIGHT }
@@ -41,6 +41,9 @@ class InfoDialog(val title: String, val text: String)
 private const val APPLY_TIMEOUT_MS = 6_000L
 
 private const val BACKGROUND_DISCONNECT_MS = 30_000L
+
+/** v2.9.2: how long the unit's Wi-Fi is kept after the Unit tab was last on screen. */
+private const val UNIT_LINK_IDLE_MS = 5 * 60_000L
 
 class BeaconViewModel(application: Application) : AndroidViewModel(application) {
     val bleManager = HolyiotBleManager(application.applicationContext)
@@ -72,6 +75,141 @@ class BeaconViewModel(application: Application) : AndroidViewModel(application) 
 
     /** The rally computer screen registers its reload here while it is open, for the app bar's Reload button. */
     var rallyReload: (() -> Unit)? = null
+
+    /**
+     * v2.9.2: the app's connection to the unit's hotspot lives here, not in the Unit tab's own
+     * screen. That screen used to give the network back the moment it closed, which was right
+     * when it was a place you went to and came back from. With a bottom bar it is one tap from
+     * the calculator, and every return meant Connect and a several-second join.
+     */
+    val unitLink = UnitLink(application)
+
+    /** Gives the unit's network back once the Unit tab has been off screen for a while. */
+    private val unitRelease = Runnable {
+        if (screen != Screen.RALLY || !appVisible) {
+            unitLink.leave()
+            unitLink.releaseInternet()
+        }
+    }
+
+    private val onButtonTab: Boolean
+        get() = screen == Screen.SCANNER || screen == Screen.CONFIG || screen == Screen.MONITOR
+
+    /**
+     * v2.9.2: a connection ending closes the config screen or the button test behind it. It no
+     * longer moves someone who is on the Unit tab or in the calculator: each of these used to set
+     * the screen outright, which was harmless before the bottom bar and a yank after it.
+     */
+    private fun leaveButtonScreens() {
+        if (screen == Screen.CONFIG || screen == Screen.MONITOR) screen = Screen.SCANNER
+    }
+
+    /** The bottom bar and the back gesture: the one way the app moves between its three tabs. */
+    fun selectTab(target: Screen) {
+        // v2.9.3: the unit's page is torn down when its tab closes, which cancels a firmware upload
+        // without a word, and the bottom bar is one mis-tap from it.
+        if (screen == Screen.RALLY && target != Screen.RALLY && unitFilePicked) {
+            confirmRequest = ConfirmRequest(
+                title = "Leave the Unit tab?",
+                text = "A firmware file was chosen on this page. If its upload is still running, leaving " +
+                    "cancels it and the unit keeps the firmware it has.",
+                confirmLabel = "Leave",
+                cancelLabel = "Stay",
+                danger = false,
+                onConfirm = { unitFilePicked = false; selectTab(target) }
+            )
+            return
+        }
+        if (screen == Screen.MONITOR) closeMonitor()
+        // A full-rate scan left running behind another tab only drains the phone.
+        if (target != Screen.SCANNER) bleManager.stopScan()
+        handler.removeCallbacks(unitRelease)
+        if (screen == Screen.RALLY && target != Screen.RALLY) handler.postDelayed(unitRelease, UNIT_LINK_IDLE_MS)
+        screen = target
+    }
+
+    // ------------------------------------------------------------------ time calculator
+    /** v2.8.1: history, presets and the sign settings outlive the process; the display does not. */
+    private val calcPrefs = application.getSharedPreferences("time_calc", Context.MODE_PRIVATE)
+
+    /** v2.8.0: held here, not in the pane, so leaving the screen does not clear the display. */
+    var calc by mutableStateOf(
+        CalcState(
+            mulGlyph = calcPrefs.getString("mul", TimeCalc.MUL_ASCII) ?: TimeCalc.MUL_ASCII,
+            divGlyph = calcPrefs.getString("div", TimeCalc.DIV_ASCII) ?: TimeCalc.DIV_ASCII
+        )
+    )
+
+    /** v2.8.1: finished sums, newest first, capped at twenty as the reference app caps them. */
+    var calcHistory by mutableStateOf(decodeCalcHistory(calcPrefs.getString("history", "") ?: ""))
+
+    /** v2.8.1: the twenty preset slots, in minutes. */
+    var calcPresets by mutableStateOf(
+        calcPrefs.getString("presets", null)
+            ?.split(',')?.mapNotNull { it.trim().toIntOrNull() }
+            ?.takeIf { it.size == TimeCalc.DEFAULT_PRESETS.size }
+            ?: TimeCalc.DEFAULT_PRESETS
+    )
+
+    /** v2.8.1: whether a preset tap adds or takes off. Not worth keeping between sessions. */
+    var calcPresetAdds by mutableStateOf(true)
+
+    fun calcDigit(d: Char) { calc = TimeCalc.digit(calc, d) }
+    fun calcDoubleZero() { calc = TimeCalc.doubleZero(calc) }
+    fun calcOperator(op: Char) { calc = TimeCalc.operator(calc, op) }
+    fun calcClearEntry() { calc = TimeCalc.clearEntry(calc) }
+    fun calcAllClear() { calc = TimeCalc.allClear(calc) }
+    fun calcBackspace() { calc = TimeCalc.backspace(calc) }
+    fun calcShiftDay(hours: Int) { calc = TimeCalc.shiftDay(calc, hours) }
+    fun calcNow(secondsOfDay: Long) { calc = TimeCalc.setNow(calc, secondsOfDay) }
+    fun calcSetMode(mode: TimeMode) { calc = TimeCalc.setMode(calc, mode) }
+    fun calcMemoryAdd() { calc = TimeCalc.memoryAdd(calc) }
+    fun calcMemorySubtract() { calc = TimeCalc.memorySubtract(calc) }
+    fun calcMemoryClear() { calc = TimeCalc.memoryClear(calc) }
+    fun calcMemoryRecall() { calc = TimeCalc.memoryRecall(calc) }
+    fun calcRecall(h: CalcHistory) { calc = TimeCalc.recall(calc, h) }
+
+    /** The parts of the sum are read before it is worked out, because = clears them. */
+    fun calcEquals() {
+        val parts = TimeCalc.pendingParts(calc)
+        val after = TimeCalc.evaluate(calc)
+        if (parts != null && !after.fault) {
+            val entry = CalcHistory(
+                expr = "${parts.first} ${parts.second} ${parts.third}",
+                result = TimeCalc.format(after.value, after.mode),
+                seconds = after.value,
+                hms = after.mode == TimeMode.HMS
+            )
+            calcHistory = (listOf(entry) + calcHistory).take(TimeCalc.HISTORY_MAX)
+            saveCalcHistory()
+        }
+        calc = after
+    }
+
+    fun calcApplyPreset(minutes: Int) {
+        calc = TimeCalc.applyPreset(calc, if (calcPresetAdds) minutes else -minutes)
+    }
+
+    fun calcSetPresets(values: List<Int>) {
+        calcPresets = values
+        calcPrefs.edit().putString("presets", values.joinToString(",")).apply()
+    }
+
+    fun calcSetSigns(mul: String, div: String) {
+        calc = TimeCalc.setSigns(calc, mul, div)
+        calcPrefs.edit().putString("mul", mul).putString("div", div).apply()
+    }
+
+    /** Called with the rows that survive a Delete, so one write covers any selection. */
+    fun calcKeepHistory(keep: List<CalcHistory>) {
+        calcHistory = keep
+        saveCalcHistory()
+    }
+
+    private fun saveCalcHistory() {
+        calcPrefs.edit().putString("history", encodeCalcHistory(calcHistory)).apply()
+    }
+
     var showAllDevices by mutableStateOf(false)
     var scanFilter by mutableStateOf("")
     var statusMessage by mutableStateOf("Scan and connect to your Altura Button")
@@ -115,6 +253,20 @@ class BeaconViewModel(application: Application) : AndroidViewModel(application) 
     var intervalStep by mutableFloatStateOf(HolyiotProtocol.DEFAULT_INTERVAL_STEP.toFloat())
     var intervalKnown by mutableStateOf(false)
 
+    // v2.9.3: a setting that could not be read at connect shows a placeholder (step 6, 80 ms, Beacon).
+    // Choosing that same value used to count as no edit, so it was never written - and Apply Altura
+    // setup, which picks exactly those values, wrote nothing while saying the setup was ready. Once
+    // the user has chosen a value for an unread setting it is pending whatever it is.
+    private var txTouched by mutableStateOf(false)
+    private var intervalTouched by mutableStateOf(false)
+    private var frameTouched by mutableStateOf(false)
+
+    /** The frame type buttons. */
+    fun chooseFrameMode(mode: BeaconFrameMode) { frameMode = mode; frameTouched = true }
+
+    /** v2.9.3: set while a firmware file picked on the unit's page may still be uploading. */
+    var unitFilePicked by mutableStateOf(false)
+
     // Password change
     var currentPassword by mutableStateOf("")
     var newPasswordText by mutableStateOf("")
@@ -129,10 +281,19 @@ class BeaconViewModel(application: Application) : AndroidViewModel(application) 
         bleManager.onNoAnswer = ::handleNoAnswer
         bleManager.onNotSent = ::handleNotSent
         bleManager.onScanProblem = { statusMessage = it }
+        // v2.9.5: a scan that works clears whatever said it could not.
+        bleManager.onScanStarted = {
+            if (bleManager.connectionState.value == ConnectionState.DISCONNECTED) {
+                statusMessage = "Scan and connect to your Altura Button"
+            }
+        }
     }
 
     override fun onCleared() {
         handler.removeCallbacks(backgroundDisconnect)
+        handler.removeCallbacks(unitRelease)
+        unitLink.leave()
+        unitLink.releaseInternet()
         bleManager.disconnect()
         bleManager.stopScan()
         bleManager.release()
@@ -145,9 +306,9 @@ class BeaconViewModel(application: Application) : AndroidViewModel(application) 
         if (bleManager.connectionState.value != ConnectionState.DISCONNECTED) {
             // A question asked over this connection dies with it: confirming it later would send into a dead link.
             confirmRequest?.let { confirmRequest = null; it.onCancel() }
-            val summary = changeSummary()
+            val summary = endSummary(stagedRows())
             bleManager.disconnect()
-            screen = Screen.SCANNER
+            leaveButtonScreens()
             statusMessage = "Disconnected while the app was in the background, so the button can broadcast again."
             infoDialog = InfoDialog("Disconnected in the background", summary)
         }
@@ -159,6 +320,10 @@ class BeaconViewModel(application: Application) : AndroidViewModel(application) 
     /** The app left the screen: stop the full-rate scan so it does not drain the phone. */
     fun onAppStop() {
         appVisible = false
+        // v2.9.4: the five-minute release is scheduled on leaving the Unit tab, so an app left sitting
+        // on that tab kept its request for mobile data registered until it closed.
+        handler.removeCallbacks(unitRelease)
+        handler.postDelayed(unitRelease, UNIT_LINK_IDLE_MS)
         resumeScanOnStart = bleManager.isScanning.value
         bleManager.stopScan()
         if (bleManager.connectionState.value != ConnectionState.DISCONNECTED) {
@@ -168,6 +333,7 @@ class BeaconViewModel(application: Application) : AndroidViewModel(application) 
     fun onAppStart() {
         appVisible = true
         handler.removeCallbacks(backgroundDisconnect)
+        if (screen == Screen.RALLY) handler.removeCallbacks(unitRelease)
         if (resumeScanOnStart) { resumeScanOnStart = false; bleManager.startScan(clearList = false) }
     }
 
@@ -185,7 +351,17 @@ class BeaconViewModel(application: Application) : AndroidViewModel(application) 
 
     // ------------------------------------------------------------------ connect / login
 
+    /** v2.9.4: raised when a connect is asked for with the radio off; the activity shows the prompt. */
+    var bluetoothPrompt by mutableStateOf(false)
+
     fun requestConnect(beacon: ScannedBeacon) {
+        // v2.9.4: with the radio off the connect used to sit for twelve seconds and then say
+        // "The button did not answer. Move closer and try again."
+        if (!bleManager.isBluetoothOn()) {
+            statusMessage = "Bluetooth is off. Turn it on to connect."
+            bluetoothPrompt = true
+            return
+        }
         promptBeacon = beacon
         promptPassword = savedPassword(beacon.address) ?: HolyiotProtocol.DEFAULT_PASSWORD_HEX
         promptError = null
@@ -228,6 +404,7 @@ class BeaconViewModel(application: Application) : AndroidViewModel(application) 
         intervalKnown = b.intervalStep != null
         intervalCommitted = b.intervalStep ?: HolyiotProtocol.DEFAULT_INTERVAL_STEP
         intervalStep = intervalCommitted.toFloat()
+        txTouched = false; intervalTouched = false; frameTouched = false
         sessionChanges.clear()
         sentValues.clear()
         textFields.forEach { sentValues[it.cmd] = it.value() }
@@ -242,7 +419,11 @@ class BeaconViewModel(application: Application) : AndroidViewModel(application) 
         // A confirmation that was waiting on this connection is moot now; confirming it would send into a dead link.
         confirmRequest?.let { confirmRequest = null; it.onCancel() }
         if (screen == Screen.MONITOR) bleManager.stopMonitor()
-        screen = Screen.SCANNER
+        // v2.9.3: edits that were waiting for Apply go with the connection. That used to happen
+        // without a word; a login that never completed has none, so this stays quiet for those.
+        val lost = if (error.passwordRejected) emptyList() else stagedRows()
+        if (lost.isNotEmpty()) infoDialog = InfoDialog("Connection lost", error.message.trimEnd('.') + "." + discardedNote(lost))
+        leaveButtonScreens()
         statusMessage = error.message
         val beacon = lastBeacon
         if (error.passwordRejected && beacon != null) {
@@ -252,7 +433,7 @@ class BeaconViewModel(application: Application) : AndroidViewModel(application) 
             promptError = "The button rejected $currentPassword. Nothing was changed."
             promptHint = unconfirmedHint(beacon.address)
         }
-        bleManager.startScan(clearList = false)
+        if (onButtonTab) bleManager.startScan(clearList = false)
     }
 
     private fun handleReply(reply: BeaconReply) {
@@ -307,6 +488,8 @@ class BeaconViewModel(application: Application) : AndroidViewModel(application) 
                 prefs.edit().putString(unconfirmedKey(address), pw).apply()
                 statusMessage = "No answer to the password change. The button may have kept the old password or taken $pw. " +
                     "The next login will offer both."
+                // v2.9.3: the status card holds two lines and cut this off before the password.
+                infoDialog = InfoDialog("No answer to the password change", statusMessage)
             }
         } else if (cmd != 0x00 && cmd != 0x16 && bleManager.connectionState.value != ConnectionState.DISCONNECTED) {
             statusMessage = "No answer from the button. That change may not have been taken."
@@ -327,8 +510,10 @@ class BeaconViewModel(application: Application) : AndroidViewModel(application) 
     /** Every edit the config screen is holding but has not written, as rows. */
     private fun stagedRows(): List<ChangeRow> {
         val rows = ArrayList<ChangeRow>()
-        textFields.filter { it.value() != (sentValues[it.cmd] ?: "") }
-            .forEach { rows += ChangeRow(it.label, shown(sentValues[it.cmd] ?: ""), it.value()) }
+        textFields.filter { isPending(it.cmd) }.forEach {
+            val from = if (it.cmd == 0x2F && !frameKnown) "" else sentValues[it.cmd] ?: ""
+            rows += ChangeRow(it.label, shown(from), it.value())
+        }
         if (isPending(0x06)) rows += ChangeRow(
             "TX power", if (txKnown) "step $txCommitted" else "(not read)", "step $txStaged"
         )
@@ -339,6 +524,26 @@ class BeaconViewModel(application: Application) : AndroidViewModel(application) 
         )
         return rows
     }
+
+    /**
+     * v2.9.6: what to say when the app's own timeout ends a connection. "No settings were changed."
+     * sat directly above "Not sent, and discarded:" and the two read as competing answers to the
+     * same question. When nothing reached the button, one sentence covers both.
+     */
+    private fun endSummary(rows: List<ChangeRow>): String {
+        val changed = changeSummary()
+        if (rows.isEmpty()) return changed
+        if (changed == NOTHING_CHANGED) {
+            return "Nothing was sent to the button. These edits were discarded:\n" +
+                rows.joinToString("\n") { "\u2022 ${it.label}: ${it.from} \u2192 ${it.to}" }
+        }
+        return changed + discardedNote(rows)
+    }
+
+    /** What an ended connection took with it, for the dialog that reports the ending. */
+    private fun discardedNote(rows: List<ChangeRow>): String =
+        if (rows.isEmpty()) "" else "\n\nNot sent, and discarded:\n" +
+            rows.joinToString("\n") { "\u2022 ${it.label}: ${it.from} \u2192 ${it.to}" }
 
     fun disconnect() {
         val staged = stagedRows()
@@ -360,7 +565,7 @@ class BeaconViewModel(application: Application) : AndroidViewModel(application) 
         applying = false
         bleManager.disconnect()
         // The same as the background timeout does: a config screen for a beacon that is gone is a dead form.
-        screen = Screen.SCANNER
+        leaveButtonScreens()
         // The card already says "Not connected" on its own line; this said it a second time. What the driver
         // cannot see for themselves is that the button is advertising again, which is what the unit listens for.
         statusMessage = "The button is broadcasting again."
@@ -422,27 +627,33 @@ class BeaconViewModel(application: Application) : AndroidViewModel(application) 
                     "to again, which would leave it stuck at this setting.",
                 confirmLabel = "Keep step 0",
                 onConfirm = {},
-                onCancel = { txPowerStep = txCommitted.toFloat() }
+                onCancel = { txPowerStep = txCommitted.toFloat(); txTouched = false }
             )
         }
+        txTouched = true
     }
-    fun setIntervalStep(step: Int) { intervalStep = step.coerceIn(0, 6).toFloat() }
+    fun setIntervalStep(step: Int) { intervalStep = step.coerceIn(0, 6).toFloat(); intervalTouched = true }
 
     private val txStaged: Int get() = Math.round(txPowerStep).coerceIn(0, 6)
     private val intervalStaged: Int get() = Math.round(intervalStep).coerceIn(0, 6)
 
     /** True when a row holds an edit the button has not been told about yet. */
     fun isPending(cmd: Int): Boolean = when (cmd) {
-        0x06 -> txStaged != txCommitted
-        0x07 -> intervalStaged != intervalCommitted
+        0x06 -> txStaged != txCommitted || (!txKnown && txTouched)
+        0x07 -> intervalStaged != intervalCommitted || (!intervalKnown && intervalTouched)
         0x09 -> false
+        0x2F -> frameMode.label != (sentValues[0x2F] ?: "") || (!frameKnown && frameTouched)
         else -> textFields.firstOrNull { it.cmd == cmd }?.let { it.value() != (sentValues[it.cmd] ?: "") } ?: false
     }
 
     /** Sends one setting. False (with a message) when what was typed cannot be sent. */
     private fun sendField(f: TextField): Boolean {
         val data = f.encode() ?: run { statusMessage = f.error(); return false }
-        recordChange(f.cmd, f.label, sentValues[f.cmd] ?: "", f.value())
+        // An unread frame type has no "before": recorded as blank so the summary does not drop it
+        // as a value changed back to itself.
+        val before = if (f.cmd == 0x2F && !frameKnown) "" else sentValues[f.cmd] ?: ""
+        recordChange(f.cmd, f.label, before, f.value())
+        if (f.cmd == 0x2F) frameKnown = true
         sentValues[f.cmd] = f.value()
         bleManager.sendCommand(f.cmd, data, f.tag)
         statusMessage = "Sent ${f.label}"
@@ -495,6 +706,7 @@ class BeaconViewModel(application: Application) : AndroidViewModel(application) 
         val tx = HolyiotProtocol.DEFAULT_TX_STEP
         intervalStep = interval.toFloat()
         txPowerStep = tx.toFloat()
+        txTouched = true; intervalTouched = true
         statusMessage = "Altura setup ready. Tap Apply and disconnect to write it."
     }
 
@@ -534,7 +746,7 @@ class BeaconViewModel(application: Application) : AndroidViewModel(application) 
     fun applyAndDisconnect() {
         if (applying) return
         if (bleManager.connectionState.value != ConnectionState.READY) { finishApply(); return }
-        val unsent = textFields.filter { it.value() != (sentValues[it.cmd] ?: "") }
+        val unsent = textFields.filter { isPending(it.cmd) }
         unsent.firstOrNull { it.encode() == null }?.let {
             statusMessage = "${it.label} cannot be sent: ${it.error()}. Fix it or put the old value back."
             return
@@ -589,11 +801,12 @@ class BeaconViewModel(application: Application) : AndroidViewModel(application) 
         applying = false
         val summary = changeSummary()
         bleManager.disconnect()
-        screen = Screen.SCANNER
+        leaveButtonScreens()
         statusMessage = "The button is broadcasting again."
         infoDialog = InfoDialog("Disconnected", summary)
         // Off screen, a scan would run unseen and drain the phone: note it instead, and onAppStart starts it.
-        if (appVisible) bleManager.startScan() else resumeScanOnStart = true
+        // v2.9.2: the same goes for a scan behind another tab.
+        if (!appVisible) resumeScanOnStart = true else if (onButtonTab) bleManager.startScan()
     }
 
     /** What this connection changed, by the beacon's own answers. Call before disconnecting. */
@@ -611,7 +824,7 @@ class BeaconViewModel(application: Application) : AndroidViewModel(application) 
                 else -> failed += "$line (no answer; it may not have been taken)"
             }
         }
-        if (applied.isEmpty() && failed.isEmpty()) return "No settings were changed."
+        if (applied.isEmpty() && failed.isEmpty()) return NOTHING_CHANGED
         val parts = ArrayList<String>()
         if (applied.isNotEmpty()) parts += "Accepted by the button and now active:\n" + applied.joinToString("\n")
         if (failed.isNotEmpty()) parts += "NOT applied:\n" + failed.joinToString("\n")
@@ -631,3 +844,22 @@ class BeaconViewModel(application: Application) : AndroidViewModel(application) 
         screen = Screen.SCANNER
     }
 }
+
+/** v2.9.6: the one place that says nothing reached the button, so endSummary can recognise it. */
+private const val NOTHING_CHANGED = "No settings were changed."
+
+private const val CALC_REC = "\u001E"
+private const val CALC_FLD = "\u001F"
+
+/** v2.8.1: the history as one preferences string. Neither separator can occur in a formatted time. */
+private fun encodeCalcHistory(list: List<CalcHistory>): String =
+    list.joinToString(CALC_REC) {
+        listOf(it.expr, it.result, it.seconds.toString(), if (it.hms) "1" else "0").joinToString(CALC_FLD)
+    }
+
+private fun decodeCalcHistory(stored: String): List<CalcHistory> =
+    if (stored.isEmpty()) emptyList() else stored.split(CALC_REC).mapNotNull { rec ->
+        val f = rec.split(CALC_FLD)
+        val secs = if (f.size == 4) f[2].toLongOrNull() else null
+        if (secs == null) null else CalcHistory(f[0], f[1], secs, f[3] == "1")
+    }

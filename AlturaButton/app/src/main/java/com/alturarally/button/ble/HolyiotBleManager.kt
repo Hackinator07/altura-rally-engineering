@@ -31,7 +31,9 @@ data class ScannedBeacon(
     val frame: BeaconFrame? = null,
     val eddystone: Boolean = false,
     val intervalStep: Int? = null,
-    val txStep: Int? = null
+    val txStep: Int? = null,
+    /** v2.9.4: elapsed-time clock when this device was last heard, for the "not heard" note. */
+    val lastSeenMs: Long = 0L
 ) {
     val frameMode: BeaconFrameMode? get() = if (eddystone && frame == null) BeaconFrameMode.EDDYSTONE else frame?.mode
 }
@@ -67,6 +69,10 @@ class HolyiotBleManager(private val context: Context) {
         private const val COMMAND_TIMEOUT_MS = 4000L
         private const val MONITOR_GAP_MS = 1500L
         private const val PRESS_LOCKOUT_MS = 300L // same as the rally computer firmware (BTN_LOCKOUT_MS)
+        // v2.9.4: a busy service park can put hundreds of adverts a second through here, and the list
+        // was rebuilt and re-sorted on every one of them. A new device still shows at once; it is only
+        // the refresh of ones already listed that waits.
+        private const val LIST_REFRESH_MS = 250L
     }
 
     private val bluetoothManager = context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
@@ -114,10 +120,19 @@ class HolyiotBleManager(private val context: Context) {
     /** Called on the main thread when scanning cannot work, with a message for the user. */
     var onScanProblem: ((String) -> Unit)? = null
 
+    /**
+     * v2.9.5: called on the main thread when a scan actually starts. A reason scanning could not work
+     * - most often "Bluetooth is off" at launch - used to stay on the status card after the radio was
+     * switched on and the scan was running, with the button listed and its bars live underneath it.
+     */
+    var onScanStarted: (() -> Unit)? = null
+
     @Volatile private var generation = 0 // bumped on every connect / disconnect; stale timeouts check it
     private val cmdSeq = ConcurrentHashMap<Int, Int>()
 
     private val beaconMap = LinkedHashMap<String, ScannedBeacon>()
+    private var listDueAt = 0L
+    private var listPostPending = false
     private val txQueue = ConcurrentLinkedQueue<ByteArray>()
     private var isWriting = false
     private var pendingPasswordHex: String = HolyiotProtocol.DEFAULT_PASSWORD_HEX
@@ -192,6 +207,7 @@ class HolyiotBleManager(private val context: Context) {
             s.startScan(null, settings, scanCallback)
             _isScanning.value = true
             log("Scanning...")
+            mainHandler.post { onScanStarted?.invoke() }
         } catch (e: SecurityException) {
             scanProblem("Bluetooth permission is missing. Allow it for this app, then scan again.")
         }
@@ -251,6 +267,7 @@ class HolyiotBleManager(private val context: Context) {
 
         beaconMap[address] = ScannedBeacon(
             address = address,
+            lastSeenMs = android.os.SystemClock.elapsedRealtime(),
             name = name,
             rssi = result.rssi,
             batteryPercent = status?.batteryPercent ?: prev?.batteryPercent,
@@ -260,9 +277,28 @@ class HolyiotBleManager(private val context: Context) {
             intervalStep = status?.intervalStep ?: prev?.intervalStep,
             txStep = status?.txStep ?: prev?.txStep
         )
-        // Stable order (first heard first, Holyiot beacons on top) so cards do not swap places under a finger.
-        _scannedBeacons.value = beaconMap.values.sortedByDescending { it.isHolyiot }
+        publishList(isNew = prev == null)
         if (address == monitorAddress) handleMonitorPacket(result)
+    }
+
+    /**
+     * Stable order (first heard first, Holyiot beacons on top) so cards do not swap places under a
+     * finger. A device heard for the first time is published at once; the rest are coalesced.
+     */
+    private fun publishList(isNew: Boolean) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (isNew || now >= listDueAt) {
+            listDueAt = now + LIST_REFRESH_MS
+            _scannedBeacons.value = beaconMap.values.sortedByDescending { it.isHolyiot }
+            return
+        }
+        if (listPostPending) return
+        listPostPending = true
+        mainHandler.postDelayed({
+            listPostPending = false
+            listDueAt = android.os.SystemClock.elapsedRealtime() + LIST_REFRESH_MS
+            _scannedBeacons.value = beaconMap.values.sortedByDescending { it.isHolyiot }
+        }, listDueAt - now)
     }
 
     // ------------------------------------------------------------------ button test (broadcast monitor)
@@ -333,7 +369,7 @@ class HolyiotBleManager(private val context: Context) {
         val raw = result.scanRecord?.bytes ?: return
         val now = System.currentTimeMillis()
         if (monLastSeen != 0L && now - monLastSeen > MONITOR_GAP_MS) {
-            addMonitorEvent(now, "Broadcast resumed after %.1f s of silence".format((now - monLastSeen) / 1000f))
+            addMonitorEvent(now, "Broadcast resumed after %.1f s of silence".format(java.util.Locale.US, (now - monLastSeen) / 1000f))
         }
         monLastSeen = now
         monTimes.addLast(now)
@@ -496,7 +532,7 @@ class HolyiotBleManager(private val context: Context) {
         override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
             if (gatt !== this@HolyiotBleManager.gatt) return // stale callback of a connection we already closed
             if (status != BluetoothGatt.GATT_SUCCESS) {
-                teardown(BleError(false, "Connection failed or lost (status $status)"))
+                teardown(BleError(false, connectionFailure(status)))
                 return
             }
             if (newState == BluetoothProfile.STATE_CONNECTED) gatt.discoverServices()
@@ -548,6 +584,18 @@ class HolyiotBleManager(private val context: Context) {
             if (gatt !== this@HolyiotBleManager.gatt) return
             handleNotifyBytes(value)
         }
+    }
+
+    /**
+     * v2.9.4: what a GATT status means, in words. "status 133" is the one Android gives for almost
+     * every failed connection, and it was printed raw.
+     */
+    private fun connectionFailure(status: Int): String = when (status) {
+        133, 62, 147 -> "Could not connect. Move closer, press the button once to wake it, and try again."
+        8 -> "The button went out of range."
+        19 -> "The button closed the connection."
+        22 -> "The phone closed the connection. Try again."
+        else -> "Connection failed or lost (status $status)."
     }
 
     private fun authenticateWithPassword() {
