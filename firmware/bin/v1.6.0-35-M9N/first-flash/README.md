@@ -26,7 +26,16 @@ for 8 MB and `4016` for 4 MB.
 
 ## Step 2 — write the matching set
 
-Run from this folder. Each is one command.
+These are typed at the Windows command line. Open this folder in File Explorer,
+click the address bar, type `cmd` and press Enter: a Command Prompt opens
+already in this folder. Paste the command for the matching set and press Enter.
+Each is one command, on one line.
+
+`esptool` has to be installed on the PC. With Python present, `pip install
+esptool` does it once. Without that, the Arduino IDE carries its own copy at
+`%LOCALAPPDATA%\Arduino15\packages\esp32\tools\esptool_py\<version>\esptool.exe`;
+put that full path in place of the word `esptool`. Close the Arduino IDE's
+Serial Monitor first, or the port is busy.
 
 ### 8 MB set — four files
 
