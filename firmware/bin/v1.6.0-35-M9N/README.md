@@ -38,27 +38,21 @@ the FIRMWARE tab like the others.
 
 ### `first-flash` — blank boards, by USB only
 
-These are the only files that depend on the module's flash size. The module
-label tells the two apart: `XX0H64` has 8 MB, `MFN4R8` has 4 MB. `esptool
-flash_id` reports it as "Detected flash size".
+> **This is the only place the module's flash size matters.** There is an
+> 8 MB set and a 4 MB set, and they must not be mixed. The steps, the two
+> commands and the check afterwards are in [`first-flash/README.md`](first-flash/README.md).
 
-| Offset | 8 MB module | 4 MB module |
+| | 8 MB module (`XX0H64`) | 4 MB module (`MFN4R8`) |
 |---|---|---|
-| `0x1000` | `bootloader-8MB.bin` | `bootloader-4MB.bin` |
-| `0x8000` | `partitions-8MB.bin` | `partitions-4MB.bin` |
-| `0xe000` | `boot_app0.bin` | `boot_app0.bin` |
-| `0x10000` | `../altura-35-M9N-v1.6.0.bin` | `../altura-35-M9N-v1.6.0.bin` |
-| `0x310000` | — | `altura-35-updater-U1.bin` |
-
-Do not write the 8 MB bootloader and partition table to a 4 MB module: it
-restarts in a loop. Nothing is damaged; write the 4 MB set to recover.
+| Files | 4 | 5, the extra one is the updater |
+| Firmware file | `altura-35-M9N-v1.6.0.bin` | the same file |
+| Updates afterwards | FIRMWARE tab | FIRMWARE tab |
 
 Bench record, 2026-12-20: this firmware file was installed from the FIRMWARE
 tab on an 8 MB unit (spare slot) and on a 4 MB unit (card and updater). On the
 4 MB unit a wrong file was refused and an install interrupted by pulling the
-power completed by itself when power returned. The 4 MB first-flash set as
-listed in the table has not been written to a blank board in one pass; the
-bench unit received the same pieces in separate steps.
+power completed by itself when power returned. The first-flash commands have not yet been
+run as written; see the note at the end of `first-flash/README.md`.
 
 Source: `../../altura_rally_ubx_crowpanel_M9N_35_gpx_logger` and
 `../../altura_35_updater`. GPL-3.0. Checksums are in `SHA256SUMS.txt`.
