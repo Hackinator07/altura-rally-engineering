@@ -5,6 +5,8 @@ build/
 .pioenvs/
 .piolibdeps/
 *.bin
+# ...except published, ready-to-flash firmware under firmware/bin/ (added on purpose)
+!firmware/bin/**/*.bin
 *.elf
 *.map
 *.o
