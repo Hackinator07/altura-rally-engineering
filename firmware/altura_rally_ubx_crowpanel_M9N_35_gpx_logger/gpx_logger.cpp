@@ -21,6 +21,8 @@
 #include <Preferences.h>
 #include <Update.h>       /* v1.0.50-M9N-35 CHANGE 1 */
 #include <esp_ota_ops.h>
+#include <esp_image_format.h> /* v1.6.0-35-M9N CHANGE 1 */
+#include "sha256_small.h"     /* v1.6.0-35-M9N CHANGE 1 */
 #include "web_index.h"
 
 /* SD slot on the CrowPanel 3.5" V2.2: its own bus (VSPI), unused by the display (HSPI) and the GPS (UART). */
@@ -120,6 +122,7 @@ static uint32_t gpxFilePoints = 0, gpxFlushCount = 0, gpxWriteErrs = 0, gpxNoTim
 static char gpxCreator[48] = "Altura";
 
 static bool gpxOpenFile(void);
+static void gpxOtaModeInit(void); /* v1.6.0-35-M9N CHANGE 1 */
 static void gpxCloseFile(void);
 static void gpxWriterTask(void *);
 
@@ -288,6 +291,7 @@ void gpxLoggerBegin(const char *creator) {
   gpxAccLoadBest();
   gpxAccReady = true;
 
+  gpxOtaModeInit(); /* v1.6.0-35-M9N CHANGE 1 */
   gpxSdSpi.begin(GPX_SD_SCK, GPX_SD_MISO, GPX_SD_MOSI, GPX_SD_CS);
   gpxHeap("sd spi bus"); /* v1.0.47-M9N-35 CHANGE 1 — sub-steps of the 28 KB SD cost */
   gpxSdMounted = SD.begin(GPX_SD_CS, gpxSdSpi, GPX_SD_HZ, "/sd", 1); /* v1.0.47-M9N-35 CHANGE 1 — max_files 5 -> 1 (one GPX file open at a time) */
@@ -392,6 +396,41 @@ static bool gpxOtaAvail(void) {
   return a == 1;
 }
 
+/* v1.6.0-35-M9N CHANGE 1 — update over Wi-Fi on a unit with ONE app slot (4 MB flash), by way of the card.
+   Such a unit carries a second, small program, altura_35_updater, in a "factory" partition at 0x310000
+   (_gpx_logger_4mb/partitions.csv). An upload is saved to the card as /update/new.bin with its length and
+   SHA-256 in NVS namespace "altupd"; the bootloader is pointed at the updater and the unit restarts. The
+   updater checks the file, copies the running firmware to /update/old.bin, writes the new one into app0 and
+   hands back. A new firmware that does not confirm itself (gpxOtaConfirmTick) sends the bootloader back to
+   the updater, which puts old.bin back. Proved on a 4 MB bench unit 2026-12-20 (CHANGELOG).
+   Mode: GPX_OTA_SLOT two app slots, as before; GPX_OTA_CARD one slot plus a valid updater; GPX_OTA_NONE
+   one slot and no updater (USB only, the v1.5.5 behaviour). Worked out once, in gpxLoggerBegin() on the
+   loop task: checking the updater image hashes 400 KB of flash and is not for the 5 KB web stack. */
+enum { GPX_OTA_NONE = 0, GPX_OTA_SLOT, GPX_OTA_CARD };
+#define GPX_UPD_NS "altupd"
+#define GPX_UPD_DIR "/update"
+#define GPX_UPD_NEW GPX_UPD_DIR "/new.bin"
+#define GPX_UPD_MIN_FREE_MB 8u /* new.bin and the updater's old.bin are at most 3 MB each */
+static uint8_t gpxOtaModeV = GPX_OTA_NONE;
+static const esp_partition_t *gpxUpdPart = NULL;
+static volatile uint8_t gpxUpdRes = 0; /* "altupd"/"res": the last card update's result, for the page */
+static void gpxOtaModeInit(void) {
+  static esp_image_metadata_t meta; /* large: not on a stack */
+  if (gpxOtaAvail()) { gpxOtaModeV = GPX_OTA_SLOT; }
+  else {
+    const esp_partition_t *f = esp_partition_find_first(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_FACTORY, NULL);
+    if (f) {
+      esp_partition_pos_t pos = { f->address, f->size };
+      if (esp_image_verify(ESP_IMAGE_VERIFY_SILENT, &pos, &meta) == ESP_OK) { gpxUpdPart = f; gpxOtaModeV = GPX_OTA_CARD; }
+    }
+  }
+  if (gpxOtaModeV == GPX_OTA_CARD) {
+    Preferences p;
+    if (p.begin(GPX_UPD_NS, true)) { gpxUpdRes = (uint8_t)p.getUInt("res", 0); p.end(); }
+  }
+  Serial.printf("[GPX] firmware update mode: %s\n", gpxOtaModeV == GPX_OTA_SLOT ? "second slot" : gpxOtaModeV == GPX_OTA_CARD ? "card + updater" : "USB only");
+}
+
 static void gpxHandleStatus() {
   GPX_URI(); /* v1.0.58-M9N-35 CHANGE 4 */
   char st[16];
@@ -400,10 +439,10 @@ static void gpxHandleStatus() {
   esp_ota_img_states_t ost = ESP_OTA_IMG_UNDEFINED;
   bool pending = run && esp_ota_get_state_partition(run, &ost) == ESP_OK && ost == ESP_OTA_IMG_PENDING_VERIFY;
   uint64_t cardMb = gpxSdMounted ? gpxCardTotMb : 0; /* v1.0.57-M9N-35 CHANGE 2 — size / free space counted by the writer task (was here, once a minute) */
-  char b[560];
+  char b[600]; /* v1.6.0-35-M9N CHANGE 1 — was 560 */
   snprintf(b, sizeof b,
            "{\"ver\":\"%s\",\"up\":%lu,\"free\":%lu,\"min\":%lu,\"sd\":%s,\"card_mb\":%llu,\"card_free_mb\":%llu,"
-           "\"log\":\"%s\",\"file\":\"%s\",\"pts\":%lu,\"drops\":%lu,\"errs\":%lu,\"clients\":%u,\"unit\":\"%s\",\"part\":\"%s\",\"pending\":%s,\"logon\":%s,\"full\":%s,\"ota\":%s}", /* v1.0.88-M9N-35 CHANGE 3 — full; v1.5.5-35-M9N CHANGE 3 — ota */
+           "\"log\":\"%s\",\"file\":\"%s\",\"pts\":%lu,\"drops\":%lu,\"errs\":%lu,\"clients\":%u,\"unit\":\"%s\",\"part\":\"%s\",\"pending\":%s,\"logon\":%s,\"full\":%s,\"ota\":%s,\"otam\":\"%s\",\"upd\":%u}", /* v1.0.88-M9N-35 CHANGE 3 — full; v1.5.5-35-M9N CHANGE 3 — ota; v1.6.0-35-M9N CHANGE 1 — otam, upd */
            gpxCreator, (unsigned long)(millis() / 1000u),
            (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
            (unsigned long)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
@@ -411,7 +450,8 @@ static void gpxHandleStatus() {
            st, gpxFileOpen ? gpxPath : "", (unsigned long)(gpxFilePoints + gpxPend.points), (unsigned long)gpxDrops,
            (unsigned long)gpxWriteErrs, (unsigned)WiFi.softAPgetStationNum(), gpxUnitKmh ? "kmh" : "mph",
            run ? run->label : "?", pending ? "true" : "false", gpxLogOn ? "true" : "false", gpxCardFull ? "true" : "false", /* v1.0.64-M9N-35 CHANGE 2 */
-           gpxOtaAvail() ? "true" : "false"); /* v1.5.5-35-M9N CHANGE 3 */
+           gpxOtaModeV != GPX_OTA_NONE ? "true" : "false", /* v1.5.5-35-M9N CHANGE 3; v1.6.0-35-M9N CHANGE 1 — true for a card update too */
+           gpxOtaModeV == GPX_OTA_SLOT ? "slot" : gpxOtaModeV == GPX_OTA_CARD ? "card" : "none", (unsigned)gpxUpdRes); /* v1.6.0-35-M9N CHANGE 1 */
   gpxWeb.send(200, "application/json", b);
 }
 
@@ -737,7 +777,19 @@ static void gpxOtaScan(const uint8_t *b, size_t n) {
     else gpxOtaK1 = (c == (uint8_t)gpxOtaPat1[0]) ? 1 : 0;
   }
 }
-static uint8_t gpxOtaRefused = 0; /* 0 no, 1 no page header (CHANGE 5), 2 not a logger image (CHANGE 4), 3 running image unconfirmed (v1.0.90 CHANGE 2), 4 no spare slot (v1.5.5 CHANGE 3) */
+static uint8_t gpxOtaRefused = 0; /* 0 no, 1 no page header (CHANGE 5), 2 not a logger image (CHANGE 4), 3 running image unconfirmed (v1.0.90 CHANGE 2), 4 no spare slot (v1.5.5 CHANGE 3), 5 no card, 6 card full, 7 not saved to the card (v1.6.0 CHANGE 1) */
+/* v1.6.0-35-M9N CHANGE 1 — card update: the upload goes to GPX_UPD_NEW. gpxUpdCard says which path this upload
+   took; gpxUpdOk drops on the first thing wrong (not an ESP32 image, too big for app0, a short card write). */
+static bool gpxUpdCard = false, gpxUpdOk = false;
+static File gpxUpdFile;
+static sha256s_t gpxUpdSha;
+static uint32_t gpxUpdLen = 0;
+static void gpxUpdDiscard(void) { /* close and remove a part-saved upload */
+  xSemaphoreTake(gpxCardMx, portMAX_DELAY);
+  if (gpxUpdFile) gpxUpdFile.close();
+  if (gpxSdMounted) SD.remove(GPX_UPD_NEW);
+  xSemaphoreGive(gpxCardMx);
+}
 /* v1.0.90-M9N-35 CHANGE 2 — from cyd-gps: while the running image is still PENDING_VERIFY (first 15 s after an
    update restart, see gpxOtaConfirmTick) the other slot holds the last known-good image. Writing a new upload into
    it then would leave nothing to roll back to. */
@@ -756,8 +808,38 @@ static void gpxHandleUpdateDone() {
     if (why == 1) gpxPostOk();
     else if (why == 3) gpxWeb.send(409, "text/plain", "the last update is not confirmed yet: wait 15 s and try again"); /* v1.0.90-M9N-35 CHANGE 2 */
     else if (why == 4) gpxWeb.send(409, "text/plain", "this unit has one firmware slot and cannot be updated over Wi-Fi: update it by USB. Nothing installed"); /* v1.5.5-35-M9N CHANGE 3 */
+    else if (why == 5) gpxWeb.send(409, "text/plain", "no card: this unit needs its card to update. Nothing installed");                  /* v1.6.0-35-M9N CHANGE 1 */
+    else if (why == 6) gpxWeb.send(409, "text/plain", "the card is full: delete some rides and try again. Nothing installed");          /* v1.6.0-35-M9N CHANGE 1 */
+    else if (why == 7) gpxWeb.send(500, "text/plain", "the file could not be saved to the card, or is not a firmware file. Nothing installed"); /* v1.6.0-35-M9N CHANGE 1 */
     else gpxWeb.send(400, "text/plain", "not an Altura GPX logger image (the master build has no logger): nothing installed");
     return;
+  }
+  if (gpxOtaStarted && gpxUpdCard) { /* v1.6.0-35-M9N CHANGE 1 — saved to the card: hand over to the updater */
+    char hex[65]; uint8_t dg[32];
+    sha256s_finish(&gpxUpdSha, dg);
+    for (int i = 0; i < 32; i++) sprintf(hex + 2 * i, "%02x", dg[i]);
+    hex[64] = 0;
+    Preferences p;
+    bool nv = p.begin(GPX_UPD_NS, false);
+    if (nv) {
+      p.putUInt("len", gpxUpdLen); p.putString("sha", hex); p.putUInt("stage", 0); p.putUInt("tries", 0);
+      p.putUInt("res", 0); p.putUInt("tabort", 0); p.putUInt("req", 1); p.end();
+    }
+    esp_err_t e = (nv && gpxUpdPart) ? esp_ota_set_boot_partition(gpxUpdPart) : ESP_FAIL;
+    gpxOtaStarted = false;
+    if (e != ESP_OK) {
+      if (nv && p.begin(GPX_UPD_NS, false)) { p.putUInt("req", 0); p.end(); }
+      gpxUpdDiscard();
+      gpxOtaBusy = false;
+      Serial.printf("[GPX] card update: hand-over failed (%s)\n", esp_err_to_name(e));
+      gpxWeb.send(500, "text/plain", "could not start the updater. Nothing installed");
+      return;
+    }
+    gpxWeb.send(200, "text/plain", "saved, installing");
+    Serial.printf("[GPX] firmware %lu bytes saved to the card, restarting into the updater\n", (unsigned long)gpxUpdLen);
+    Serial.flush();
+    vTaskDelay(pdMS_TO_TICKS(800));
+    ESP.restart();
   }
   bool ok = gpxOtaStarted && !Update.hasError() && Update.isFinished();
   if (ok) {
@@ -786,7 +868,8 @@ static void gpxHandleUpdateChunk() {
       Serial.println("[GPX] firmware upload refused: no " GPX_POST_HDR " header");
       return;
     }
-    if (!gpxOtaAvail()) { /* v1.5.5-35-M9N CHANGE 3 — before Update.begin(), which would pick the running slot */
+    gpxUpdCard = false; /* v1.6.0-35-M9N CHANGE 1 */
+    if (gpxOtaModeV == GPX_OTA_NONE) { /* v1.5.5-35-M9N CHANGE 3 — before Update.begin(), which would pick the running slot; v1.6.0-35-M9N CHANGE 1 — was !gpxOtaAvail() */
       gpxOtaRefused = 4;
       Serial.println("[GPX] firmware upload refused: no spare app slot on this unit (USB update only)");
       return;
@@ -796,21 +879,58 @@ static void gpxHandleUpdateChunk() {
       Serial.println("[GPX] firmware upload refused: the running image is not confirmed yet");
       return;
     }
+    if (gpxOtaModeV == GPX_OTA_CARD) { /* v1.6.0-35-M9N CHANGE 1 */
+      if (!gpxSdMounted) { gpxOtaRefused = 5; Serial.println("[GPX] firmware upload refused: no card"); return; }
+      if (gpxCardFreeMb < GPX_UPD_MIN_FREE_MB) { gpxOtaRefused = 6; Serial.println("[GPX] firmware upload refused: card full"); return; }
+    }
     gpxOtaBusy = true; /* v1.0.61-M9N-35 CHANGE 1 — logging and timer paused */
     vTaskDelay(pdMS_TO_TICKS(300)); /* lets the writer finish a flush already under way */
+    if (gpxOtaModeV == GPX_OTA_CARD) { /* v1.6.0-35-M9N CHANGE 1 — to the card, not to a second slot */
+      gpxUpdCard = true; gpxUpdOk = true; gpxUpdLen = 0; sha256s_init(&gpxUpdSha);
+      xSemaphoreTake(gpxCardMx, portMAX_DELAY);
+      SD.mkdir(GPX_UPD_DIR);
+      SD.remove(GPX_UPD_NEW);
+      gpxUpdFile = SD.open(GPX_UPD_NEW, FILE_WRITE);
+      xSemaphoreGive(gpxCardMx);
+      gpxOtaStarted = (bool)gpxUpdFile;
+      if (!gpxOtaStarted) { Serial.println("[GPX] card update: " GPX_UPD_NEW " could not be opened"); gpxOtaRefused = 7; gpxOtaBusy = false; }
+      return;
+    }
     gpxOtaStarted = Update.begin(UPDATE_SIZE_UNKNOWN, U_FLASH);
     if (!gpxOtaStarted) { Serial.printf("[GPX] Update.begin: %s\n", Update.errorString()); gpxOtaBusy = false; }
   } else if (up.status == UPLOAD_FILE_WRITE) {
     if (gpxOtaStarted) gpxOtaScan(up.buf, up.currentSize); /* v1.0.88-M9N-35 CHANGE 4 */
+    if (gpxOtaStarted && gpxUpdCard) { /* v1.6.0-35-M9N CHANGE 1 */
+      if (gpxUpdLen == 0 && up.currentSize && up.buf[0] != 0xE9) gpxUpdOk = false; /* not an ESP32 app image */
+      if (gpxUpdPart == NULL || gpxUpdLen + up.currentSize > 0x300000u) gpxUpdOk = false; /* larger than app0 */
+      if (gpxUpdOk) {
+        xSemaphoreTake(gpxCardMx, portMAX_DELAY);
+        if (gpxUpdFile.write(up.buf, up.currentSize) != up.currentSize) gpxUpdOk = false;
+        xSemaphoreGive(gpxCardMx);
+        sha256s_update(&gpxUpdSha, up.buf, up.currentSize);
+        gpxUpdLen += up.currentSize;
+      }
+      return;
+    }
     if (gpxOtaStarted && Update.write(up.buf, up.currentSize) != up.currentSize) Serial.printf("[GPX] Update.write: %s\n", Update.errorString());
   } else if (up.status == UPLOAD_FILE_END) {
+    if (gpxOtaStarted && gpxUpdCard) { /* v1.6.0-35-M9N CHANGE 1 */
+      xSemaphoreTake(gpxCardMx, portMAX_DELAY);
+      gpxUpdFile.close();
+      xSemaphoreGive(gpxCardMx);
+      if (!gpxOtaTagged) { gpxOtaRefused = 2; Serial.println("[GPX] firmware upload refused: not an Altura GPX logger image"); }
+      else if (!gpxUpdOk || gpxUpdLen == 0) { gpxOtaRefused = 7; Serial.println("[GPX] firmware upload refused: not saved to the card"); }
+      if (gpxOtaRefused) gpxUpdDiscard();
+      return;
+    }
     /* v1.0.88-M9N-35 CHANGE 4 — decided here, before Update.end(): end() is what points the bootloader at the new
        slot, and Update.abort() after it would not point it back. */
     if (gpxOtaStarted && !gpxOtaTagged) { Update.abort(); gpxOtaRefused = 2; Serial.println("[GPX] firmware upload refused: not an Altura GPX logger image"); }
     else if (gpxOtaStarted && Update.end(true)) Serial.printf("[GPX] firmware %u bytes written\n", (unsigned)up.totalSize);
     else if (gpxOtaStarted) Serial.printf("[GPX] Update.end: %s\n", Update.errorString());
   } else if (up.status == UPLOAD_FILE_ABORTED) {
-    if (gpxOtaStarted) Update.abort();
+    if (gpxOtaStarted && gpxUpdCard) gpxUpdDiscard(); /* v1.6.0-35-M9N CHANGE 1 */
+    else if (gpxOtaStarted) Update.abort();
     gpxOtaStarted = false;
     gpxOtaBusy = false; /* v1.0.61-M9N-35 CHANGE 1 */
   }
@@ -846,6 +966,22 @@ static void gpxOtaConfirmTick() {
   if (run && esp_ota_get_state_partition(run, &st) == ESP_OK && st == ESP_OTA_IMG_PENDING_VERIFY) {
     esp_err_t e = esp_ota_mark_app_valid_cancel_rollback();
     Serial.printf("[GPX] new firmware in %s confirmed after 15 s (%s)\n", run->label, esp_err_to_name(e));
+  }
+  if (gpxOtaModeV == GPX_OTA_CARD) { /* v1.6.0-35-M9N CHANGE 1 — close the card update off: this firmware is the one that stays */
+    Preferences p;
+    if (p.begin(GPX_UPD_NS, false)) {
+      uint32_t res = p.getUInt("res", 0);
+      if (p.getUInt("stage", 0) == 2 && res == 1) { res = 10; p.putUInt("res", res); } /* written, and now confirmed */
+      if (p.getUInt("stage", 0) != 0) p.putUInt("stage", 0);
+      if (p.getUInt("req", 0) != 0) p.putUInt("req", 0);
+      p.end();
+      gpxUpdRes = (uint8_t)res;
+    }
+    if (gpxSdMounted && gpxCardMx) {
+      xSemaphoreTake(gpxCardMx, portMAX_DELAY);
+      if (SD.exists(GPX_UPD_NEW)) SD.remove(GPX_UPD_NEW);
+      xSemaphoreGive(gpxCardMx);
+    }
   }
 }
 
@@ -1519,7 +1655,8 @@ static void gpxWriterTask(void *) {
        logging and all card work dead until a power cycle. */
     if (gpxOtaBusy && millis() - gpxOtaAt > GPX_OTA_STALL_MS) {
       Serial.println("[GPX] firmware upload stalled: logging resumes");
-      if (gpxOtaStarted) { Update.abort(); gpxOtaStarted = false; } /* the web task is blocked on a read, not in Update.write() */
+      if (gpxOtaStarted && gpxUpdCard) { gpxUpdDiscard(); gpxOtaStarted = false; } /* v1.6.0-35-M9N CHANGE 1 */
+      else if (gpxOtaStarted) { Update.abort(); gpxOtaStarted = false; } /* the web task is blocked on a read, not in Update.write() */
       gpxOtaBusy = false;
     }
     if (gpxOtaBusy) continue; /* v1.0.61-M9N-35 CHANGE 1 — no card work during a firmware upload */

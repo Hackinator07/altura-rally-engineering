@@ -1,14 +1,21 @@
 # Altura Rally Computer — 3.5" co-driver unit (GPX logger build)
 
-Firmware **v1.5.5-35-M9N-GPX**. This is the build that ships on 3.5" units whose
-module has **8 MB** of flash (two firmware slots; updates over Wi-Fi or USB).
+Firmware **v1.6.0-35-M9N-GPX**. One firmware for every 3.5" unit. It works out
+how it can be updated when it starts:
 
-Units whose module has 4 MB of flash take the sibling folder
-`altura_rally_ubx_crowpanel_M9N_35_gpx_logger_4mb` instead. Flashing this 8 MB
-build to a 4 MB unit makes it restart in a loop ("Detected size(4096k) smaller
-than the size in the binary image header(8192k)"); reflash the 4 MB build by
-USB to recover. The module label tells them apart: `XX0H64` is 8 MB, `MFN4R8`
-is 4 MB. esptool reports it as "Detected flash size".
+- a module with **two firmware slots** (8 MB of flash) writes an uploaded file to
+  the spare slot, as before;
+- a module with **one firmware slot** (4 MB of flash) saves the uploaded file to
+  the microSD card and hands over to a small updater program
+  (`../altura_35_updater`), which installs it and restarts.
+
+Either way the owner does the same thing: FIRMWARE tab on the unit's hotspot
+page, choose the `.bin`, UPLOAD. The ready-to-flash file is in
+`../bin/v1.6.0-35-M9N`.
+
+Only a first flash of a blank board by USB depends on the flash size (the
+bootloader and partition table, and the updater on one-slot boards). Those
+files and the offsets are in `../bin/v1.6.0-35-M9N/first-flash`.
 
 - Board: CrowPanel ESP32 3.5" (QD354801 / ILI9488, 320 x 480), XPT2046 touch
 - GNSS: u-blox NEO-M9N over UART2, UBX binary (NAV-PVT / NAV-DOP / NAV-EOE)
@@ -39,4 +46,9 @@ and are not covered by the GPL.
 
 `sketch.yaml` carries the board configuration, including the exact FQBN. PSRAM
 must stay disabled — with it enabled the link fails on the IRAM limit.
+The Arduino IDE ignores `sketch.yaml`: set Flash Size 8MB and the partition
+scheme "8M with spiffs (3MB APP/1.5MB SPIFFS)" by hand; `partitions.csv` in
+this folder then supplies the table. The compiled firmware runs on one-slot
+boards as well (bench-checked 2026-12-20); the one-slot partition table is
+`../altura_35_updater/partitions.csv`.
 `CHANGELOG.md` has the full change history, newest first.

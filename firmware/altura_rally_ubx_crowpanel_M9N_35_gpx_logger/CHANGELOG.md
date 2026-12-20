@@ -2,6 +2,102 @@
 
 Newest first. Each version block lists its CHANGE and BUG FIX entries with WAS, NOW, Scope and Revert. Up to v1.0.40-M9N-35 these blocks were the comment header of `altura_rally_ubx_crowpanel_M9N_35.ino`; they were moved here unchanged in v1.0.41-M9N-35 (2026-11-26). The change sites in the code still carry version-keyed comments.
 
+## v1.6.0-35-M9N
+
+```text
+  CHANGE 1 — firmware update over Wi-Fi on 4 MB units, by way of the SD card.
+    WHY — a 4 MB unit holds one 3 MB app slot. v1.5.5 CHANGE 3 made such a unit say "USB only".
+      The card cannot be a second slot (the ESP32 runs code from its own flash), but it can hold
+      the new file while a small separate program copies it in. Plan and bench record:
+      sd-card-updater-plan.md in the project documents.
+    NEW PROGRAM — altura_35_updater (its own sketch folder), UPDATER U1, 402,960 B. Lives in a
+      "factory" partition at 0x310000. No Wi-Fi, Bluetooth, LVGL or GPS: card (VSPI, 10 MHz),
+      flash, settings, plain text on the screen through TFT_eSPI. It
+        1. checks /update/new.bin against the length and SHA-256 recorded in settings
+           (bad file: nothing is changed)
+        2. copies the running firmware to /update/old.bin and checks the copy
+        3. writes new.bin into app0; the ESP32's own image check must pass
+        4. points the bootloader at app0 and restarts.
+      A new firmware that does not confirm itself sends the bootloader back to the updater, which
+      puts old.bin back. Power lost at any point leaves the bootloader pointed at the updater,
+      and it carries on from the recorded stage.
+    LAYOUT — _gpx_logger_4mb/partitions.csv: the unused spiffs after app0 becomes
+        updater, app, factory, 0x310000, 0xE0000
+      nvs, otadata, app0 and coredump do not move. The 8 MB layout is not changed.
+    WAS (this firmware) — gpxOtaAvail() true or false; a unit without a spare slot refused the
+      upload and its page showed the USB-only line.
+    NOW — three modes, worked out once in gpxLoggerBegin():
+        second slot      two app slots (8 MB). Nothing changes.
+        card + updater   one slot and a valid image in the factory partition (4 MB with the
+                         updater). The upload is saved to /update/new.bin under gpxCardMx, with
+                         GPX logging paused as for any upload; SHA-256 is taken as it arrives.
+                         Refused before anything is touched: no card, under 8 MB free, not an
+                         ESP32 image, over 3 MB, not an Altura GPX logger image, a short card
+                         write. Then length + SHA-256 + req=1 go to NVS namespace "altupd", the
+                         bootloader is pointed at the updater, and the unit restarts.
+        USB only         one slot, no updater: the v1.5.5 behaviour.
+      gpxOtaConfirmTick(), at the 15 s confirmation: in card mode it also clears the updater's
+      stage / req, turns result 1 (written) into 10 (installed) and removes new.bin.
+      /api/status gains "otam":"slot"|"card"|"none" and "upd":<last result>; "ota" stays, true
+      for slot and card. Buffer 560 -> 600.
+      The page: with "card" the FIRMWARE tab offers the upload again with its own text (saved to
+      the card, the unit restarts twice, card in, stay switched on) and a "Last update:" line for
+      the updater's result (installed / file not usable / new firmware did not start, previous
+      put back / could not be written, previous put back / could not save the running firmware).
+    NEW FILE — sha256_small.h, a plain C SHA-256, in this folder and in the updater's. ESP32 core
+      4.0.0 does not offer <mbedtls/sha256.h> to sketches. Checked on the PC against sha256sum
+      (three files and the 55 / 56 / 64-byte padding edges, fed in 1, 63 and 4096-byte pieces).
+    /ALTURA is not touched: rides, DELETE ALL and the RIDES list never see /update.
+    Scope — gpx_logger.cpp (gpxOtaModeInit, gpxHandleStatus, gpxHandleUpdateDone,
+      gpxHandleUpdateChunk, gpxUpdDiscard, the stalled-upload branch of gpxWriterTask,
+      gpxOtaConfirmTick, gpxLoggerBegin), web/index.html (#fwCard, #fwLast, loadStatus, the upload
+      reply), web_index.h regenerated (57,608 -> 59,201 B of HTML, 22,444 -> 22,888 B gzipped),
+      sha256_small.h, _gpx_logger_4mb/partitions.csv. FIRMWARE_VERSION_BASE.
+    Revert — restore gpx_logger.cpp, web/index.html and the 4 MB partitions.csv from v1.5.5 and
+      run tools/make_web.py. A unit left with the updater in flash and the old table simply never
+      starts it.
+    TEST — bench, 4 MB unit (MAC 20:50:0d:a3:f6:a0), 32 GB SanDisk card, 2026-12-20:
+      step 0  two test sketches proved the stock bootloader: a factory partition after app0 is
+              started when selected; an image that restarts unconfirmed sends the bootloader
+              back to it; a confirmed image stays.
+      step 1  the updater against stand-in firmwares (altura_updtest_main, variants A / B / C):
+              normal update; wrong SHA-256 (refused, nothing changed); a firmware that never
+              confirms (previous one put back from the card); a restart half way through the
+              write (resumed, finished on the second try); file missing (refused). All five as
+              intended. NOT covered: power actually pulled, a card removed or failing mid-copy,
+              a failed backup.
+      page    under jsdom with a mocked unit, 8 cases (slot, none, card, card with result 10 and
+              3, v1.5.5 replies with ota true / false, a reply with no field): 8 of 8.
+      tests/test_stage.js 243 / 0 unchanged.
+      build   _gpx_logger_4mb, Arduino IDE 2.3.11, core esp32 4.0.0, Flash Size 4MB + Huge APP
+              set by hand: 2,718,816 B (86 % of 3,145,728).
+      build   _gpx_logger, same IDE and core, Flash Size 8MB + "8M with spiffs" set by hand:
+              2,718,832 B. This is the published file, altura-35-M9N-v1.6.0.bin.
+      units   2026-12-20, from the FIRMWARE page over the unit's own hotspot, filmed:
+        4 MB  real upload of the 4 MB build: 2.72 MB saved to the card in about 19 s, checked
+              and the running firmware saved in about 13 s, written in about 11 s, back on the
+              main screen about 50 s after OK. Page afterwards: "Last update: installed."
+        4 MB  a ride file (.gpx) chosen by mistake: refused, "nothing installed", unit carried on.
+        4 MB  power pulled at about 55 % of INSTALLING NEW FIRMWARE: with power back the unit
+              started the updater by itself, checked the file, skipped the save (already on the
+              card), wrote again from the start and came up on the new firmware about 20 s
+              later. Page afterwards: "Last update: installed."
+        8 MB  real upload of the 8 MB build: the second-slot path as before v1.6.0, no updater
+              screen, Slot app0 -> app1. Power pulled once on this unit as well; it came back
+              on v1.6.0.
+        ONE FILE FOR BOTH — the 8 MB build was then uploaded to the 4 MB unit through the card
+              path and installed ("Last update: installed."). The firmware works out its update
+              mode when it starts, so the same .bin serves every 3.5" unit; only the files for
+              a first flash by USB (bootloader, partition table, and the updater on 4 MB boards)
+              depend on the flash size. The two compiled files are not byte-identical (the
+              header's flash-size byte, and 16 B of length), which is why this was settled on
+              the unit and not by comparing files.
+      CONDITION, not a test: the card stays in the unit. A card removed or failing during an
+              install is not tested, by decision (2026-12-20). Also not run: a file over 3 MB,
+              a failed backup, the wrong-file case on the 8 MB unit, and the master and
+              simulator builds of this version.
+```
+
 ## v1.5.5-35-M9N
 
 ```text

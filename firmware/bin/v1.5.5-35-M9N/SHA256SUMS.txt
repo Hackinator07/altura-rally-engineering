@@ -1,6 +1,0 @@
-70b01ba160d3586e500589fb54e259161fe56ff07f0599862c97caa4992fade4  altura-35-M9N-v1.5.5-4MB-bootloader.bin
-aaae2888c5a6a348004b5b436f47abb25ae32e72d9003902955a998eda723edd  altura-35-M9N-v1.5.5-4MB-partitions.bin
-fd0c96d650c67126f8ec58bb228facac62ed56f4bc7e42767f0a126074ca7896  altura-35-M9N-v1.5.5-4MB.bin
-2ee8bbd7ff089bb9511c5c766012c0a3dc7edbad021b334a1def74f5cea9e75b  altura-35-M9N-v1.5.5-8MB-bootloader.bin
-e8785be76da37fe969c989688231b354011f108a630303bbb2b65ed7bd0d33fa  altura-35-M9N-v1.5.5-8MB-partitions.bin
-2cb2ff7d6f65d0b5816465a17e8e5d13966ad179d6aaa1d257a752e96726aa5b  altura-35-M9N-v1.5.5-8MB.bin

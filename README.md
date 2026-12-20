@@ -58,7 +58,8 @@ The source for both shipping builds is in [`firmware/`](firmware/).
 
 | Build | Version | Unit |
 |---|---|---|
-| [`altura_rally_ubx_crowpanel_M9N_35_gpx_logger`](firmware/altura_rally_ubx_crowpanel_M9N_35_gpx_logger) | v1.1.9-M9N-35-GPX | 3.5" co-driver |
+| [`altura_rally_ubx_crowpanel_M9N_35_gpx_logger`](firmware/altura_rally_ubx_crowpanel_M9N_35_gpx_logger) | v1.6.0-35-M9N-GPX | 3.5" co-driver, all units |
+| [`altura_35_updater`](firmware/altura_35_updater) | U1 | 3.5" SD-card updater for one-slot units |
 | [`altura_driver_display_4_3_M9N`](firmware/altura_driver_display_4_3_M9N) | v1.0.30-DD43-M9N | 4.3" driver display |
 
 Each folder carries its full source, the generated font arrays, `build_opt.h`, `partitions.csv`, `sketch.yaml` with the exact FQBN, `OFL.txt`, `FONTS.md` and a `CHANGELOG.md` with the complete change history, newest first.

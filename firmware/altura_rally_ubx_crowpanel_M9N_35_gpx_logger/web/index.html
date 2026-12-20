@@ -100,6 +100,11 @@ progress{width:100%;height:16px;margin-top:8px}
 It is written to the spare slot; the unit restarts into it and keeps it once it has run for 15 s. If the new firmware fails
 before that, the unit goes back to the one running now. Do this parked.</p>
 <p class="msg" id="fwUsb" style="display:none">This unit has one firmware slot, so it cannot be updated over Wi-Fi. Update it by USB.</p><!-- v1.5.5-35-M9N CHANGE 3 -->
+<p class="msg" id="fwCard" style="display:none">Choose an Altura firmware file (.bin) for this unit &mdash; a 35-M9N-GPX build, matching the one shown above.
+It is saved to the card first. The unit then restarts, installs it (about a minute, the screen says so) and restarts again;
+it keeps the new firmware once that has run for 15 s. If the new firmware fails before that, the unit puts the one running now back from the card.
+The card must stay in and the unit must stay switched on. Do this parked.</p><!-- v1.6.0-35-M9N CHANGE 1 -->
+<p class="msg" id="fwLast" style="display:none"></p><!-- v1.6.0-35-M9N CHANGE 1 -->
 <input type="file" id="fwFile" accept=".bin"><p id="fwGoP"><button class="btn" id="fwGo" disabled>UPLOAD</button></p>
 <progress id="fwProg" max="100" value="0" style="display:none"></progress><div class="msg" id="fwMsg"></div></div></section>
 </main>
@@ -131,8 +136,10 @@ document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{document.query
 /* ---------- status ---------- */
 async function loadStatus(){try{ST=await (await api("/api/status")).json();}catch(e){$("#stCard").innerHTML='<div class="err">'+e.message+"</div>";return}
  $("#ver").textContent=ST.ver;$("#fwVer").textContent=ST.ver;$("#fwPart").textContent=ST.part+(ST.pending?" (not confirmed yet)":"");recName=ST.file||"";
- {const u=ST.ota===false;/* v1.5.5-35-M9N CHANGE 3 - no spare slot (4 MB unit): no upload offered. Older firmware sends no "ota": treated as true */
-  $("#fwHelp").style.display=u?"none":"";$("#fwFile").style.display=u?"none":"";$("#fwGoP").style.display=u?"none":"";$("#fwUsb").style.display=u?"":"none"}
+ {const u=ST.ota===false,c=!u&&ST.otam=="card";/* v1.5.5-35-M9N CHANGE 3 - no spare slot (4 MB unit): no upload offered. Older firmware sends no "ota": treated as true. v1.6.0-35-M9N CHANGE 1 - otam "card": the upload is offered again, with its own text */
+  $("#fwHelp").style.display=(u||c)?"none":"";$("#fwCard").style.display=c?"":"none";$("#fwFile").style.display=u?"none":"";$("#fwGoP").style.display=u?"none":"";$("#fwUsb").style.display=u?"":"none";
+  const L={1:"Last update: installed, waiting for the new firmware to confirm itself.",2:"Last update: the file on the card could not be used. Nothing was changed.",3:"Last update: the new firmware did not start properly, so the previous one was put back.",4:"Last update: the new firmware could not be written, so the previous one was put back.",5:"Last update: the running firmware could not be saved to the card, so nothing was changed.",10:"Last update: installed."},t=c?L[ST.upd]:"";
+  $("#fwLast").textContent=t||"";$("#fwLast").style.display=t?"":"none"}
  const rows=[["Logger",ST.log],["File",ST.file||"-"],["Points in file",ST.pts],["Card",ST.sd?ST.card_free_mb+" MB free of "+ST.card_mb+" MB":"no card"],
   ["Logging",ST.full?"off: card full (delete rides)":ST.logon===false?"off":"on"], /* v1.0.88-M9N-35 CHANGE 3 */["Dropped / write errors",ST.drops+" / "+ST.errs],["Devices on hotspot",ST.clients],["Up",fmtDur(ST.up)],["RAM free (lowest)",(ST.free/1024).toFixed(1)+" kB ("+(ST.min/1024).toFixed(1)+" kB)"],["Units",spdU()]];
  const c=$("#stCard");c.innerHTML="";for(const[k,v]of rows)c.append(el("div",{class:"row"},el("span",{},k),el("span",{},String(v))));
@@ -500,7 +507,7 @@ $("#fwFile").onchange=()=>{$("#fwGo").disabled=!$("#fwFile").files.length};
 $("#fwGo").onclick=()=>{const f=$("#fwFile").files[0];if(!f)return;if(!confirm("Install "+f.name+" ("+fmtSize(f.size)+")? Do this parked: the unit restarts."))return;
  const fd=new FormData();fd.append("fw",f,f.name);const x=new XMLHttpRequest();$("#fwProg").style.display="block";$("#fwGo").disabled=true;$("#fwMsg").textContent="Uploading...";
  x.upload.onprogress=e=>{if(e.lengthComputable)$("#fwProg").value=e.loaded/e.total*100};
- x.onload=()=>{$("#fwMsg").textContent=x.status==200?"Installed. The unit is restarting with its hotspot off; switch the hotspot on from the unit's MENU, join it again and check the version." /* v1.1.26-M9N-35 CHANGE 1 */:"Failed: "+x.responseText;$("#fwGo").disabled=false};
+ x.onload=()=>{$("#fwMsg").textContent=x.status==200?ST.otam=="card"?"Saved to the card. The unit is installing it now and restarts twice: leave it switched on with the card in, about a minute. Then switch the hotspot on from the unit's MENU, join it again and check the version." /* v1.6.0-35-M9N CHANGE 1 */:"Installed. The unit is restarting with its hotspot off; switch the hotspot on from the unit's MENU, join it again and check the version." /* v1.1.26-M9N-35 CHANGE 1 */:"Failed: "+x.responseText;$("#fwGo").disabled=false};
  x.onerror=()=>{$("#fwMsg").textContent="Connection lost during the upload.";$("#fwGo").disabled=false};x.open("POST","/update");x.setRequestHeader("X-Altura","1");x.send(fd)}; /* v1.0.88-M9N-35 CHANGE 5 */
 loadStatus().then(route); /* v1.0.90-M9N-35 CHANGE 5 — a ride in the URL opens after the units are known */
 setInterval(()=>{if($("#st").classList.contains("on"))loadStatus()},5000);
