@@ -68,7 +68,9 @@ typedef struct {
   const acc_set_t *set;
   acc_phase_t phase;
   bool have_prev, standing, fit_done;
-  uint32_t prev_ms, stand_since_ms, last_rest_ms, p1_ms;
+  uint32_t prev_ms, stand_since_ms, last_rest_ms, p1_ms; /* v1.5.5-35-M9N BUG FIX 1 — stand_last_ms
+       removed: it existed only to serve the clamp base that truncated every launch. Do not add a
+       tracker of the standing line back here; see clamp_base() in accel_timer.c. */
   float prev_kmh, p1_kmh;
   double t0_ms;
   uint16_t fit_n; double fit_t, fit_v, fit_tt, fit_tv; /* start-line fit, t relative to p1_ms */

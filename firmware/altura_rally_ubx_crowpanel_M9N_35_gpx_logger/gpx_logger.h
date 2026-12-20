@@ -6,6 +6,9 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include <stddef.h>
+#include <freertos/FreeRTOS.h> /* v1.1.16-M9N-35 CHANGE 1 — TaskHandle_t for gpxLoggerTaskHandles(); this header
+                                  is included before Arduino.h in gpx_logger.cpp, so it brings its own */
+#include <freertos/task.h>     /* v1.1.16-M9N-35 CHANGE 1 */
 
 #ifdef ALTURA_GPX_LOGGER
 /* Call once at the end of setup(), after the UI is built: mounts the card, starts the hotspot and
@@ -13,6 +16,14 @@
 void gpxLoggerBegin(const char *creator); /* creator = the GPX creator attribute, e.g. "Altura v1.0.48-M9N-35-GPX" */
 /* One "[GPX] <tag> | int free ..." line on Serial (v1.0.45-M9N-35 CHANGE 1 — setup() trace). */
 void gpxHeapTrace(const char *tag);
+#ifdef ALTURA_MEMDIAG
+void alturaMemCycStart(void); /* v1.1.31-M9N-35 CHANGE 2 — defined in the .ino; started by the "X" command */
+#endif
+/* v1.1.16-M9N-35 CHANGE 1 — handles for the stack high-water figures on the 10 s [GPX] line. The sketch calls
+   this once from setup() after creating gpsTask: GPS and FLUSH as captured at creation (FLUSH may be NULL when
+   the DMA fallback is in use — printed as 0), loopTask via xTaskGetCurrentTaskHandle() (setup() runs in it).
+   GPXWEB and GPXWR are captured inside gpx_logger.cpp. */
+void gpxLoggerTaskHandles(TaskHandle_t gps, TaskHandle_t flush, TaskHandle_t loopTask);
 /* Hotspot on/off (v1.0.46-M9N-35 CHANGE 2). On: BLE shut down, AP + web server up. Off: saves the setting off and
    restarts the unit (v1.0.50-M9N-35 CHANGE 2: Wi-Fi keeps ~19 KB after it is stopped); does not return. */
 void gpxHotspotSet(bool on);
@@ -24,6 +35,8 @@ bool gpxLinkMuted(void);
 /* Provided by the sketch (.ino): full BLE shutdown / restart. */
 void gpxBleOff(void);
 void gpxBleOn(void);
+/* Provided by the sketch: full-screen RESTARTING panel, painted before ESP.restart(). (v1.1.22-M9N-35 CHANGE 1) */
+void gpxRestartShield(void);
 /* v1.0.92-M9N-35 CHANGE 5 — gpxWifiSettingSave() removed with NVS "wifi_on" (nothing read it). */
 /* Provided by the sketch: swap to the smaller hotspot draw buffer. (v1.0.54-M9N-35 CHANGE 1) */
 void gpxDrawBufSmall(void);
@@ -32,13 +45,21 @@ const char *gpxScreenName(void);
 /* ---- phase 2: GPX logger (v1.0.48-M9N-35 CHANGE 1) ---- */
 /* One accepted GPS fix from gpsTask (core 0). lat/lon 1e-7 deg; speed km/h; distances km; utc from the
    PVT date/time and nano (-1e9..1e9, see gpx_utc_from_pvt). Decides, formats and queues the point; never touches the card. */
-void gpxLoggerFix(int32_t lat_e7, int32_t lon_e7, float alt_m, float spd_kmh, float hdg_deg, uint8_t sats, float hdop,
+void gpxLoggerFix(int32_t lat_e7, int32_t lon_e7, float alt_m, float spd_kmh, float hdg_deg, float hdgacc_deg, uint8_t sats, float hdop,
                   float sacc_kmh, uint16_t year, uint8_t mon, uint8_t day, uint8_t hh, uint8_t mm, uint8_t ss, int32_t nano,
-                  double trip_km, double total_km, uint32_t now_ms); /* v1.0.64-M9N-35 CHANGE 1 — sacc_kmh added */
+                  double trip_km, double total_km, uint32_t now_ms); /* v1.0.64-M9N-35 CHANGE 1 — sacc_kmh added; v1.1.14-M9N-35 CHANGE 2 — hdgacc_deg added */
 /* Close the current file (next point opens a new one): called on TOTAL reset and factory reset. */
 void gpxLoggerNewFile(void);
 /* v1.0.64-M9N-35 CHANGE 6 — TRIP was zeroed: new segment, first point marked (stage start). */
 void gpxLoggerTripMark(void);
+/* v1.5.5-35-M9N CHANGE 1 — stage marks, written into the track as <altura:mk> (gpx_marks.h).
+   gpxLoggerGate(): once per epoch in which the sketch evaluates its MIN SPEED motion gate, BEFORE
+   that epoch's gpxLoggerFix(), from the same task. gpxLoggerSwStart(): StageTrigger went
+   ARMED -> RUNNING on this epoch, same task, same rule. gpxLoggerSwPause(): StageTrigger was
+   paused with this elapsed time on the pill; any task. All three only set a flag. */
+void gpxLoggerGate(bool moving);
+void gpxLoggerSwStart(void);
+void gpxLoggerSwPause(uint32_t elapsed_ms);
 /* v1.0.64-M9N-35 CHANGE 2 — logging on/off; off and locked without a card, back on by itself when one returns. */
 void gpxLoggingSet(bool on);
 bool gpxLoggingOn(void);
@@ -61,7 +82,7 @@ typedef struct {
 /* Every GPS epoch from gpsTask: GNSS time of week (ms), speed km/h, fix good enough to time, rate Hz, altitude. */
 void gpxAccelFeed(uint32_t itow, float kmh, bool ok, float rate_hz, float alt_m, bool alt_ok,
                   uint16_t year, uint8_t mon, uint8_t day, uint8_t hh, uint8_t mm, uint8_t ss, int32_t nano);
-void gpxAccelSetUnit(bool kmh);   /* mph or km/h target set; applied on the next epoch */
+void gpxAccelSetUnit(bool kmh);   /* mph or km/h target set; applied on the next epoch (v1.1.27-M9N-35 CHANGE 2: gpxAccelView() shows it at once) */
 void gpxAccelView(gpx_acc_view_t *v);
 void gpxAccelClearBest(void);
 /* v1.0.91-M9N-35 CHANGE 3 — the runs finished since power-on, newest first (for the TIMER screen's list). */
@@ -72,6 +93,7 @@ typedef struct {
   float vmax_kmh;
 } gpx_acc_run_t;
 uint8_t gpxAccelRecent(gpx_acc_run_t *out, uint8_t max);
+const char *gpxAccelLabel(bool mph, uint8_t i); /* v1.1.27-M9N-35 CHANGE 1 — target label in the mph or km/h set */
 /* Provided by the sketch: print the crash record on Serial (the B command). (v1.0.91-M9N-35 CHANGE 2) */
 void gpxCrashPrint(void);
 /* ---- phases 5-7 (v1.0.50-M9N-35 CHANGE 1): phone page, files, firmware upload, restart log ---- */

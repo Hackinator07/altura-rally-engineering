@@ -19,6 +19,15 @@ typedef struct {
   double trip_km, total_km;
   gpx_utc_t t;
   uint8_t kind; /* v1.0.64-M9N-35 CHANGE 1 — GPX_KIND_*, written as the GPX 1.1 <type> element */
+  float hdgacc_deg; /* v1.1.14-M9N-35 CHANGE 2 — NAV-PVT headAcc, deg; written as <altura:hdg_acc>. Last in the
+                       struct so the positional initialisers in tests/test_gpx.c keep their meaning. */
+  /* v1.5.5-35-M9N CHANGE 1 — stage mark carried by this point, GPX_MK_* (see gpx_marks.h), written as
+     <altura:mk>. After hdgacc_deg for the same reason hdgacc_deg is after kind: the positional
+     initialisers in tests/test_gpx.c keep their meaning and only gain three values at the end.
+     A point built field by field (gpxLoggerFix) MUST set mk itself — it is not zero on the stack. */
+  uint8_t mk;
+  gpx_utc_t mk_t;  /* GPX_MK_GO, GPX_MK_SW0: the instant */
+  uint32_t mk_ms;  /* GPX_MK_SW1: elapsed milliseconds */
 } gpx_point_t;
 
 #define GPX_KIND_NONE 0u
@@ -27,10 +36,22 @@ typedef struct {
 #define GPX_KIND_GAP 3u   /* v1.1.2-M9N-35 CHANGE 1 — first point after a break that spans unobserved
                              movement: a fix gap or a jump run, not a stop */
 
+/* v1.5.5-35-M9N CHANGE 1 — stage marks. One per point at most; gpx_marks.h has the why. */
+#define GPX_MK_NONE 0u
+#define GPX_MK_GO 1u   /* the car passed the MIN SPEED gate after standing; mk_t = UTC of that fix */
+#define GPX_MK_SW0 2u  /* StageTrigger started; mk_t = UTC of the fix it started on */
+#define GPX_MK_SW1 3u  /* StageTrigger paused; mk_ms = the elapsed time the pill froze on */
+#define GPX_MK_MAX 56  /* bytes for the formatted field; the longest is 51, pinned by tests/test_gpx.c */
+
 #define GPX_TAIL "</trkseg></trk></gpx>\n"
 #define GPX_TAIL_LEN (sizeof(GPX_TAIL) - 1)
 #define GPX_SEGBREAK "</trkseg><trkseg>\n"
-#define GPX_POINT_MAX 448 /* v1.0.57-M9N-35 CHANGE 4 — was 384; a point is ~330-380 bytes (Garmin extension); room for the segment break in front */
+#define GPX_POINT_MAX 512 /* v1.0.57-M9N-35 CHANGE 4 — was 384; a point is ~330-380 bytes (Garmin extension); room for the segment break in front.
+                             v1.1.14-M9N-35 CHANGE 2 — was 448. <altura:hdg_acc> adds up to 40 B: measured worst case (both hemispheres,
+                             six-figure odometer, 99 sats, <type>, widest headAcc) is 432 B, which left 16 B under 448 and gpxLoggerFix
+                             drops an oversized point silently. Two of these live on the gpsTask stack at once in the launch path: +128 B.
+                             v1.5.5-35-M9N CHANGE 1 — unchanged at 512. A stage mark adds at most 51 B, so the worst case is 483 B and
+                             501 B with a segment break in front. That is 11 B of room: a SECOND field on one point does not fit. */
 
 /* UTC from NAV-PVT fields: u-blox rounds hh:mm:ss to the nearest second and gives nano in
    -1e9..1e9; a negative nano means the true time is before the reported second. Borrows through

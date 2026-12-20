@@ -16,6 +16,7 @@
 #include <esp_mac.h> /* v1.0.47-M9N-35 CHANGE 1 — eFuse MAC for the SSID (WiFi.macAddress() is 00.. before Wi-Fi init) */
 #include "gpx_decide.h" /* v1.0.48-M9N-35 CHANGE 1 */
 #include "gpx_format.h"
+#include "gpx_marks.h" /* v1.5.5-35-M9N CHANGE 1 */
 #include "accel_timer.h" /* v1.0.49-M9N-35 CHANGE 1 */
 #include <Preferences.h>
 #include <Update.h>       /* v1.0.50-M9N-35 CHANGE 1 */
@@ -34,6 +35,13 @@
 #define GPX_WIFI_MIN_FREE 60000 /* v1.0.44-M9N-35 CHANGE 1 — below this the hotspot is not started */
 #define GPX_WEB_TASK_STACK 5120 /* v1.0.60-M9N-35 CHANGE 1 — back to 5120: 1,108 B spare at 4096 on v1.0.59 (aim 2 KB); v1.0.54-M9N-35 CHANGE 2 — was 5120; v1.0.47-M9N-35 CHANGE 1 — was 8192 */
 static TaskHandle_t gpxWebTaskH = NULL; /* v1.0.54-M9N-35 CHANGE 2 — stack high-water mark on the [GPX] line */
+/* v1.1.16-M9N-35 CHANGE 1 — the other four gauges (memory assessment roadmap step 1): GPXWR kept at creation,
+   GPS / FLUSH / loopTask passed in by the sketch via gpxLoggerTaskHandles(). Read once per 10 s line only. */
+static TaskHandle_t gpxWriterTaskH = NULL, gpxExtGpsH = NULL, gpxExtFlushH = NULL, gpxExtLoopH = NULL;
+static unsigned long gpxStackLeft(TaskHandle_t h) { return (unsigned long)(h ? uxTaskGetStackHighWaterMark(h) : 0); }
+void gpxLoggerTaskHandles(TaskHandle_t gps, TaskHandle_t flush, TaskHandle_t loopTask) {
+  gpxExtGpsH = gps; gpxExtFlushH = flush; gpxExtLoopH = loopTask; /* v1.1.16-M9N-35 CHANGE 1 */
+}
 #define GPX_WEB_TASK_PRIO 1
 #define GPX_WEB_TASK_CORE 0
 /* v1.0.53-M9N-35 CHANGE 2 — Wi-Fi driver buffer cap. The core inits the driver with 32 dynamic RX + 32 dynamic TX
@@ -90,6 +98,23 @@ static bool gpxFileOpen = false, gpxStemSet = false, gpxFirstPointInFile = true;
 static uint32_t gpxTailPos = 0;
 static char gpxStem[20] = "", gpxPath[40] = "";
 static volatile bool gpxNewFileReq = false;
+/* v1.5.4-35-M9N BUG FIX 3 — the TRIP-reset mark is a request now, not a direct write. The UI task
+   called gpx_decide_mark_trip() straight from clearInt_cb(), setting trip_pending / seg_pending in
+   gpxDec while gpsTask was inside gpx_decide() reading and clearing those same two flags. A reset
+   landing in that window had its mark dropped, so the first point of the new stage lost its TRIP0
+   type. The odometer, the new file and the track itself were never affected. gpsTask now consumes
+   the request itself, at the top of gpxLoggerFix(), where nothing else is touching gpxDec. */
+static volatile bool gpxTripMarkReq = false;
+/* v1.5.5-35-M9N CHANGE 1 — stage marks (gpx_marks.h). gpxMarks is touched only by the task that
+   calls gpxLoggerFix(). The requests are raised elsewhere and consumed at the top of that call, the
+   pattern gpxTripMarkReq set: gpxGateReq and gpxSwStartReq by the same task earlier in the same
+   epoch (the sketch's motion gate runs before it hands the fix over), gpxSwPauseReq and
+   gpxMarksNewFileReq by the UI task. Each is one naturally aligned scalar; gpxSwPauseMs is written
+   before its flag and read after it. */
+static gpx_marks_t gpxMarks;
+static volatile uint8_t gpxGateReq = 0; /* 0 the gate was not evaluated this epoch, 1 false, 2 true */
+static volatile bool gpxSwStartReq = false, gpxSwPauseReq = false, gpxMarksNewFileReq = false;
+static volatile uint32_t gpxSwPauseMs = 0;
 static volatile uint8_t gpxState = GPX_ST_NOCARD;
 static uint32_t gpxFilePoints = 0, gpxFlushCount = 0, gpxWriteErrs = 0, gpxNoTime = 0, gpxLastFlushMs = 0, gpxDrops = 0;
 static char gpxCreator[48] = "Altura";
@@ -179,8 +204,12 @@ static volatile bool gpxCardReq = true;  /* v1.0.57-M9N-35 CHANGE 2 — writer r
 static volatile uint32_t gpxCardTotMb = 0;
 /* v1.0.58-M9N-35 CHANGE 4 — last web request (set in each handler) and the note of the lowest heap point */
 static char gpxLastUri[48] = "-";
+/* v1.1.13-M9N-35 CHANGE 1 — bumped by GPX_URI(), i.e. once per dispatched handler. The web trace
+   gates on this changing rather than on the heap having moved. Written and read on the web task
+   only (handlers run inside gpxWeb.handleClient()), so it needs no volatile and no lock. */
+static uint32_t gpxUriSeq = 0;
 static char gpxLowNote[120] = "";
-#define GPX_URI() do { String u_ = gpxWeb.uri(); if (gpxWeb.hasArg("f")) u_ += "?f=" + gpxWeb.arg("f"); snprintf(gpxLastUri, sizeof gpxLastUri, "%s", u_.c_str()); } while (0)
+#define GPX_URI() do { String u_ = gpxWeb.uri(); if (gpxWeb.hasArg("f")) u_ += "?f=" + gpxWeb.arg("f"); snprintf(gpxLastUri, sizeof gpxLastUri, "%s", u_.c_str()); gpxUriSeq++; /* v1.1.13-M9N-35 CHANGE 1 */ } while (0)
 
 static WebServer gpxWeb(80);
 static volatile bool gpxSdMounted = false; /* v1.0.57-M9N-35 CHANGE 1 — volatile: gpxSdRetry() mounts from the loop task */
@@ -202,10 +231,27 @@ static void gpxWebTask(void *) {
   for (;;) {
     if (gpxApUp) {
       uint32_t before = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT); /* v1.0.53-M9N-35 CHANGE 2 — bench trace */
+      uint32_t seq0 = gpxUriSeq; /* v1.1.13-M9N-35 CHANGE 1 */
       gpxWeb.handleClient();
       uint32_t after = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-      if ((before > after ? before - after : after - before) >= 512) /* the heap moved: a request was handled in this call */
-        Serial.printf("[WEB] last %s | free before %lu after %lu min %lu\n", gpxWeb.uri().c_str(), (unsigned long)before, (unsigned long)after,
+      /* v1.1.13-M9N-35 CHANGE 1 — gate on a handler having actually run, was a >= 512 B heap move.
+         handleClient() is a state machine and the task calls it every 2 ms, so one HTTP request
+         spans several calls: accept, read, dispatch, close. Only the dispatch updates gpxLastUri,
+         so the teardown and next-accept calls were reprinting whichever endpoint ran last whenever
+         they happened to move 512 B. That inflated the final request of each cycle and left the
+         ones before it correct, which is why the 2026-12-09 trace showed /api/log three times as
+         often as /api/status when the page requests them 1:1 (web/index.html loadStatus, one
+         setInterval at 5000 ms). The sequence number is exact where the heap delta was a proxy. */
+      if (gpxUriSeq != seq0)
+        /* v1.1.12-M9N-35 CHANGE 1 — gpxLastUri, was gpxWeb.uri(). This runs after handleClient()
+           has returned, and core 4.0.0's WebServer::_handleRequest() ends with _currentUri = "",
+           so uri() was always empty here and this line has never once named an endpoint. It read
+           "[WEB] last  | free before ..." for its whole life, which is what the 2026-12-07 soak
+           log shows on all 83,000-odd lines. gpxLastUri is captured by GPX_URI() inside each
+           handler, before that clear, which is why the web UI's "lowest at:" line does report a
+           real URI. All nine registered handlers call GPX_URI(). The onNotFound lambda does not,
+           so a 404 prints whichever URI came before it rather than the one that 404ed. */
+        Serial.printf("[WEB] last %s | free before %lu after %lu min %lu\n", gpxLastUri, (unsigned long)before, (unsigned long)after,
                       (unsigned long)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
     }
     vTaskDelay(pdMS_TO_TICKS(2));
@@ -258,7 +304,7 @@ void gpxLoggerBegin(const char *creator) {
   gpxCardWatchAt = millis();
   gpxPassLoad(false); /* v1.0.57-M9N-35 CHANGE 5 */
   /* v1.0.48-M9N-35 CHANGE 1; v1.0.49-M9N-35 CHANGE 1 — created without a card too (timer best times go to NVS) */
-  xTaskCreatePinnedToCore(gpxWriterTask, "GPXWR", GPX_WRITER_STACK, NULL, GPX_WRITER_PRIO, NULL, GPX_WRITER_CORE);
+  xTaskCreatePinnedToCore(gpxWriterTask, "GPXWR", GPX_WRITER_STACK, NULL, GPX_WRITER_PRIO, &gpxWriterTaskH, GPX_WRITER_CORE); /* v1.1.16-M9N-35 CHANGE 1 — handle kept */
   gpxHeap("writer task");
 
   /* v1.0.49-M9N-35 CHANGE 2 — the hotspot is no longer started here: the sketch restores the WI-FI screen setting */
@@ -331,6 +377,21 @@ static void gpxHandleIndex() {
   gpxWeb.send_P(200, "text/html", (const char *)WEB_INDEX_GZ, WEB_INDEX_GZ_LEN);
 }
 
+/* v1.5.5-35-M9N CHANGE 3 — is there a second app slot to update into? Units with 4 MB of flash (same board, a
+   different ESP32-WROVER-B module; found 2026-12-19) take the _gpx_logger_4mb layout, which has one. Asking for the
+   "next update partition" is not enough: with a single OTA slot esp_ota_get_next_update_partition() wraps round and
+   hands back the slot that is running, and the Update library would then erase and write the firmware that is
+   executing. So: a next slot must exist AND must not be the running one. Read once; the table cannot change. */
+static bool gpxOtaAvail(void) {
+  static int8_t a = -1;
+  if (a < 0) {
+    const esp_partition_t *run = esp_ota_get_running_partition();
+    const esp_partition_t *nxt = esp_ota_get_next_update_partition(NULL);
+    a = (run && nxt && nxt->address != run->address) ? 1 : 0;
+  }
+  return a == 1;
+}
+
 static void gpxHandleStatus() {
   GPX_URI(); /* v1.0.58-M9N-35 CHANGE 4 */
   char st[16];
@@ -342,14 +403,15 @@ static void gpxHandleStatus() {
   char b[560];
   snprintf(b, sizeof b,
            "{\"ver\":\"%s\",\"up\":%lu,\"free\":%lu,\"min\":%lu,\"sd\":%s,\"card_mb\":%llu,\"card_free_mb\":%llu,"
-           "\"log\":\"%s\",\"file\":\"%s\",\"pts\":%lu,\"drops\":%lu,\"errs\":%lu,\"clients\":%u,\"unit\":\"%s\",\"part\":\"%s\",\"pending\":%s,\"logon\":%s,\"full\":%s}", /* v1.0.88-M9N-35 CHANGE 3 — full */
+           "\"log\":\"%s\",\"file\":\"%s\",\"pts\":%lu,\"drops\":%lu,\"errs\":%lu,\"clients\":%u,\"unit\":\"%s\",\"part\":\"%s\",\"pending\":%s,\"logon\":%s,\"full\":%s,\"ota\":%s}", /* v1.0.88-M9N-35 CHANGE 3 — full; v1.5.5-35-M9N CHANGE 3 — ota */
            gpxCreator, (unsigned long)(millis() / 1000u),
            (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
            (unsigned long)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
            gpxSdMounted ? "true" : "false", (unsigned long long)cardMb, (unsigned long long)gpxCardFreeMb,
            st, gpxFileOpen ? gpxPath : "", (unsigned long)(gpxFilePoints + gpxPend.points), (unsigned long)gpxDrops,
            (unsigned long)gpxWriteErrs, (unsigned)WiFi.softAPgetStationNum(), gpxUnitKmh ? "kmh" : "mph",
-           run ? run->label : "?", pending ? "true" : "false", gpxLogOn ? "true" : "false", gpxCardFull ? "true" : "false"); /* v1.0.64-M9N-35 CHANGE 2 */
+           run ? run->label : "?", pending ? "true" : "false", gpxLogOn ? "true" : "false", gpxCardFull ? "true" : "false", /* v1.0.64-M9N-35 CHANGE 2 */
+           gpxOtaAvail() ? "true" : "false"); /* v1.5.5-35-M9N CHANGE 3 */
   gpxWeb.send(200, "application/json", b);
 }
 
@@ -390,14 +452,20 @@ static void gpxHandleFiles() {
   gpxWeb.send(200, "application/json", "");
   char b[112];
   gpxListLen = 0;
-  snprintf(b, sizeof b, "{\"rec\":\"%s\",\"files\":[", gpxFileOpen ? gpxPath : "");
+  /* v1.3.1-35-M9N CHANGE 1 — logon added. "rec" names the OPEN file and says nothing about whether
+     logging is on; gpxLoggingSet(false) clears gpxLogOn but deliberately leaves the file open, so the
+     RIDES tab went on badging it REC after LOGGING was switched off. The status payload already
+     carried logon and the STATUS tab already read it; this puts it on /api/files too so the rides
+     list does not depend on a status poll having landed first. */
+  snprintf(b, sizeof b, "{\"rec\":\"%s\",\"logon\":%s,\"files\":[",
+           gpxFileOpen ? gpxPath : "", gpxLogOn ? "true" : "false");
   gpxListPut(b);
   if (gpxSdMounted) {
     uint16_t sent = 0;
     bool first = true, more = true;
     while (more && sent < GPX_LIST_MAX) {
       gpxListFlush(); /* buffer empty before the lock: a whole batch is guaranteed to fit */
-      uint16_t seen = 0, added = 0;
+      uint16_t seen = 0, added = 0, taken = 0; /* v1.1.28-M9N-35 BUG FIX 2 — taken: listed or left out, for paging */
       more = false;
       xSemaphoreTake(gpxCardMx, portMAX_DELAY);
       DIR *dir = opendir(GPX_MNT GPX_DIR);
@@ -406,7 +474,20 @@ static void gpxHandleFiles() {
         while ((e = readdir(dir)) != NULL) {
           if (e->d_type == DT_DIR) continue;
           if (seen++ < sent) continue; /* emitted by an earlier batch */
-          if (added == GPX_LIST_BATCH) { more = true; break; }
+          if (taken == GPX_LIST_BATCH) { more = true; break; } /* v1.1.28-M9N-35 BUG FIX 2 — was added */
+          taken++;
+          /* v1.1.28-M9N-35 BUG FIX 2 — a name that cannot go into the JSON as it is (a quote, a backslash,
+             a control character) or would not fit the 112-byte entry is left out. Before, it was written
+             raw: the list stopped parsing and RIDES and RUNS showed nothing. The unit's own names are short
+             and plain, and /dl and /api/del accept only such names (gpxNameOk), so nothing usable is lost.
+             The length limit also keeps a whole batch inside gpxListBuf, so nothing is sent with the card
+             locked (v1.0.74-M9N-35 BUG FIX 1). */
+          {
+            bool plain = true; size_t nl = 0;
+            for (const char *q = e->d_name; *q; q++, nl++)
+              if (*q == '"' || *q == '\\' || (unsigned char)*q < 0x20) plain = false;
+            if (!plain || nl > 72) { Serial.printf("[GPX] files: left out an unlistable name (%u chars)\n", (unsigned)nl); continue; }
+          }
           char path[80];
           struct stat st;
           snprintf(path, sizeof path, GPX_MNT GPX_DIR "/%s", e->d_name);
@@ -419,8 +500,8 @@ static void gpxHandleFiles() {
         closedir(dir);
       }
       xSemaphoreGive(gpxCardMx);
-      sent = (uint16_t)(sent + added);
-      if (!added) break;
+      sent = (uint16_t)(sent + taken); /* v1.1.28-M9N-35 BUG FIX 2 — was added: a left-out name would be met again */
+      if (!taken) break;
       vTaskDelay(1); /* BUG FIX 2 — one tick to core 0 between batches */
     }
   }
@@ -556,6 +637,13 @@ static uint16_t gpxRemoveAll(const char *dir, bool (*drop)(const char *name, con
     for (int i = 0; i < found; i++)
       if (gpxRemoveGuarded(gpxRmNames[i], NULL)) { n++; done++; }
     if (!done) break; /* nothing removable left: stop rather than rescan the same names */
+    /* v1.1.11-M9N-35 CHANGE 2 — one tick to core 0 between batches. This runs on the web task,
+       priority 1, core 0, where IDLE0 sits at priority 0 and only runs when nothing above it is
+       schedulable. 200 passes x 16 files is up to 3,200 unlinks with no yield anywhere, which is
+       the same shape as the v1.1.11 CHANGE 1 failure: a bounded-but-long stretch of core 0 with
+       IDLE0 starved behind it. Matches the yield already used by the file-list and download
+       handlers. Costs one tick per 16 files deleted. */
+    vTaskDelay(1);
   }
   gpxCardReq = true;
   return n;
@@ -610,7 +698,11 @@ static void gpxHandleDelete() {
 
 static void gpxHandleLog() {
   GPX_URI(); /* v1.0.58-M9N-35 CHANGE 4 */
-  char b[640];
+  char b[720]; /* v1.1.15-M9N-35 CHANGE 2 — was 640. Worst case is gpxRestartLog (479) + the up/RAM
+                  line (~45) + gpxLowNote (119) + '\n' = ~645: snprintf clipped the end, and the end
+                  is gpxLowNote — the heap-low diagnostic — which only exists when a new low under
+                  10,240 B was recorded. The web task's measured stack floor is 1,776 B, so +80 B
+                  of stack is covered. */
   snprintf(b, sizeof b, "%s\nup %lu s, RAM free %lu B (lowest %lu B)\n%s%s", gpxRestartLog, (unsigned long)(millis() / 1000u),
            (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
            (unsigned long)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
@@ -645,7 +737,7 @@ static void gpxOtaScan(const uint8_t *b, size_t n) {
     else gpxOtaK1 = (c == (uint8_t)gpxOtaPat1[0]) ? 1 : 0;
   }
 }
-static uint8_t gpxOtaRefused = 0; /* 0 no, 1 no page header (CHANGE 5), 2 not a logger image (CHANGE 4), 3 running image unconfirmed (v1.0.90 CHANGE 2) */
+static uint8_t gpxOtaRefused = 0; /* 0 no, 1 no page header (CHANGE 5), 2 not a logger image (CHANGE 4), 3 running image unconfirmed (v1.0.90 CHANGE 2), 4 no spare slot (v1.5.5 CHANGE 3) */
 /* v1.0.90-M9N-35 CHANGE 2 — from cyd-gps: while the running image is still PENDING_VERIFY (first 15 s after an
    update restart, see gpxOtaConfirmTick) the other slot holds the last known-good image. Writing a new upload into
    it then would leave nothing to roll back to. */
@@ -663,6 +755,7 @@ static void gpxHandleUpdateDone() {
     gpxOtaBusy = false;
     if (why == 1) gpxPostOk();
     else if (why == 3) gpxWeb.send(409, "text/plain", "the last update is not confirmed yet: wait 15 s and try again"); /* v1.0.90-M9N-35 CHANGE 2 */
+    else if (why == 4) gpxWeb.send(409, "text/plain", "this unit has one firmware slot and cannot be updated over Wi-Fi: update it by USB. Nothing installed"); /* v1.5.5-35-M9N CHANGE 3 */
     else gpxWeb.send(400, "text/plain", "not an Altura GPX logger image (the master build has no logger): nothing installed");
     return;
   }
@@ -691,6 +784,11 @@ static void gpxHandleUpdateChunk() {
     if (!gpxWeb.header(GPX_POST_HDR).length()) { /* v1.0.88-M9N-35 CHANGE 5 — the body still streams in, but nothing is written */
       gpxOtaRefused = 1;
       Serial.println("[GPX] firmware upload refused: no " GPX_POST_HDR " header");
+      return;
+    }
+    if (!gpxOtaAvail()) { /* v1.5.5-35-M9N CHANGE 3 — before Update.begin(), which would pick the running slot */
+      gpxOtaRefused = 4;
+      Serial.println("[GPX] firmware upload refused: no spare app slot on this unit (USB update only)");
       return;
     }
     if (gpxRunningImagePending()) { /* v1.0.90-M9N-35 CHANGE 2 */
@@ -791,6 +889,9 @@ static void gpxWifiEvent(arduino_event_id_t id) {
 static void gpxRestartHotspotOff(void) {
   /* v1.0.92-M9N-35 CHANGE 5 — gpxWifiSettingSave(false) removed with NVS "wifi_on" */
   Serial.println("[GPX] hotspot off: restarting");
+  /* v1.1.22-M9N-35 CHANGE 1 — first, so it covers the card flush below as well as the boot that
+     follows. Without it the GPX LOG screen stays frozen on the glass until the splash is drawn. */
+  gpxRestartShield();
   if (gpxSdMounted && gpxCardMx) {
     gpxLoggerNewFile();                 /* the writer writes the last points and closes the file */
     for (int i = 0; i < 20 && gpxNewFileReq; i++) vTaskDelay(pdMS_TO_TICKS(50));
@@ -851,19 +952,45 @@ bool gpxHotspotOn(void) { return gpxApUp; }
 const char *gpxApPass(void) { return gpxPass; } /* v1.0.57-M9N-35 CHANGE 5 — was GPX_AP_PASS; v1.0.49-M9N-35 CHANGE 2 */
 
 /* ---- phase 2: logger (v1.0.48-M9N-35 CHANGE 1) ---- */
-void gpxLoggerFix(int32_t lat_e7, int32_t lon_e7, float alt_m, float spd_kmh, float hdg_deg, uint8_t sats, float hdop,
+void gpxLoggerFix(int32_t lat_e7, int32_t lon_e7, float alt_m, float spd_kmh, float hdg_deg, float hdgacc_deg, uint8_t sats, float hdop,
                   float sacc_kmh, uint16_t year, uint8_t mon, uint8_t day, uint8_t hh, uint8_t mm, uint8_t ss, int32_t nano,
                   double trip_km, double total_km, uint32_t now_ms) {
+  /* v1.5.4-35-M9N BUG FIX 3 — consumed here, on gpsTask, before gpx_decide() below. Always taken,
+     even when the early returns follow, so a reset made while logging was off cannot mark a later
+     session; applied only when there is a session to mark. */
+  if (gpxTripMarkReq) {
+    gpxTripMarkReq = false;
+    if (gpxLogOn) gpx_decide_mark_trip(&gpxDec);
+  }
+  /* v1.5.5-35-M9N CHANGE 1 — this epoch's stage-mark requests, taken before anything can return so
+     none is left standing for a later epoch it does not belong to. */
+  const uint8_t mkGate = gpxGateReq; gpxGateReq = 0;
+  const bool mkSwStart = gpxSwStartReq; if (mkSwStart) gpxSwStartReq = false;
+  const bool mkSwPause = gpxSwPauseReq; const uint32_t mkSwPauseMs = gpxSwPauseMs; if (mkSwPause) gpxSwPauseReq = false;
+  const bool mkNewFile = gpxMarksNewFileReq; if (mkNewFile) gpxMarksNewFileReq = false;
+  if (!gpxLogOn || gpxState == GPX_ST_NOCARD || gpxState == GPX_ST_ERR || gpxState == GPX_ST_FULL || gpxOtaBusy || year < 2020) {
+    gpx_marks_reset(&gpxMarks); /* v1.5.5-35-M9N CHANGE 1 — nothing is being logged: no mark waits for a later session */
+  }
   if (!gpxLogOn) return; /* v1.0.64-M9N-35 CHANGE 2 */
   if (gpxState == GPX_ST_NOCARD || gpxState == GPX_ST_ERR || gpxState == GPX_ST_FULL) return; /* v1.0.88-M9N-35 CHANGE 3 — FULL */
   if (gpxOtaBusy) return; /* v1.0.61-M9N-35 CHANGE 1 */
   if (year < 2020) { gpxNoTime++; return; } /* no usable UTC yet: a point without a time is useless in a GPX */
+  { /* v1.5.5-35-M9N CHANGE 1 — stamp the requests with this fix's own UTC. The pause is applied
+       before the new-file drop, so a pause and a reset that reach the same epoch leave nothing. */
+    gpx_utc_t mkT;
+    gpx_utc_from_pvt(&mkT, year, mon, day, hh, mm, ss, nano);
+    if (mkGate) gpx_marks_gate(&gpxMarks, mkGate == 2, now_ms, &mkT);
+    if (mkSwStart) gpx_marks_sw_start(&gpxMarks, &mkT);
+    if (mkSwPause) gpx_marks_sw_pause(&gpxMarks, mkSwPauseMs);
+    if (mkNewFile) gpx_marks_newfile(&gpxMarks);
+  }
   /* v1.0.64-M9N-35 CHANGE 1 — the decider needs the receiver's speed accuracy to tell a standstill under
      trees (a few km/h with a large sAcc) from a real crawl. */
   uint8_t f = gpx_decide(&gpxDec, lat_e7, lon_e7, now_ms, spd_kmh, sacc_kmh, hdop, sats);
   gpx_point_t p;
-  p.lat_e7 = lat_e7; p.lon_e7 = lon_e7; p.alt_m = alt_m; p.spd_kmh = spd_kmh; p.hdg_deg = hdg_deg; p.hdop = hdop; p.sats = sats;
+  p.lat_e7 = lat_e7; p.lon_e7 = lon_e7; p.alt_m = alt_m; p.spd_kmh = spd_kmh; p.hdg_deg = hdg_deg; p.hdgacc_deg = hdgacc_deg; /* v1.1.14-M9N-35 CHANGE 2 */ p.hdop = hdop; p.sats = sats;
   p.trip_km = trip_km; p.total_km = total_km;
+  p.mk = GPX_MK_NONE; p.mk_ms = 0; memset(&p.mk_t, 0, sizeof p.mk_t); /* v1.5.5-35-M9N CHANGE 1 — p is built field by field: without this the mark is whatever the stack held */
   /* v1.1.2-M9N-35 CHANGE 1 — GAP is last: STOP and TRIP0 say more about the point itself, and only
      one <type> can be written. A trip reset happens at a control, where the car is stationary. */
   p.kind = (f & GPX_F_STOP) ? GPX_KIND_STOP : (f & GPX_F_TRIP0) ? GPX_KIND_TRIP0
@@ -878,8 +1005,20 @@ void gpxLoggerFix(int32_t lat_e7, int32_t lon_e7, float alt_m, float spd_kmh, fl
     }
     return;
   }
+  /* v1.5.5-35-M9N CHANGE 1 — the stage mark this point carries, if one is waiting. The launch-ring
+     copies above were taken with mk NONE, so only the current point ever has one. It is popped
+     below, and only once the point is in the pending buffer: a point dropped for a full buffer
+     leaves its mark for the next one. */
+  uint8_t mk = gpx_marks_peek(&gpxMarks, &p, now_ms);
   char line[GPX_POINT_MAX];
   int n = gpx_fmt_point(line, sizeof line, &p);
+  if (mk != GPX_MK_NONE && (n <= 0 || n >= (int)sizeof line)) {
+    /* A mark must never cost a track point. tests/test_gpx.c pins the worst case at 483 B, so this
+       cannot happen; if it ever did, leaving the mark pending would drop every point after it too. */
+    gpx_marks_pop(&gpxMarks, mk);
+    mk = GPX_MK_NONE; p.mk = GPX_MK_NONE;
+    n = gpx_fmt_point(line, sizeof line, &p);
+  }
   if (n <= 0 || n >= (int)sizeof line) return;
   xSemaphoreTake(gpxPendMx, portMAX_DELAY);
   if (!gpxStemSet) { gpx_fmt_stem(gpxStem, sizeof gpxStem, &p.t); gpxStemSet = true; }
@@ -907,18 +1046,32 @@ void gpxLoggerFix(int32_t lat_e7, int32_t lon_e7, float alt_m, float spd_kmh, fl
     gpx_pending_add(&gpxPend, line, (size_t)n);
     gpxPend.points++;
     gpxFirstPointInFile = false;
+    if (mk != GPX_MK_NONE) gpx_marks_pop(&gpxMarks, mk); /* v1.5.5-35-M9N CHANGE 1 — written: consume it */
   } else {
     gpxDrops++; /* v1.0.49-M9N-35 — one global count; the per-buffer one swaps with the buffers */
+    mk = GPX_MK_NONE; /* v1.5.5-35-M9N CHANGE 1 — not written: the mark stays pending */
   }
   gpxLaunchN = 0; gpxLaunchHead = 0; /* v1.0.64 — the ring is only for the next launch */
   xSemaphoreGive(gpxPendMx);
+#ifdef ALTURA_SIM
+  /* v1.5.5-35-M9N CHANGE 1 — bench trace, simulator build only: one line per mark written, so a
+     bench run shows the three kinds reaching the file without pulling the card. Outside the mutex. */
+  if (mk != GPX_MK_NONE) Serial.printf("[GPX] mark %s written\n", mk == GPX_MK_GO ? "go" : mk == GPX_MK_SW0 ? "sw0" : "sw1");
+#endif
 }
 
-void gpxLoggerNewFile(void) { gpxNewFileReq = true; }
+void gpxLoggerNewFile(void) { gpxMarksNewFileReq = true; /* v1.5.5-35-M9N CHANGE 1 */ gpxNewFileReq = true; }
+
+/* v1.5.5-35-M9N CHANGE 1 — stage marks; gpx_marks.h says what each is for. All three only raise a
+   request, which gpxLoggerFix() consumes: none of them touches gpxMarks or blocks, so the gate and
+   the stopwatch latch may call them from inside the sketch's critical section. */
+void gpxLoggerGate(bool moving) { gpxGateReq = moving ? 2 : 1; }
+void gpxLoggerSwStart(void) { gpxSwStartReq = true; }
+void gpxLoggerSwPause(uint32_t elapsed_ms) { gpxSwPauseMs = elapsed_ms; gpxSwPauseReq = true; }
 
 /* v1.0.64-M9N-35 CHANGE 6 — the co-driver zeroed TRIP (stage start / TC): break the track there and mark the
    first point of the new segment, so the page can show where each stage began. */
-void gpxLoggerTripMark(void) { gpx_decide_mark_trip(&gpxDec); }
+void gpxLoggerTripMark(void) { gpxTripMarkReq = true; } /* v1.5.4-35-M9N BUG FIX 3 — was a direct gpx_decide_mark_trip() from the UI task */
 
 /* ---- phase 3: acceleration timer (v1.0.49-M9N-35 CHANGE 1) ----
    gpsTask (core 0) feeds every epoch; the UI (core 1) copies a view under gpxAccMux. A finished run
@@ -1050,20 +1203,30 @@ void gpxAccelFeed(uint32_t itow, float kmh, bool ok, float rate_hz, float alt_m,
 void gpxAccelView(gpx_acc_view_t *v) {
   portENTER_CRITICAL(&gpxAccMux);
   const acc_set_t *set = gpxAcc.set;
+  /* v1.1.27-M9N-35 CHANGE 2 — a units change that is still waiting for a GPS epoch (gpxAccelFeed() applies it)
+     is shown at once: the labels, the unit and the bests come from the set that was asked for, and the last
+     run, which belongs to the other set, is blanked. With no GPS messages at all the TIMER screen used to stay
+     on the old set for as long as the receiver was silent. The timer itself is still switched by the feed. */
+  bool pend = false;
+  const int8_t req = gpxAccUnitReq;
+  if (req >= 0) {
+    const acc_set_t *want = req ? &ACC_SET_KMH : &ACC_SET_MPH;
+    if (want != set) { set = want; pend = true; }
+  }
   v->phase = (uint8_t)gpxAcc.phase;
   v->fix_ok = gpxAccOk;
   v->mph = set ? set->mph : true;
   v->n = set ? set->n : 0;
   v->speed_kmh = gpxAccSpeed;
   v->elapsed_s = acc_elapsed(&gpxAcc, gpxAccItow);
-  v->has_last = gpxAccHasLast || gpxAcc.phase == ACC_RUNNING;
+  v->has_last = !pend && (gpxAccHasLast || gpxAcc.phase == ACC_RUNNING); /* v1.1.27-M9N-35 CHANGE 2 */
   const acc_result_t &r = (gpxAcc.phase == ACC_RUNNING) ? gpxAcc.res : gpxAccLast;
   int s = v->mph ? 0 : 1;
   for (uint8_t i = 0; i < ACC_MAX_TARGETS; i++) {
     bool in = set && i < set->n;
     v->label[i] = in ? set->t[i].label : "";
-    v->last[i] = in ? r.t_s[i] : -1.0f;
-    v->v_at[i] = in ? r.v_kmh[i] : 0.0f;
+    v->last[i] = (in && !pend) ? r.t_s[i] : -1.0f; /* v1.1.27-M9N-35 CHANGE 2 */
+    v->v_at[i] = (in && !pend) ? r.v_kmh[i] : 0.0f;
     v->best[i] = in ? gpxAccBest[s][i] : -1.0f;
   }
   v->vmax_kmh = r.v_max_kmh;
@@ -1082,6 +1245,12 @@ uint8_t gpxAccelRecent(gpx_acc_run_t *out, uint8_t max) {
   }
   portEXIT_CRITICAL(&gpxAccMux);
   return n;
+}
+
+/* v1.1.27-M9N-35 CHANGE 1 — a target's label in either set, for a listed run timed with the set that is not current. */
+const char *gpxAccelLabel(bool mph, uint8_t i) {
+  const acc_set_t &s = mph ? ACC_SET_MPH : ACC_SET_KMH;
+  return i < s.n ? s.t[i].label : "";
 }
 
 /* v1.0.57-M9N-35 CHANGE 6 — moves the trace samples gathered since the last call to GPX_RUNS_DIR/<id>.csv. */
@@ -1520,12 +1689,15 @@ void gpxLoggerLoop(void) {
                     v.phase, v.fix_ok, v.mph ? "mph" : "km/h", (double)v.speed_kmh, (unsigned long)v.runs,
                     v.last[0], v.last[1], v.last[2], v.last[3], v.last[4], v.last[5], v.best[0], v.best[1], v.best[2], v.best[3], v.best[4], v.best[5]);
     }
+#ifdef ALTURA_MEMDIAG
+    else if (cmd[0] == 'X' && cmd[1] == 0) alturaMemCycStart(); /* v1.1.31-M9N-35 CHANGE 2 — screen-cycle memory diagnostic */
+#endif
   }
   uint32_t now = millis();
   if (now - lastLine >= 10000u) {
     lastLine = now;
     char st[16]; gpxLoggerStatus(st, sizeof st);
-    Serial.printf("[GPX] %s | file %s pts %lu pend %lu B flushes %lu drops %lu errs %lu notime %lu | decide acc %lu q %lu still %lu dist %lu jump %lu seg %lu | int free %lu min %lu | ap %s clients %u | web stack left %lu B\n", /* v1.0.54-M9N-35 CHANGE 2 — stack left */
+    Serial.printf("[GPX] %s | file %s pts %lu pend %lu B flushes %lu drops %lu errs %lu notime %lu | decide acc %lu q %lu still %lu dist %lu jump %lu seg %lu | int free %lu min %lu | ap %s clients %u | stack left web %lu gps %lu wr %lu fl %lu loop %lu B\n", /* v1.0.54-M9N-35 CHANGE 2 — stack left; v1.1.16-M9N-35 CHANGE 1 — all five tasks, 0 = no handle */
                   st, gpxFileOpen ? gpxPath : "-", (unsigned long)gpxFilePoints, (unsigned long)gpxPend.len, (unsigned long)gpxFlushCount,
                   (unsigned long)gpxDrops, (unsigned long)gpxWriteErrs, (unsigned long)gpxNoTime,
                   (unsigned long)gpxDec.n_accept, (unsigned long)gpxDec.n_quality, (unsigned long)gpxDec.n_still, (unsigned long)gpxDec.n_dist,
@@ -1533,7 +1705,8 @@ void gpxLoggerLoop(void) {
                   (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
                   (unsigned long)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
                   gpxApUp ? "up" : "off", (unsigned)WiFi.softAPgetStationNum(),
-                  (unsigned long)(gpxWebTaskH ? uxTaskGetStackHighWaterMark(gpxWebTaskH) : 0));
+                  gpxStackLeft(gpxWebTaskH), gpxStackLeft(gpxExtGpsH), gpxStackLeft(gpxWriterTaskH),
+                  gpxStackLeft(gpxExtFlushH), gpxStackLeft(gpxExtLoopH)); /* v1.1.16-M9N-35 CHANGE 1 */
   }
 }
 

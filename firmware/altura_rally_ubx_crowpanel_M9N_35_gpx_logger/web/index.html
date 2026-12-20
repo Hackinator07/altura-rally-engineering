@@ -2,15 +2,22 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Altura</title>
+<script>/* v1.1.25-M9N-35 CHANGE 1 - ?theme=dark|light (the Altura app passes its own Auto/Dark/Light choice), else the device setting */
+(function(){var m=/[?&]theme=(dark|light)/.exec(location.search);document.documentElement.setAttribute("data-theme",m?m[1]:(window.matchMedia&&matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light"))})()</script>
 <!-- web/index.html — Altura Rally Computer, GPX-logger variant phone page (v1.0.50-M9N-35 CHANGE 1; v1.0.51-M9N-35 BUG FIX 3 runs table columns;
      v1.0.57-M9N-35 CHANGE 3 delete all rides / run history, CHANGE 4 Garmin speed in GPX, CHANGE 6 run summary, speed chart, compare;
-     v1.0.58-M9N-35 CHANGE 2 one ride download at a time, CHANGE 5 map hint; v1.0.61-M9N-35 CHANGE 2 "Devices on hotspot"; v1.0.63-M9N-35 CHANGE 1 "device" for "phone" in the map messages; v1.0.64-M9N-35 CHANGE 8 legs).
+     v1.0.58-M9N-35 CHANGE 2 one ride download at a time, CHANGE 5 map hint; v1.0.61-M9N-35 CHANGE 2 "Devices on hotspot"; v1.0.63-M9N-35 CHANGE 1 "device" for "phone" in the map messages; v1.0.64-M9N-35 CHANGE 8 legs; v1.5.5-35-M9N CHANGE 2 stage line and stage block, BUG FIX 2 the star on a standing start).
      Served gzipped from flash (web_index.h, made by tools/make_web.py). No external files are needed;
      the map uses Leaflet + OpenStreetMap only when the phone also has internet and MAP is pressed. -->
 <style>
-:root{--navy:#1A2A6C;--bg:#f4f6fb;--card:#fff;--fg:#1A2A6C;--dim:#5A6A9C;--line:#DDDDE8;--acc:#1A2A6C;--red:#b3261e;--ok:#2e7d4f;--warn:#9a6a05}
+/* v1.1.25-M9N-35 CHANGE 1 - dark theme. --navy was doing two jobs, header background and ink; the header keeps
+   #1A2A6C in both themes through --hdr (the app paints its bar the same navy above it) and --navy is the ink.
+   --onacc, --pan and --ul name three colours that were literals; their light values are the old literals, so the
+   light page is pixel-for-pixel what it was. Dark values are the Altura app's own dark palette. */
+:root{color-scheme:light;--hdr:#1A2A6C;--navy:#1A2A6C;--bg:#f4f6fb;--card:#fff;--fg:#1A2A6C;--dim:#5A6A9C;--line:#DDDDE8;--acc:#1A2A6C;--onacc:#fff;--red:#b3261e;--ok:#2e7d4f;--warn:#9a6a05;--pan:#eef1f8;--ul:#b9c2dd}
+:root[data-theme=dark]{color-scheme:dark;--navy:#E3E7F7;--bg:#0B1020;--card:#161D38;--fg:#E3E7F7;--dim:#9AA7CF;--line:#262E52;--acc:#9FAEE8;--onacc:#10194A;--red:#E06A62;--ok:#63C584;--warn:#E3B341;--pan:#1E2648;--ul:#55639C}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
-header{position:sticky;top:0;background:var(--navy);z-index:5}
+header{position:sticky;top:0;background:var(--hdr);z-index:5}
 .brand{display:flex;align-items:flex-end;gap:14px;padding:14px 16px 12px;max-width:900px;margin:0 auto}
 .lock{color:#fff}
 .lock .wm{font:800 30px/1 Arial Black,Arial,Helvetica,sans-serif;letter-spacing:-.5px;display:block}
@@ -18,7 +25,7 @@ header{position:sticky;top:0;background:var(--navy);z-index:5}
 .lock .sub{display:block;font-size:8px;letter-spacing:.36em;color:rgba(255,255,255,.92)}
 .loon{width:74px;color:#fff;margin-bottom:10px;flex:none}
 .brand .ver{margin-left:auto;align-self:center;color:rgba(255,255,255,.75);font-size:11px;text-align:right}
-nav{display:flex;gap:0;overflow-x:auto;background:var(--navy);padding:0 8px;max-width:900px;margin:0 auto}
+nav{display:flex;gap:0;overflow-x:auto;background:var(--hdr);padding:0 8px;max-width:900px;margin:0 auto}
 nav button{flex:1;background:none;border:0;color:rgba(255,255,255,.65);padding:10px 6px;font-weight:700;font-size:13px;letter-spacing:.04em;border-bottom:3px solid transparent}
 nav button.on{color:#fff;border-color:#fff}
 main{padding:12px;max-width:900px;margin:0 auto}section{display:none}section.on{display:block}
@@ -31,18 +38,25 @@ main{padding:12px;max-width:900px;margin:0 auto}section{display:none}section.on{
 .row{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}.row:last-child{border:0}
 .row span:last-child{font-weight:600}
 .row span:first-child{color:var(--dim)}
-.btn{background:var(--acc);color:#fff;border:0;border-radius:999px;padding:9px 18px;font-weight:700;font-size:14px}
-.btn.g{background:#fff;color:var(--navy);box-shadow:inset 0 0 0 1.5px var(--navy)}.btn.r{background:var(--red)}.btn:disabled{opacity:.4}
+.btn{background:var(--acc);color:var(--onacc);border:0;border-radius:999px;padding:9px 18px;font-weight:700;font-size:14px}
+.btn.g{background:var(--card);color:var(--navy);box-shadow:inset 0 0 0 1.5px var(--navy)}.btn.r{background:var(--red)}.btn:disabled{opacity:.4}
 .file{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}.file:last-child{border:0}
 .file .n{flex:1;min-width:0}.file .n b{display:block}.file .n i{color:var(--dim);font-style:normal;font-size:13px}
 .file .n i.st{display:block;color:var(--fg);font-size:13px;margin-top:2px} /* v1.0.90-M9N-35 CHANGE 4 */
-.tag{background:var(--red);color:#fff;font-size:11px;padding:1px 6px;border-radius:4px;margin-left:6px;vertical-align:middle}
-svg.trk{width:100%;height:auto;max-height:70vh;background:#eef1f8;border-radius:10px;display:block}
-svg.prof{width:100%;height:110px;background:#eef1f8;border-radius:10px;display:block;margin-top:8px}
-svg.rch{width:100%;height:auto;background:#eef1f8;border-radius:10px;display:block;margin-top:8px}
+/* v1.5.5-35-M9N CHANGE 2 - the stage line on a ride row, and the stage block in the viewer */
+.file .n i.sg{font-weight:700;color:var(--navy)}
+.stg{border:1.5px solid var(--navy);border-radius:10px;padding:10px;margin-top:10px}
+.stg .hd{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px}
+.stg .tg{font-size:11px;padding:1px 6px;border-radius:4px;background:var(--pan);color:var(--dim);white-space:nowrap}
+.stg .tg.e{color:var(--warn)}
+.stats.s4{grid-template-columns:repeat(2,1fr)}
+.tag{background:var(--red);color:var(--onacc);font-size:11px;padding:1px 6px;border-radius:4px;margin-left:6px;vertical-align:middle}
+svg.trk{width:100%;height:auto;max-height:70vh;background:var(--pan);border-radius:10px;display:block}
+svg.prof{width:100%;height:110px;background:var(--pan);border-radius:10px;display:block;margin-top:8px}
+svg.rch{width:100%;height:auto;background:var(--pan);border-radius:10px;display:block;margin-top:8px}
 td.dim,tr.dim td{color:var(--dim)}input.cmp{width:18px;height:18px}
 #map{height:320px;border-radius:8px;margin-top:8px;display:none}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0}.stats div{background:#eef1f8;border-radius:10px;padding:7px 9px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0}.stats div{background:var(--pan);border-radius:10px;padding:7px 9px}
 .stats b{display:block;font-size:17px}.stats span{color:var(--dim);font-size:12px}
 table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:6px 4px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
 th:first-child,td:first-child{text-align:left}th{color:var(--dim);font-weight:600}td.best{color:var(--ok);font-weight:700}
@@ -52,13 +66,13 @@ th:first-child,td:first-child{text-align:left}th{color:var(--dim);font-weight:60
    working over a chart while a sideways drag moves the crosshair. */
 svg.trk,svg.prof{touch-action:pan-y}
 .ch{stroke:var(--navy);stroke-width:1;vector-effect:non-scaling-stroke;pointer-events:none}
-.chd{fill:#fff;stroke:var(--navy);stroke-width:2;pointer-events:none}
+.chd{fill:var(--card);stroke:var(--navy);stroke-width:2;pointer-events:none}
 .band{display:flex;align-items:center;gap:6px;margin:6px 0 0;font-size:11px;color:var(--dim)}
 .band .ramp{display:flex;border-radius:2px;overflow:hidden}
 .band .ramp em{width:16px;height:6px;display:block}
 #vRead{min-height:18px;font-variant-numeric:tabular-nums}
 footer{text-align:center;color:var(--dim);font-size:12px;padding:4px 12px 18px}
-footer a{color:var(--navy);font-weight:600;text-decoration:none;border-bottom:1px solid #b9c2dd}
+footer a{color:var(--navy);font-weight:600;text-decoration:none;border-bottom:1px solid var(--ul)}
 footer .ln2{display:block;margin-top:4px}
 progress{width:100%;height:16px;margin-top:8px}
 </style></head><body>
@@ -75,21 +89,25 @@ progress{width:100%;height:16px;margin-top:8px}
 <div class="card" id="viewer" style="display:none"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b id="vName"></b>
 <span><button class="btn g" id="mapBtn">MAP</button> <button class="btn g" id="vClose">CLOSE</button></span></div>
 <div class="stats" id="vStats"></div><div id="vSvg"></div><div id="map"></div><div id="vBand"></div><div id="vProf"></div><div class="msg" id="vRead"></div><div class="msg" id="vMsg"></div>
+<div id="stg"></div><!-- v1.5.5-35-M9N CHANGE 2 - stage block -->
 <div id="legs"></div></div></section>
 <section id="runs"><div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><b>Acceleration runs</b>
 <button class="btn r" id="runsClear">DELETE HISTORY</button></div><div id="runsBody" class="msg">Loading...</div></div>
 <div class="card" id="rChart" style="display:none"><div style="display:flex;justify-content:space-between;align-items:center"><b>Speed</b><button class="btn g" id="rcClose">CLOSE</button></div>
 <div id="rcSvg"></div><div class="msg" id="rcMsg"></div></div></section>
 <section id="fw"><div class="card"><div class="row"><span>Running</span><span id="fwVer"></span></div><div class="row"><span>Slot</span><span id="fwPart"></span></div>
-<p class="msg">Choose an Altura firmware file (.bin) for this unit &mdash; an M9N-35-GPX build, matching the one shown above.
+<p class="msg" id="fwHelp">Choose an Altura firmware file (.bin) for this unit &mdash; a 35-M9N-GPX build, matching the one shown above. <!-- v1.5.2-35-M9N CHANGE 1 - was "an M9N-35-GPX build": the old field order -->
 It is written to the spare slot; the unit restarts into it and keeps it once it has run for 15 s. If the new firmware fails
 before that, the unit goes back to the one running now. Do this parked.</p>
-<input type="file" id="fwFile" accept=".bin"><p><button class="btn" id="fwGo" disabled>UPLOAD</button></p>
+<p class="msg" id="fwUsb" style="display:none">This unit has one firmware slot, so it cannot be updated over Wi-Fi. Update it by USB.</p><!-- v1.5.5-35-M9N CHANGE 3 -->
+<input type="file" id="fwFile" accept=".bin"><p id="fwGoP"><button class="btn" id="fwGo" disabled>UPLOAD</button></p>
 <progress id="fwProg" max="100" value="0" style="display:none"></progress><div class="msg" id="fwMsg"></div></div></section>
 </main>
 <footer>Altura Rally Engineering<span class="ln2">View rides in <a href="https://www.gpxsee.org/" target="_blank" rel="noopener noreferrer">GPXSee</a> &mdash; free, for desktop and <a href="https://play.google.com/store/apps/details?id=org.gpxsee.gpxsee" target="_blank" rel="noopener noreferrer">Android</a></span></footer>
 <script>
 "use strict";
+/* v1.1.25-M9N-35 CHANGE 1 - chart colours from the theme (SVG attributes cannot use var()). Light values equal the old literals. */
+const CV=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim(),INK=CV("--navy"),DIMC=CV("--dim"),LINEC=CV("--line"),CARDC=CV("--card");
 const $=s=>document.querySelector(s),el=(t,a={},...c)=>{const e=document.createElement(t);for(const k in a){if(a[k]==null||a[k]===false)continue;if(k=="class")e.className=a[k];else if(k.startsWith("on"))e[k]=a[k];else e.setAttribute(k,a[k])}for(const x of c)e.append(x);return e};
 let ST={unit:"mph"},recName="";
 const KMH_MPH=1.609344;
@@ -113,17 +131,19 @@ document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{document.query
 /* ---------- status ---------- */
 async function loadStatus(){try{ST=await (await api("/api/status")).json();}catch(e){$("#stCard").innerHTML='<div class="err">'+e.message+"</div>";return}
  $("#ver").textContent=ST.ver;$("#fwVer").textContent=ST.ver;$("#fwPart").textContent=ST.part+(ST.pending?" (not confirmed yet)":"");recName=ST.file||"";
+ {const u=ST.ota===false;/* v1.5.5-35-M9N CHANGE 3 - no spare slot (4 MB unit): no upload offered. Older firmware sends no "ota": treated as true */
+  $("#fwHelp").style.display=u?"none":"";$("#fwFile").style.display=u?"none":"";$("#fwGoP").style.display=u?"none":"";$("#fwUsb").style.display=u?"":"none"}
  const rows=[["Logger",ST.log],["File",ST.file||"-"],["Points in file",ST.pts],["Card",ST.sd?ST.card_free_mb+" MB free of "+ST.card_mb+" MB":"no card"],
   ["Logging",ST.full?"off: card full (delete rides)":ST.logon===false?"off":"on"], /* v1.0.88-M9N-35 CHANGE 3 */["Dropped / write errors",ST.drops+" / "+ST.errs],["Devices on hotspot",ST.clients],["Up",fmtDur(ST.up)],["RAM free (lowest)",(ST.free/1024).toFixed(1)+" kB ("+(ST.min/1024).toFixed(1)+" kB)"],["Units",spdU()]];
  const c=$("#stCard");c.innerHTML="";for(const[k,v]of rows)c.append(el("div",{class:"row"},el("span",{},k),el("span",{},String(v))));
  try{$("#rlog").textContent=await (await api("/api/log")).text()}catch(e){$("#rlog").textContent=e.message}}
 /* ---------- rides ---------- */
 async function loadFiles(){const box=$("#files");if(ST.sd===false){box.className="msg";box.textContent="No SD card in the unit: no rides.";return}let j;try{j=await (await api("/api/files")).json()}catch(e){box.innerHTML='<span class="err">'+e.message+"</span>";return}
- recName=j.rec||"";const gpx=j.files.filter(f=>f.n.endsWith(".gpx")).sort((a,b)=>a.n<b.n?1:-1);box.innerHTML="";box.className="";
+ recName=j.rec||"";const logOn=j.logon!==false;const gpx=j.files.filter(f=>f.n.endsWith(".gpx")).sort((a,b)=>a.n<b.n?1:-1);box.innerHTML="";box.className="";
  if(!gpx.length){box.className="msg";box.textContent="No GPX files yet.";return}
  const items=[]; /* v1.0.90-M9N-35 CHANGE 4 */
- for(const f of gpx){const rec=recName.endsWith("/"+f.n);const st=el("i",{class:"st"},rec?"recording":"\u2026");if(!rec)items.push({n:f.n,s:f.s,el:st});
-  box.append(el("div",{class:"file"},el("div",{class:"n"},el("b",{},nameDate(f.n)),el("i",{},f.n+"  "+fmtSize(f.s)),rec?el("span",{class:"tag"},"REC"):"",st),
+ for(const f of gpx){const rec=recName.endsWith("/"+f.n);const st=el("i",{class:"st"},rec?(logOn?"recording":"logging off"):"\u2026"),sg=el("i",{class:"st sg"});if(!rec)items.push({n:f.n,s:f.s,el:st,sg:sg}); /* v1.5.5-35-M9N CHANGE 2 - sg: the stage line */
+  box.append(el("div",{class:"file"},el("div",{class:"n"},el("b",{},nameDate(f.n)),el("i",{},f.n+"  "+fmtSize(f.s)),rec?el("span",{class:"tag"},logOn?"REC":"PAUSED"):"",sg,st),
    el("button",{class:"btn g vw",onclick:()=>openRide(f.n)},"VIEW"), /* v1.0.90-M9N-35 CHANGE 5 — through the URL hash */
    el("a",{class:"btn g",href:"/dl?f="+encodeURIComponent(f.n)+"&a=1",style:"text-decoration:none"},"↓"),
    el("button",{class:"btn r",disabled:rec?"":null,onclick:()=>del(f.n)},"DEL")))}
@@ -143,8 +163,10 @@ function parseGpx(txt){gpxRepaired=false;let d=new DOMParser().parseFromString(t
  if(d.getElementsByTagName("parsererror").length){const i=txt.lastIndexOf("</trkpt>");if(i<0)return[];
   d=new DOMParser().parseFromString(txt.slice(0,i+8)+"\n</trkseg></trk></gpx>\n","application/xml");if(d.getElementsByTagName("parsererror").length)return[];gpxRepaired=true}
  const segs=[];
- for(const s of d.getElementsByTagName("trkseg")){const pts=[];for(const p of s.getElementsByTagName("trkpt")){const t=p.getElementsByTagName("time")[0],e=p.getElementsByTagName("ele")[0],g=p.getElementsByTagName("gpxtpx:speed")[0],v=p.getElementsByTagName("altura:spd_kmh")[0],k=p.getElementsByTagName("type")[0];
-  pts.push({lat:+p.getAttribute("lat"),lon:+p.getAttribute("lon"),t:t?Date.parse(t.textContent):NaN,ele:e?+e.textContent:NaN,v:g?+g.textContent*3.6:v?+v.textContent:NaN,k:k?k.textContent:""})}if(pts.length)segs.push(pts)}return segs}
+ for(const s of d.getElementsByTagName("trkseg")){const pts=[];for(const p of s.getElementsByTagName("trkpt")){const t=p.getElementsByTagName("time")[0],e=p.getElementsByTagName("ele")[0],g=p.getElementsByTagName("gpxtpx:speed")[0],v=p.getElementsByTagName("altura:spd_kmh")[0],k=p.getElementsByTagName("type")[0],
+   tk=p.getElementsByTagName("altura:trip_km")[0],mk=p.getElementsByTagName("altura:mk")[0]; /* v1.5.5-35-M9N CHANGE 2 - the unit's TRIP figure and the stage mark */
+  pts.push({lat:+p.getAttribute("lat"),lon:+p.getAttribute("lon"),t:t?Date.parse(t.textContent):NaN,ele:e?+e.textContent:NaN,v:g?+g.textContent*3.6:v?+v.textContent:NaN,k:k?k.textContent:"",
+   tk:tk?+tk.textContent:NaN,mk:mk?parseMk(mk.textContent):null})}if(pts.length)segs.push(pts)}return segs}
 /* v1.0.90-M9N-35 CHANGE 1 — climb the way cyd-gps counts it: altitude smoothed over ELE_SMOOTH points, a rise
    counted only once the smoothed value is ELE_HYST_M above the last reference, and the reference follows a fall of
    the same size. The old rule (every rise over 2 m above the running low, reset on any dip) summed GPS altitude
@@ -168,16 +190,16 @@ let dlQ=Promise.resolve();function dlSerial(fn){const p=dlQ.then(fn,fn);dlQ=p.th
    cyd-gps shows them: each file is fetched once (newest first, one at a time) and its numbers kept in localStorage
    under name:size, so a reload costs nothing and a file that grew (the one being recorded) is read again. */
 let listGen=0;
-async function listStats(items){const gen=++listGen;for(const it of items){if(gen!==listGen)return;const key="st:"+it.n+":"+it.s;let r=null;try{r=JSON.parse(localStorage.getItem(key))}catch(e){}
+async function listStats(items){const gen=++listGen;for(const it of items){if(gen!==listGen)return;const key="s2:"+it.n+":"+it.s; /* v1.5.5-35-M9N CHANGE 2 - was "st:": a ride cached by the older page has no stage figures and would never get any */let r=null;try{r=JSON.parse(localStorage.getItem(key))}catch(e){}
  if(!r||typeof r.d!="number"){try{const txt=await dlSerial(async()=>(await api("/dl?f="+encodeURIComponent(it.n))).text());const segs=parseGpx(txt);
-   if(!segs.length){if(gen===listGen)it.el.textContent="no points";continue}const f=rideStats(segs);r={d:f.d,mv:f.mv,vmax:f.vmax,gain:f.gain,dur:f.dur};
-   try{for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&k.startsWith("st:"+it.n+":")&&k!==key)localStorage.removeItem(k)}localStorage.setItem(key,JSON.stringify(r))}catch(e){}}
+   if(!segs.length){if(gen===listGen)it.el.textContent="no points";continue}const f=rideStats(segs);r={d:f.d,mv:f.mv,vmax:f.vmax,gain:f.gain,dur:f.dur,sg:stagesOf(segs).map(stgPack)}; /* v1.5.5-35-M9N CHANGE 2 - sg */
+   try{for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&(k.startsWith("st:")||(k.startsWith("s2:"+it.n+":")&&k!==key)))localStorage.removeItem(k)} /* v1.5.5-35-M9N CHANGE 2 - and every entry under the old "st:" prefix */localStorage.setItem(key,JSON.stringify(r))}catch(e){}}
   catch(e){if(gen===listGen)it.el.textContent="";continue}}
- if(gen===listGen)it.el.textContent=statsLine(r)}}
+ if(gen===listGen){it.el.textContent=statsLine(r);if(it.sg)it.sg.textContent=stgLine(r.sg)}}} /* v1.5.5-35-M9N CHANGE 2 - stage line */
 let viewCtl=null; /* v1.0.58-M9N-35 CHANGE 2 — one ride download at a time: overlapping ones took the unit's free RAM to 2 KB */
 const viewBtns=on=>document.querySelectorAll("#files .file button.vw").forEach(b=>b.disabled=!on);
 async function view(n){if(viewCtl)viewCtl.abort();viewCtl=new AbortController();const sig=viewCtl.signal;viewBtns(false);try{await view1(n,sig)}finally{if(!sig.aborted)viewBtns(true)}}
-async function view1(n,sig){$("#viewer").style.display="block";$("#vName").textContent=nameDate(n);$("#vMsg").textContent="Loading "+n+"...";$("#vSvg").innerHTML="";$("#vProf").innerHTML="";$("#vStats").innerHTML="";$("#legs").innerHTML="";$("#vBand").innerHTML="";$("#map").style.display="none";$("#vSvg").style.display="";
+async function view1(n,sig){$("#viewer").style.display="block";$("#vName").textContent=nameDate(n);$("#vMsg").textContent="Loading "+n+"...";$("#vSvg").innerHTML="";$("#vProf").innerHTML="";$("#vStats").innerHTML="";$("#legs").innerHTML="";$("#stg").innerHTML="";$("#vBand").innerHTML="";$("#map").style.display="none";$("#vSvg").style.display="";
  $("#mapBtn").textContent="MAP";mapOn=false;if(lmap){lmap.remove();lmap=null} /* v1.0.86-M9N-35 — a map built for the previous ride */
  $("#vRead").textContent="";chReset();
  let txt;try{txt=await dlSerial(async()=>(await api("/dl?f="+encodeURIComponent(n),{signal:sig})).text())}catch(e){if(!sig.aborted)$("#vMsg").textContent=e.message;return} /* v1.0.90-M9N-35 CHANGE 4 — queued */
@@ -186,7 +208,7 @@ async function view1(n,sig){$("#viewer").style.display="block";$("#vName").textC
  const st=statsRows(R);
  $("#vStats").innerHTML="";for(const[a,b]of st)$("#vStats").append(el("div",{},el("b",{},a),el("span",{},b)));
  trackVmax=R.vmax;CH.pts=all;CH.D=R.d;
- drawTrack(segs,R.vmax);drawProf(all,R.d,R.vmax);showLegs(segs,n);chBind();
+ drawTrack(segs,R.vmax);drawProf(all,R.d,R.vmax);showStages(stagesOf(segs),segs.length);showLegs(segs,n);chBind(); /* v1.5.5-35-M9N CHANGE 2 - showStages */
  $("#vMsg").textContent=(gpxRepaired?"This file was cut short (power off while recording); read up to its last complete point. ":"")+all.length+" points in "+segs.length+" segment"+(segs.length>1?"s":"")+". Tap or drag a chart to read a point. MAP needs internet on the device."; /* v1.0.88-M9N-35 CHANGE 1 */$("#viewer").scrollIntoView({behavior:"smooth"})}
 const NS="http://www.w3.org/2000/svg",sv=(t,a)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);return e};
 /* v1.0.83-M9N-35 CHANGE 3 — the track is drawn in six speed bands, red slow to green fast. The band is
@@ -211,10 +233,10 @@ function drawTrack(segs,vmax){const all=segs.flat();let la0=1e9,la1=-1e9,lo0=1e9
  const xy=p=>[P+(p.lon-lo0)*kx*sc+((W-2*P)-wx*sc)/2,H-P-(p.lat-la0)*sc-((H-2*P)-wy*sc)/2];const s=sv("svg",{viewBox:"0 0 "+W+" "+H,class:"trk"});
  for(const g of segs)for(const[b,q]of bandRuns(g,vmax))s.append(sv("polyline",{points:q.map(p=>xy(p).map(v=>v.toFixed(1)).join(",")).join(" "),fill:"none",stroke:BANDS[b],"stroke-width":3,"stroke-linejoin":"round","stroke-linecap":"round"}));
  /* v1.0.83-M9N-35 CHANGE 1 — the unit has always written <type>stop</type>; nothing drew it until now. */
- for(const p of all)if(p.k=="stop"){const c=xy(p);s.append(sv("circle",{cx:c[0].toFixed(1),cy:c[1].toFixed(1),r:3.5,fill:"#fff",stroke:"#1A2A6C","stroke-width":1.5}))}
+ for(const p of all)if(p.k=="stop"){const c=xy(p);s.append(sv("circle",{cx:c[0].toFixed(1),cy:c[1].toFixed(1),r:3.5,fill:CARDC,stroke:INK,"stroke-width":1.5}))}
  const a=xy(all[0]),b=xy(all[all.length-1]);s.append(sv("circle",{cx:a[0],cy:a[1],r:6,fill:"#2e9e5b"}));s.append(sv("circle",{cx:b[0],cy:b[1],r:6,fill:"#b3261e"}));
- const sb=scaleBar(Math.max(wx,wy)*111320/4),len=sb[0]/111320*sc;s.append(sv("line",{x1:P,y1:H-6,x2:P+len,y2:H-6,stroke:"#1A2A6C","stroke-width":2}));
- const tx=sv("text",{x:P+len+6,y:H-2,fill:"#5A6A9C","font-size":12});tx.textContent=sb[1];s.append(tx);
+ const sb=scaleBar(Math.max(wx,wy)*111320/4),len=sb[0]/111320*sc;s.append(sv("line",{x1:P,y1:H-6,x2:P+len,y2:H-6,stroke:INK,"stroke-width":2}));
+ const tx=sv("text",{x:P+len+6,y:H-2,fill:DIMC,"font-size":12});tx.textContent=sb[1];s.append(tx);
  const dot=sv("circle",{class:"chd",cx:0,cy:0,r:5,style:"display:none"});s.append(dot);$("#vSvg").append(s);
  /* pre-projected points: the track crosshair scans for the nearest one on every pointer move, and a
     plain array read keeps that cheap even on a file with thousands of points. */
@@ -269,9 +291,105 @@ function chBind(){const hit=(c,trk)=>e=>{const r=c.svg.getBoundingClientRect();i
   else chShow(chFind(Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*CH.D))};
  for(const[c,trk]of[[CH.trk,1],[CH.spd,0],[CH.ele,0]]){if(!c)continue;const h=hit(c,trk);
   c.svg.addEventListener("pointerdown",h);c.svg.addEventListener("pointermove",e=>{if(e.buttons||e.pointerType=="touch")h(e)})}}
-/* v1.0.64-M9N-35 CHANGE 8 — legs: the unit breaks the track at every stop of 20 s or more, so each <trkseg> is
+/* v1.0.64-M9N-35 CHANGE 8 — legs: the unit breaks the track at a long halt, a gap in fixes or a TRIP
+   reset (v1.5.4-35-M9N CHANGE 3 — was every stop of 20 s or more), so each <trkseg> is
    one stretch of driving. A leg that begins with a TRIP-reset point (<type>trip0</type>) after a standing start
    is most likely a stage. Each leg can be saved on its own as a GPX for Strava. */
+/* v1.5.5-35-M9N CHANGE 2 — stages. A ride that begins with a TRIP reset is a stage and the transit
+   after it: the unit starts a new file at every TRIP reset (v1.3.1), so normally one ride holds one
+   stage. Rides logged before that can hold several, so the work is done per leg group: from each
+   leg that opens with a TRIP reset up to the next one.
+   START — the unit writes <altura:mk>go UTC</altura:mk> at the instant the car first passes its
+   MIN SPEED gate after standing, the gate its own stopwatch starts on (sw0 marks the same instant
+   when the stopwatch was armed). The last such launch inside the first STG_NEAR_M of travel wins if
+   the car stood STG_REST_S before it: that is a pull-forward to the line, not the start. A ride
+   with no marks (logged by older firmware) starts at its first point, up to 2 s late.
+   FINISH — the stopwatch's own pause if there is one: sw1 carries the elapsed time the pill froze
+   on, shown here unchanged. Otherwise it is estimated: the first time the car stands STG_REST_S
+   after the first STG_NEAR_M, walked back to the last point at stage pace and then up the braking
+   to where it began. GPS cannot see the flying finish board, so that figure is where the driver
+   lifted, and the block says so.
+   DISTANCE — the unit's TRIP figure carried on every point, so it is what the co-driver read. */
+const STG_REST_S=10,STG_NEAR_M=300,STG_ZERO_KM=0.05,STG_MOVE_KMH=5,STG_PACE=0.6,STG_RAMP_KMH=1,STG_GO_LEAD_MS=60000,STG_SW_MATCH_MS=500;
+function parseMk(s){const m=/^(go|sw0|sw1) (\S+)$/.exec(String(s).trim());if(!m)return null;const v=m[1]=="sw1"?+m[2]:Date.parse(m[2]);return isNaN(v)?null:{k:m[1],v:v}}
+/* v1.5.5-35-M9N BUG FIX 2 — the TRIP mark sits on the point the unit wrote when it confirmed the
+   car was moving, and the launch fixes it kept (up to two) are written in front of it, so on a
+   standing start the mark is the second or third point of the leg, never the first. */
+function legTrip0(g){for(let i=0;i<g.length&&i<4;i++)if(g[i].k=="trip0")return true;return false}
+/* A leg opens a stage when it carries the TRIP mark, OR when the unit's own TRIP figure is back at
+   zero at its first point: the ride's first leg starting within STG_ZERO_KM of zero, or a later
+   leg whose figure fell from the leg before. The figure is the sturdier sign. Found on the bench,
+   2026-12-19: the mark rides on ONE point, and a reset pressed while the logger still counts the
+   car as moving (rolling, or in the 3 s after it stops) puts that point at the END of the ride
+   being closed, or spends the mark on the stop point, whose <type> is "stop". Either way the new
+   ride began with no mark. Its TRIP figure still started from zero. */
+function legStage(segs,i){const g=segs[i];if(legTrip0(g))return true;const a=g[0].tk;if(isNaN(a)||a>STG_ZERO_KM)return false;
+ if(i==0)return true;const p=segs[i-1],b=p[p.length-1].tk;return!isNaN(b)&&b>a+STG_ZERO_KM}
+/* the unit's own stopwatch format: cut to tenths, never rounded (stFmtElapsed in the sketch) */
+function fmtStg(ms){const t=Math.floor(ms/100),m=Math.floor(t/600);return m+":"+String(Math.floor(t/10)%60).padStart(2,"0")+"."+t%10}
+function stageOf(P){
+ if(P.length<2)return null;
+ const N=P.length,D=[0];for(let i=1;i<N;i++)D.push(D[i-1]+hav([P[i-1].lat,P[i-1].lon],[P[i].lat,P[i].lon]));
+ /* metres along the stage at point i: the unit's TRIP when the ride carries it and it runs, else the track */
+ /* A launch fix kept from before the reset still carries the old TRIP (a reset pressed just as the car moves off): it counts as zero. */
+ let z=-1;for(let i=0;i<N&&i<4;i++)if(P[i].k=="trip0"){z=i;break}
+ const tkv=i=>i<z&&P[i].tk>P[z].tk?0:P[i].tk;
+ let tripOk=!isNaN(P[0].tk)&&tkv(N-1)>tkv(0);if(tripOk)for(let i=1;i<N;i++)if(isNaN(P[i].tk)||tkv(i)<tkv(i-1)-0.0005){tripOk=false;break}
+ const dAt=i=>tripOk?tkv(i)*1000:D[i],d0=tripOk?0:D[0];
+ /* metres at time T; before the first point the car had not yet covered any */
+ const dT=T=>{if(T<=P[0].t)return Math.min(d0,dAt(0));if(T>=P[N-1].t)return dAt(N-1);let lo=0,hi=N-1;while(hi-lo>1){const m=(lo+hi)>>1;if(P[m].t<=T)lo=m;else hi=m}
+  const a=dAt(lo),b=dAt(hi),dt=P[hi].t-P[lo].t;return dt>0?a+(b-a)*(T-P[lo].t)/dt:a};
+ /* TRIP reset pressed with the car already moving: the ride has no standing start of its own. It
+    stops being that as soon as there is a launch inside the first STG_NEAR_M — the unit only marks
+    one after the car has stood, so a reset pressed while rolling up to the line is an ordinary start. */
+ let rolling=P[0].v>=STG_MOVE_KMH&&!(z>0);
+ /* launches: go and sw0 marks that the point carrying them plausibly belongs to */
+ const L=[];for(let i=0;i<N;i++){const m=P[i].mk;if(m&&(m.k=="go"||m.k=="sw0")&&m.v<=P[i].t+1000&&P[i].t-m.v<=STG_GO_LEAD_MS&&!L.some(x=>Math.abs(x-m.v)<=STG_SW_MATCH_MS))L.push(m.v)}
+ L.sort((a,b)=>a-b);
+ let t0=P[0].t,exact0=false;
+ const stoodBefore=T=>{let last=t0;for(let i=0;i<N&&P[i].t<T;i++)if(P[i].t>t0&&P[i].v>=STG_MOVE_KMH)last=P[i].t;return(T-last)/1000};
+ for(const g of L){if(dT(g)-d0>=STG_NEAR_M)break;if(!exact0||stoodBefore(g)>=STG_REST_S){t0=g;exact0=true;rolling=false}}
+ /* standing: every point under STG_MOVE_KMH from index a until the car is next seen above it */
+ const stands=[];for(let i=0;i<N;i++){if(!(P[i].v<STG_MOVE_KMH))continue;let b=i;while(b+1<N&&P[b+1].v<STG_MOVE_KMH)b++;
+  stands.push({a:i,ts:P[i].t,te:b+1<N?P[b+1].t:null,s:b+1<N?(P[b+1].t-P[i].t)/1000:Infinity});i=b}
+ if(!exact0)for(const s of stands){if(s.te==null||dT(s.ts)-d0>=STG_NEAR_M)break;if(s.s>=STG_REST_S){t0=s.te;rolling=false}}
+ const dS=dT(t0);
+ let t1=null,ms=null,fin=null,stood=null;
+ /* the stopwatch: an sw0 no later than the stage start, then the first sw1 a later point carries.
+    Started on this very launch, its own elapsed figure is the stage time. Started earlier (on a
+    pull-forward, say) its figure includes the wait, but its pause is still the tap at the flying
+    finish, so that instant is used with the launch above. A stopwatch started AFTER the stage
+    start timed something else, the transit out of the control for one, and is ignored. */
+ for(let i=0;i<N&&t1==null;i++){const m=P[i].mk;if(!m||m.k!="sw0"||m.v>t0+STG_SW_MATCH_MS)continue;for(let j=i;j<N;j++){const q=P[j].mk;if(j>i&&q&&q.k=="sw0")break;if(q&&q.k=="sw1"){const F=m.v+q.v;
+   if(F>t0+1000&&F<=P[N-1].t+STG_GO_LEAD_MS){if(exact0&&Math.abs(m.v-t0)<=STG_SW_MATCH_MS){t1=F;ms=q.v;fin="sw"}else{t1=F;ms=F-t0;fin="swf"}}break}}}
+ if(t1==null)for(const s of stands){if(s.ts<=t0||dT(s.ts)-dS<STG_NEAR_M||s.s<STG_REST_S)continue;
+  const pace=STG_PACE*(dT(s.ts)-dS)/((s.ts-t0)/1000)*3.6;let j=s.a-1;while(j>0&&P[j].t>t0&&!(P[j].v>=pace))j--;
+  /* up the braking: keep going back while the car was faster about a second earlier */
+  for(;;){let k=j;while(k>0&&P[j].t-P[k].t<1000)k--;if(k<j&&P[k].t>t0&&P[k].v>P[j].v+STG_RAMP_KMH)j--;else break}
+  t1=P[j].t;ms=t1-t0;fin="est";stood=s.s;break}
+ if(t1!=null&&!(ms>0&&ms<864e5)){t1=null;ms=null;fin=null}
+ let vmax=0;const tEnd=t1==null?P[N-1].t:t1;for(const p of P)if(p.t>=t0-2000&&p.t<=tEnd&&p.v>vmax)vmax=p.v;
+ return{t0:t0,t1:t1,ms:ms,d:t1==null?null:dT(t1)-dS,vmax:vmax,exact0:exact0,fin:fin,rolling:rolling,stood:stood,run:dAt(N-1)-d0}}
+/* every stage in a ride: one per leg that opens with a TRIP reset, each running to the next */
+function stagesOf(segs){const out=[];for(let i=0;i<segs.length;i++){if(!legStage(segs,i))continue;let P=segs[i].slice(),j=i+1;for(;j<segs.length&&!legStage(segs,j);j++)P=P.concat(segs[j]);
+  const s=stageOf(P.filter(p=>!isNaN(p.t)&&!isNaN(p.v)));
+  /* the last few points of a ride closed by a reset on the move (see legStage) are the next ride's start, not a stage of this one */
+  if(s&&!(j>=segs.length&&!s.fin&&s.run<STG_NEAR_M)){s.leg=i+1;out.push(s)}}return out}
+const stgPack=s=>({ms:s.ms,d:s.d,vmax:s.vmax,x:s.exact0?1:0,f:s.fin||"",r:s.rolling?1:0});
+function stgTag(x,f,r){if(!f)return"no finish found";if(r)return f=="est"?"TRIP reset while moving, finish estimated":"TRIP reset while moving";
+ if(x)return f=="sw"?"from stopwatch":f=="swf"?"finish from stopwatch":"finish estimated";return f=="est"?"start and finish estimated":"start estimated"}
+/* the ride row's stage line, from the cached figures; "" when the ride holds no stage */
+function stgLine(a){if(!a||!a.length)return"";const s=a[0],more=a.length>1?" (+"+(a.length-1)+" more)":"";if(!s.f)return"Stage: no finish found"+more;
+ return"Stage "+(s.x&&s.f=="sw"?"":"\u2248")+fmtStg(s.ms)+" \u00b7 "+dist(s.d).toFixed(2)+" "+distU()+" \u00b7 "+spd(s.vmax).toFixed(0)+" max "+spdU()+more}
+function showStages(a,nlegs){const box=$("#stg");box.innerHTML="";
+ const clk=t=>{const d=new Date(t);return d.toLocaleTimeString([],{hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false})+"."+Math.floor(d.getMilliseconds()/100)};
+ for(const s of a){const tag=stgTag(s.exact0,s.fin,s.rolling),c=el("div",{class:"stg"},el("div",{class:"hd"},el("b",{},"Stage"+(nlegs>1?" \u00b7 leg "+s.leg:"")),el("span",{class:"tg"+(tag=="from stopwatch"?"":" e")},tag)));
+  if(s.fin){const g=el("div",{class:"stats s4"});for(const[x,y]of[[fmtStg(s.ms),"stage time"],[dist(s.d).toFixed(2)+" "+distU(),"distance"],[(s.ms>0?spd(s.d/(s.ms/1000)*3.6):0).toFixed(1)+" "+spdU(),"average"],[spd(s.vmax).toFixed(0)+" "+spdU(),"max"]])g.append(el("div",{},el("b",{},x),el("span",{},y)));c.append(g)}
+  const rows=[[s.rolling?"TRIP reset, already moving":s.exact0?(s.fin=="sw"?"Stopwatch started":"First movement, clock starts"):"First point logged",clk(s.t0)]];
+  if(s.fin=="sw"||s.fin=="swf")rows.push(["Stopwatch paused",clk(s.t1)]);else if(s.fin=="est"){rows.push(["Came off stage pace, clock ends",clk(s.t1)]);rows.push(["Then stopped",isFinite(s.stood)?fmtDur(s.stood):"to the end of the ride"])}
+  for(const[k,v]of rows)c.append(el("div",{class:"row"},el("span",{},k),el("span",{},v)));
+  if(s.fin=="est")c.append(el("p",{class:"msg"},"The finish is where the car came off stage pace before its first stop of "+STG_REST_S+" s or more. It is not the flying finish, and not an official time."));
+  box.append(c)}}
 function legStats(g){let d=0,vmax=0;for(let i=1;i<g.length;i++){d+=hav([g[i-1].lat,g[i-1].lon],[g[i].lat,g[i].lon]);}
  for(const p of g)if(p.v>vmax)vmax=p.v;const dur=(g[g.length-1].t-g[0].t)/1000;return{d,vmax,dur}}
 function legGpx(g,name){const esc=x=>String(x).replace(/[<&]/g,c=>c=="<"?"&lt;":"&amp;");
@@ -280,10 +398,10 @@ function legGpx(g,name){const esc=x=>String(x).replace(/[<&]/g,c=>c=="<"?"&lt;":
   (isNaN(p.t)?"":"<time>"+new Date(p.t).toISOString().replace(/\.(\d\d\d)Z$/,".$1Z")+"</time>")+
   (isNaN(p.v)?"":'<extensions><gpxtpx:TrackPointExtension><gpxtpx:speed>'+(p.v/3.6).toFixed(2)+'</gpxtpx:speed></gpxtpx:TrackPointExtension></extensions>')+"</trkpt>\n"}
  return o+"</trkseg></trk></gpx>\n"}
-function showLegs(segs,fname){const box=$("#legs");box.innerHTML="";if(segs.length<2&&!segs.some(g=>g.some(p=>p.k=="trip0")))return;
- box.append(el("p",{class:"msg"},"Legs — the track is broken at every stop of 20 s or more."));
+function showLegs(segs,fname){const box=$("#legs");box.innerHTML="";if(segs.length<2&&!segs.some((g,i)=>legStage(segs,i)))return; /* v1.5.5-35-M9N BUG FIX 2 - was any point typed trip0 */
+ box.append(el("p",{class:"msg"},"Legs \u2014 the track is broken at a halt of 2.5 minutes or more, at a gap in reception, and at a TRIP reset."));
  const tb=el("table");tb.append(el("tr",{},el("th",{},"#"),el("th",{},"start"),el("th",{},"distance"),el("th",{},"time"),el("th",{},"max"),el("th",{},"")));
- segs.forEach((g,i)=>{if(g.length<2)return;const st=legStats(g),stage=g[0].k=="trip0";
+ segs.forEach((g,i)=>{if(g.length<2)return;const st=legStats(g),stage=legStage(segs,i); /* v1.5.5-35-M9N BUG FIX 2 - was g[0].k=="trip0" */
   const name=fname.replace(/\.gpx$/,"")+"_leg"+(i+1)+(stage?"_stage":"");
   tb.append(el("tr",{},el("td",{},String(i+1)+(stage?" ★":"")),el("td",{},new Date(g[0].t).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})),
    el("td",{},dist(st.d).toFixed(2)+" "+distU()),el("td",{},fmtDur(st.dur)),el("td",{},spd(st.vmax).toFixed(0)+" "+spdU()),
@@ -327,7 +445,7 @@ function mapBuild(){const all=track.flat();
  CH.mk=L.circleMarker([all[0].lat,all[0].lon],{radius:6,color:"#1A2A6C",fillColor:"#fff",fillOpacity:1,weight:2,interactive:false}).addTo(lmap);
  lmap.on("click",e=>{const i=chNearLatLng(e.latlng.lat,e.latlng.lng);if(i>=0)chShow(i)});
  lmap.fitBounds(pl.getBounds(),{padding:[16,16]})}
-$("#mapBtn").onclick=async()=>{if(!track)return;
+$("#mapBtn").onclick=async()=>{if(!track||!track.some(g=>g.length))return; /* v1.1.33-M9N-35 BUG FIX 2 - view1() assigns track before it checks for points, so an empty ride left this truthy and mapBuild() threw on all[0] */
  if(mapOn){mapShow(false);return}
  $("#vMsg").textContent="Loading the map...";
  if(!await loadLeaflet()){$("#vMsg").textContent="No map: the device has no internet. To see the map: turn Wi-Fi off on the device, then press MAP again. The ride stays loaded."; /* v1.0.58-M9N-35 CHANGE 5 */return}
@@ -336,7 +454,7 @@ $("#mapBtn").onclick=async()=>{if(!track)return;
  $("#vMsg").textContent=""};
 /* ---------- runs ---------- (v1.0.57-M9N-35 CHANGE 6: summary, flags, speed chart, compare; columns found by name) */
 function csvRows(t){return t.trim().split(/\r?\n/).map(l=>l.split(","))}
-const RC=["#1A2A6C","#c98a12"];let rSel=[];
+const RC=[INK,"#c98a12"];let rSel=[];
 const flagTxt=f=>(f||"").trim().split(/\s+/).filter(x=>x).map(x=>x=="ABORTED"?"interrupted":x=="LOW-RATE"?"low rate":x.toLowerCase()).join(", ");
 const mean=a=>a.reduce((x,y)=>x+y,0)/a.length,sdev=a=>{if(a.length<2)return 0;const m=mean(a);return Math.sqrt(a.reduce((x,y)=>x+(y-m)**2,0)/(a.length-1))};
 async function loadRuns(){const box=$("#runsBody");box.innerHTML="";box.className="";let any=false;rSel=[];$("#rChart").style.display="none";
@@ -369,8 +487,8 @@ async function drawRuns(){const tok=++rTok,box=$("#rChart");if(!rSel.length){box
  let tm=1,vm=10;for(const t of tr)for(const p of t.p){if(p[0]>tm)tm=p[0];if(p[1]>vm)vm=p[1]}
  const W=600,H=260,L=36,B=22,s=sv("svg",{viewBox:"0 0 "+W+" "+H,class:"rch"}),X=t=>L+Math.max(0,t)/tm*(W-L-8),Y=v=>H-B-v/vm*(H-B-10);
  const sx=tm>30?10:tm>12?5:tm>5?2:1,sy=vm>150?50:vm>60?20:10;
- for(let t=0;t<=tm;t+=sx){s.append(sv("line",{x1:X(t),y1:H-B,x2:X(t),y2:10,stroke:"#DDDDE8"}));const a=sv("text",{x:X(t)-4,y:H-6,fill:"#5A6A9C","font-size":11});a.textContent=t+"s";s.append(a)}
- for(let v=0;v<=vm;v+=sy){s.append(sv("line",{x1:L,y1:Y(v),x2:W-8,y2:Y(v),stroke:"#DDDDE8"}));const a=sv("text",{x:2,y:Y(v)+4,fill:"#5A6A9C","font-size":11});a.textContent=v;s.append(a)}
+ for(let t=0;t<=tm;t+=sx){s.append(sv("line",{x1:X(t),y1:H-B,x2:X(t),y2:10,stroke:LINEC}));const a=sv("text",{x:X(t)-4,y:H-6,fill:DIMC,"font-size":11});a.textContent=t+"s";s.append(a)}
+ for(let v=0;v<=vm;v+=sy){s.append(sv("line",{x1:L,y1:Y(v),x2:W-8,y2:Y(v),stroke:LINEC}));const a=sv("text",{x:2,y:Y(v)+4,fill:DIMC,"font-size":11});a.textContent=v;s.append(a)}
  tr.forEach((t,k)=>{if(t.p.length>1)s.append(sv("polyline",{points:t.p.map(p=>X(p[0]).toFixed(1)+","+Y(p[1]).toFixed(1)).join(" "),fill:"none",stroke:RC[k],"stroke-width":2.5,"stroke-linejoin":"round"}))});
  $("#rcSvg").append(el("div",{class:"msg",style:"margin:0 0 2px"},"speed, "+spdU()),s);$("#rcMsg").innerHTML="";
  tr.forEach((t,k)=>$("#rcMsg").append(el("div",{},el("b",{style:"color:"+RC[k]},"■ "),t.r.label+" ("+t.r.U+" targets) ",t.err?el("span",{class:"err"},t.err):el("a",{href:"/dl?d=runs&f="+encodeURIComponent(t.r.id)+".csv&a=1"},"↓ trace"))))}
@@ -382,7 +500,7 @@ $("#fwFile").onchange=()=>{$("#fwGo").disabled=!$("#fwFile").files.length};
 $("#fwGo").onclick=()=>{const f=$("#fwFile").files[0];if(!f)return;if(!confirm("Install "+f.name+" ("+fmtSize(f.size)+")? Do this parked: the unit restarts."))return;
  const fd=new FormData();fd.append("fw",f,f.name);const x=new XMLHttpRequest();$("#fwProg").style.display="block";$("#fwGo").disabled=true;$("#fwMsg").textContent="Uploading...";
  x.upload.onprogress=e=>{if(e.lengthComputable)$("#fwProg").value=e.loaded/e.total*100};
- x.onload=()=>{$("#fwMsg").textContent=x.status==200?"Installed. The unit is restarting; join the hotspot again in about 20 s and check the version.":"Failed: "+x.responseText;$("#fwGo").disabled=false};
+ x.onload=()=>{$("#fwMsg").textContent=x.status==200?"Installed. The unit is restarting with its hotspot off; switch the hotspot on from the unit's MENU, join it again and check the version." /* v1.1.26-M9N-35 CHANGE 1 */:"Failed: "+x.responseText;$("#fwGo").disabled=false};
  x.onerror=()=>{$("#fwMsg").textContent="Connection lost during the upload.";$("#fwGo").disabled=false};x.open("POST","/update");x.setRequestHeader("X-Altura","1");x.send(fd)}; /* v1.0.88-M9N-35 CHANGE 5 */
 loadStatus().then(route); /* v1.0.90-M9N-35 CHANGE 5 — a ride in the URL opens after the units are known */
 setInterval(()=>{if($("#st").classList.contains("on"))loadStatus()},5000);

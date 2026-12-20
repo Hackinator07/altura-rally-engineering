@@ -1,5 +1,5 @@
 // ============================================================
-// altura_rally_ubx_crowpanel_M9N_35.ino — Altura Rally Computer  v1.1.9-M9N-35
+// altura_rally_ubx_crowpanel_M9N_35.ino — Altura Rally Computer  v1.5.5-35-M9N
 //
 // Change history: CHANGELOG.md in this sketch folder, newest first.
 // Every change gets a block there (version, CHANGE / BUG FIX, WAS, NOW,
@@ -12,6 +12,10 @@
 #include <esp_task_wdt.h>
 #include <esp_wifi.h>
 #include <esp_bt.h>
+/* v1.1.23-M9N-35 CHANGE 1 — moved up from the splash section: altRestartShield() uses the same
+   bitmap and is defined ~3,500 lines earlier. The header is #pragma once, so the splash's own
+   include below is now a no-op and was left in place. */
+#include "loon_argb8888.h"
 #include <lvgl.h>
 #include <TFT_eSPI.h>
 #include <SPI.h>
@@ -38,6 +42,14 @@
 #define GPX_TRACE(tag) gpxHeapTrace(tag) /* v1.0.45-M9N-35 CHANGE 1 — setup() heap trace, variant only */
 #else
 #define GPX_TRACE(tag) ((void)0)
+#endif
+/* v1.1.31-M9N-35 CHANGE 1 — memory diagnostic build (-DALTURA_MEMDIAG in build_opt.h). It defines
+   MEMDIAG, which childReady() has called inside #ifdef MEMDIAG since v1.0.11-M9N-35 without the
+   macro ever being defined anywhere: the hooks were dead code. Production builds set no such flag
+   and compile none of this. */
+#if defined(ALTURA_MEMDIAG) && defined(ALTURA_GPX_LOGGER)
+#include <esp_heap_caps.h>
+#define MEMDIAG(tag) gpxHeapTrace(tag)
 #endif
 
 // =====================
@@ -111,7 +123,29 @@
 
 //#define ALTURA_RICHO /* v1.0.9-M9N-35 CHANGE 2 — on only in the generated _RICHO folder (see the changelog) */
 //#define ALTURA_ARGONAUT /* v1.0.15-M9N-35 CHANGE 1 — on only in the generated _ARGONAUT folder (see the changelog) */
-#define FIRMWARE_VERSION_BASE "v1.1.9-M9N-35" /* v1.1.9-M9N-35; v1.1.8-M9N-35; v1.1.7-M9N-35; v1.1.6-M9N-35; v1.1.5-M9N-35; v1.1.4-M9N-35; v1.1.3-M9N-35; v1.1.2-M9N-35; v1.1.1-M9N-35; v1.1.0-M9N-35; v1.0.99-M9N-35; v1.0.98-M9N-35; v1.0.97-M9N-35; v1.0.96-M9N-35; v1.0.95-M9N-35; v1.0.94-M9N-35; v1.0.93-M9N-35; v1.0.92-M9N-35; v1.0.91-M9N-35; v1.0.90-M9N-35; v1.0.89-M9N-35; v1.0.88-M9N-35; v1.0.87-M9N-35; v1.0.86-M9N-35; v1.0.85-M9N-35; v1.0.84-M9N-35; v1.0.83-M9N-35; v1.0.82-M9N-35; v1.0.81-M9N-35; v1.0.80-M9N-35; v1.0.79-M9N-35; v1.0.78-M9N-35; v1.0.77-M9N-35; v1.0.76-M9N-35; v1.0.75-M9N-35; v1.0.74-M9N-35; v1.0.73-M9N-35; v1.0.72-M9N-35; v1.0.71-M9N-35; v1.0.70-M9N-35; v1.0.69-M9N-35; v1.0.68-M9N-35; v1.0.67-M9N-35; v1.0.66-M9N-35; v1.0.65-M9N-35; v1.0.64-M9N-35; v1.0.63-M9N-35; v1.0.62-M9N-35; v1.0.61-M9N-35; v1.0.60-M9N-35; v1.0.59-M9N-35; v1.0.58-M9N-35; v1.0.57-M9N-35; v1.0.56-M9N-35; v1.0.55-M9N-35; v1.0.54-M9N-35; v1.0.53-M9N-35; v1.0.52-M9N-35; v1.0.51-M9N-35; v1.0.50-M9N-35; v1.0.49-M9N-35; v1.0.48-M9N-35; v1.0.47-M9N-35; v1.0.46-M9N-35; v1.0.45-M9N-35; v1.0.44-M9N-35; v1.0.43-M9N-35; v1.0.42-M9N-35; v1.0.41-M9N-35; v1.0.40-M9N-35; v1.0.39-M9N-35; v1.0.38-M9N-35; v1.0.37-M9N-35; v1.0.36-M9N-35; v1.0.35-M9N-35; v1.0.34-M9N-35; v1.0.33-M9N-35; v1.0.32-M9N-35; v1.0.31-M9N-35; v1.0.30-M9N-35; v1.0.29-M9N-35; v1.0.28-M9N-35; v1.0.27-M9N-35; v1.0.26-M9N-35; v1.0.25-M9N-35; v1.0.24-M9N-35; v1.0.23-M9N-35; v1.0.22-M9N-35; v1.0.21-M9N-35; v1.0.20-M9N-35; v1.0.19-M9N-35; v1.0.18-M9N-35; v1.0.17-M9N-35; v1.0.16-M9N-35; v1.0.15-M9N-35; v1.0.14-M9N-35; v1.0.13-M9N-35; v1.0.12-M9N-35; v1.0.11-M9N-35; v1.0.10-M9N-35; v1.0.9-M9N-35; v1.0.8-M9N-35; v1.0.7-M9N-35; v1.0.6-M9N-35; v1.0.5-M9N-35; v1.0.4-M9N-35; v1.0.3-M9N-35; v1.0.2-M9N-35; v1.0.1-M9N-35; v1.0.0-M9N-35 — NEO-M9N build, from v1.3.11-NeoGPS-35; v1.3.10-NeoGPS-35; v1.3.9-NeoGPS-35; v1.3.8-NeoGPS-35; v1.3.7-NeoGPS-35; v1.3.6-NeoGPS-35; v1.3.5-NeoGPS-35; v1.3.4-NeoGPS-35; v1.3.3-NeoGPS-35; v1.3.2-NeoGPS-35; v1.3.1-NeoGPS-35; v1.3.0-NeoGPS-35; v1.2.7-NeoGPS-35; v1.2.6-NeoGPS-35; v1.2.5-NeoGPS-35; v1.2.4-NeoGPS-35; v1.2.3-NeoGPS-35; v1.2.2-NeoGPS-35; v1.2.1-NeoGPS-35; v1.2.0-NeoGPS-35; v1.1.1-NeoGPS-35; v1.1.0-NeoGPS-35; v1.0.0-NeoGPS-35 CHANGE 7 — was "v1.0.88-NeoGPS" */
+#define FIRMWARE_VERSION_BASE "v1.5.5-35-M9N" /* v1.5.5-35-M9N; v1.5.4-35-M9N; v1.5.3-35-M9N; v1.5.2-35-M9N; v1.5.1-35-M9N; v1.5.0-35-M9N; v1.4.0-35-M9N; v1.3.4-35-M9N; v1.3.3-35-M9N; v1.3.2-35-M9N; v1.3.1-35-M9N; v1.3.0-35-M9N; v1.2.0-35-M9N; v1.1.39-35-M9N; v1.1.38-35-M9N — v1.1.38-35-M9N CHANGE 5: version scheme is now v[VERSION]-[DISPLAY]-[GPS], matching the 4.3" from v1.0.38-43-M9N. Earlier entries keep the name they shipped under. v1.1.37-M9N-35; v1.1.36-M9N-35; v1.1.35-M9N-35; v1.1.34-M9N-35; v1.1.33-M9N-35; v1.1.32-M9N-35; v1.1.31-M9N-35; v1.1.30-M9N-35; v1.1.29-M9N-35; v1.1.28-M9N-35; v1.1.27-M9N-35; v1.1.26-M9N-35; v1.1.25-M9N-35; v1.1.24-M9N-35; v1.1.23-M9N-35; v1.1.22-M9N-35; v1.1.21-M9N-35; v1.1.20-M9N-35; v1.1.19-M9N-35; v1.1.18-M9N-35; v1.1.17-M9N-35; v1.1.16-M9N-35; v1.1.15-M9N-35; v1.1.14-M9N-35; v1.1.13-M9N-35; v1.1.12-M9N-35; v1.1.11-M9N-35; v1.1.10-M9N-35; v1.1.9-M9N-35; v1.1.8-M9N-35; v1.1.7-M9N-35; v1.1.6-M9N-35; v1.1.5-M9N-35; v1.1.4-M9N-35; v1.1.3-M9N-35; v1.1.2-M9N-35; v1.1.1-M9N-35; v1.1.0-M9N-35; v1.0.99-M9N-35; v1.0.98-M9N-35; v1.0.97-M9N-35; v1.0.96-M9N-35; v1.0.95-M9N-35; v1.0.94-M9N-35; v1.0.93-M9N-35; v1.0.92-M9N-35; v1.0.91-M9N-35; v1.0.90-M9N-35; v1.0.89-M9N-35; v1.0.88-M9N-35; v1.0.87-M9N-35; v1.0.86-M9N-35; v1.0.85-M9N-35; v1.0.84-M9N-35; v1.0.83-M9N-35; v1.0.82-M9N-35; v1.0.81-M9N-35; v1.0.80-M9N-35; v1.0.79-M9N-35; v1.0.78-M9N-35; v1.0.77-M9N-35; v1.0.76-M9N-35; v1.0.75-M9N-35; v1.0.74-M9N-35; v1.0.73-M9N-35; v1.0.72-M9N-35; v1.0.71-M9N-35; v1.0.70-M9N-35; v1.0.69-M9N-35; v1.0.68-M9N-35; v1.0.67-M9N-35; v1.0.66-M9N-35; v1.0.65-M9N-35; v1.0.64-M9N-35; v1.0.63-M9N-35; v1.0.62-M9N-35; v1.0.61-M9N-35; v1.0.60-M9N-35; v1.0.59-M9N-35; v1.0.58-M9N-35; v1.0.57-M9N-35; v1.0.56-M9N-35; v1.0.55-M9N-35; v1.0.54-M9N-35; v1.0.53-M9N-35; v1.0.52-M9N-35; v1.0.51-M9N-35; v1.0.50-M9N-35; v1.0.49-M9N-35; v1.0.48-M9N-35; v1.0.47-M9N-35; v1.0.46-M9N-35; v1.0.45-M9N-35; v1.0.44-M9N-35; v1.0.43-M9N-35; v1.0.42-M9N-35; v1.0.41-M9N-35; v1.0.40-M9N-35; v1.0.39-M9N-35; v1.0.38-M9N-35; v1.0.37-M9N-35; v1.0.36-M9N-35; v1.0.35-M9N-35; v1.0.34-M9N-35; v1.0.33-M9N-35; v1.0.32-M9N-35; v1.0.31-M9N-35; v1.0.30-M9N-35; v1.0.29-M9N-35; v1.0.28-M9N-35; v1.0.27-M9N-35; v1.0.26-M9N-35; v1.0.25-M9N-35; v1.0.24-M9N-35; v1.0.23-M9N-35; v1.0.22-M9N-35; v1.0.21-M9N-35; v1.0.20-M9N-35; v1.0.19-M9N-35; v1.0.18-M9N-35; v1.0.17-M9N-35; v1.0.16-M9N-35; v1.0.15-M9N-35; v1.0.14-M9N-35; v1.0.13-M9N-35; v1.0.12-M9N-35; v1.0.11-M9N-35; v1.0.10-M9N-35; v1.0.9-M9N-35; v1.0.8-M9N-35; v1.0.7-M9N-35; v1.0.6-M9N-35; v1.0.5-M9N-35; v1.0.4-M9N-35; v1.0.3-M9N-35; v1.0.2-M9N-35; v1.0.1-M9N-35; v1.0.0-M9N-35 — NEO-M9N build, from v1.3.11-NeoGPS-35; v1.3.10-NeoGPS-35; v1.3.9-NeoGPS-35; v1.3.8-NeoGPS-35; v1.3.7-NeoGPS-35; v1.3.6-NeoGPS-35; v1.3.5-NeoGPS-35; v1.3.4-NeoGPS-35; v1.3.3-NeoGPS-35; v1.3.2-NeoGPS-35; v1.3.1-NeoGPS-35; v1.3.0-NeoGPS-35; v1.2.7-NeoGPS-35; v1.2.6-NeoGPS-35; v1.2.5-NeoGPS-35; v1.2.4-NeoGPS-35; v1.2.3-NeoGPS-35; v1.2.2-NeoGPS-35; v1.2.1-NeoGPS-35; v1.2.0-NeoGPS-35; v1.1.1-NeoGPS-35; v1.1.0-NeoGPS-35; v1.0.0-NeoGPS-35 CHANGE 7 — was "v1.0.88-NeoGPS" */
+/* v1.5.3-35-M9N CHANGE 1 — ALTURA_BAT_TEST: a bench build for LOOKING at the low-battery badge and
+   panel without running a pack down. It is switched on from build_opt.h (-DALTURA_BAT_TEST), never
+   from this file, so the source of a test build and of a production build is the same file.
+   With it defined: the unit starts on BATTERY with the estimate at ALTURA_BAT_TEST_PCT, the
+   "confirmed still" wait is 20 s instead of 5 min, and NOTHING about the battery or the usage ledger
+   is written to NVS — so flashing the production build back restores the unit's real state. The
+   version reads "...-BATTEST" on MENU, in the restart log and in the GPX creator, as -GPX-SIM does,
+   so a test build cannot be mistaken for one to ship.
+   CAUTION, found 2026-12-16 on the way back to production: the Arduino IDE does not recompile the
+   sketch when ONLY build_opt.h has changed, and touching the file's date is not enough either. It
+   reused the cached test object and the upload said "No changed sectors found". After adding or
+   removing the flag, change the text of this file (the date on the next line will do) and confirm
+   the version on MENU after flashing.
+   Flag last toggled: 2026-12-16, removed. */
+#ifdef ALTURA_BAT_TEST
+#define ALTURA_BAT_TEST_TAG "-BATTEST"
+#ifndef ALTURA_BAT_TEST_PCT
+#define ALTURA_BAT_TEST_PCT 4.0f
+#endif
+#else
+#define ALTURA_BAT_TEST_TAG ""
+#endif
 #ifdef ALTURA_RICHO
 #define FIRMWARE_VERSION FIRMWARE_VERSION_BASE "-RICHO" /* v1.0.9-M9N-35 CHANGE 2 */
 #elif defined(ALTURA_ARGONAUT)
@@ -122,7 +156,7 @@
    the MENU screen, the GPX creator attribute and the restart log, which all derive from it. */
 #define FIRMWARE_VERSION FIRMWARE_VERSION_BASE "-GPX-SIM"
 #else
-#define FIRMWARE_VERSION FIRMWARE_VERSION_BASE "-GPX" /* v1.0.43-M9N-35 CHANGE 1 */
+#define FIRMWARE_VERSION FIRMWARE_VERSION_BASE "-GPX" ALTURA_BAT_TEST_TAG /* v1.0.43-M9N-35 CHANGE 1; v1.5.3-35-M9N CHANGE 1 — + tag (empty in a production build) */
 #endif
 #else
 #define FIRMWARE_VERSION FIRMWARE_VERSION_BASE
@@ -132,12 +166,20 @@
 #define MENU_VERSION_TEXT "Argonaut " FIRMWARE_VERSION_BASE
 #include "argonaut_argb8888.h"
 #elif defined(ALTURA_GPX_LOGGER)
-#define MENU_VERSION_TEXT "Altura " FIRMWARE_VERSION " EXPERIMENTAL" /* v1.0.43-M9N-35 CHANGE 1 */
+#define MENU_VERSION_TEXT FIRMWARE_VERSION /* v1.1.39-35-M9N CHANGE 3 — was "Altura " FIRMWARE_VERSION " EXPERIMENTAL": both the club prefix and the EXPERIMENTAL marker are dropped, the latter because the logger build is no longer experimental. v1.0.43-M9N-35 CHANGE 1 */
 #else
-#define MENU_VERSION_TEXT "Altura " FIRMWARE_VERSION
+#define MENU_VERSION_TEXT FIRMWARE_VERSION /* v1.1.39-35-M9N CHANGE 3 — was "Altura " FIRMWARE_VERSION; matches the 4.3" from v1.0.38-43-M9N. The ALTURA_ARGONAUT branch keeps its club prefix. */
 #endif
 
-#define WDT_TIMEOUT_S 5
+/* v1.1.11-M9N-35 CHANGE 1 — 12 s, was 5. Core 4.0.0 WebServer.h lets _parseRequest() occupy the
+   web task for up to WEBSERVER_MAX_HEADER_WAIT (10,000 ms) waiting on a client that stalls
+   part-way through its request line and headers, and handleClient() sets the client timeout to
+   HTTP_MAX_SEND_WAIT (5,000 ms) just before calling it. GPXWEB is priority 1 on core 0; IDLE0 is
+   priority 0 and only runs when nothing above it is schedulable, so for the whole of that wait
+   IDLE0 is starved and the 5 s watchdog fired. The window has to clear the library's own bounded
+   worst case, so 12 s. This is not a timeout raised to hide a hang: 10 s is a documented ceiling
+   in the library, not a runaway, and 12 s still catches a genuine lock-up anywhere else. */
+#define WDT_TIMEOUT_S 12
 #define METERS_TO_FEET 3.28084f /* meters to feet — altitude display */
 
 /* v1.0.11-M9N-35 CHANGE 6 — clock offset in seconds, NVS key "clk_off" (UTC offset
@@ -184,6 +226,28 @@
 // otherwise inject a large spurious distance increment.
 // v1.0.9-NeoGPS CHANGE 1: converted from km/h to mph for unit consistency.
 #define GPS_SPEED_SANITY_MPH 25.0f /* v1.0.10-M9N-35 CHANGE 2 — per 40 ms fix (was 124.0, sized for 1 Hz); mph — max plausible speed change per fix (was 200.0 km/h) */
+
+/* v1.1.34-M9N-35 CHANGE 1 — the two bounds that judge a fix's speed on its own terms, which
+   GPS_SPEED_SANITY_MPH above cannot: it only asks how far this fix is from the last ACCEPTED one,
+   so a run of spikes that each clear it walks the reference up with them.
+
+   GPS_MAX_SPEED_MPH — an absolute ceiling. Nothing on a stage goes this fast. With
+     CFG-NAVSPG-DYNMODEL = 4 (automotive, set in gpsConfigure) the M9N applies its own "altitude
+     and velocity" sanity check at 100 m/s = 223.7 mph, so this sits just under the receiver's own
+     bound and covers the window where that bound is not in force: the power-up default is
+     Portable, whose limit is 310 m/s = 694 mph, which would pass a 300 mph multipath spike
+     straight through. That window is bounded — the VALSETs are written to RAM + BBR
+     (v1.0.91 CHANGE 1) and gpsConfigure() re-runs after GPS_RECOVER_MS of silence — but it is
+     not zero, and it is exactly the window the M8 field failure of 2026-12-12 fell into.
+
+   GPS_MAX_SACC_MPH — NAV-PVT sAcc, the receiver's own estimate of how wrong its speed may be.
+     A fix whose speed the receiver itself does not trust must not become the reference the next
+     fix is measured against. Deliberately loose: twice the GPS screen's red band (5 mph) and
+     about nine times the 0.5 m/s PX4 requires before it will fly on a fix, so it cannot fire on
+     a usable fix and cannot stop the odometer under tree cover, where GPS_MAX_HDOP_ODO already
+     governs accumulation. Tighten it only with field data from a real event. */
+#define GPS_MAX_SPEED_MPH 200.0f
+#define GPS_MAX_SACC_MPH   10.0f
 
 #define GPS_MAX_STEP_MI 0.05f /* v1.0.10-M9N-35 CHANGE 2 — 80 m per 40 ms fix = 4 500 mph (was 1.0, sized for 1 Hz); miles — hard cap on DistanceMiles() per tick.
                                          Rejects phantom jumps from any coordinate corruption that
@@ -490,6 +554,7 @@ LV_FONT_DECLARE(fa_undo_32); /* v1.0.17-M9N-35 CHANGE 1 — reset icon for the 4
 extern lv_font_t fa_clock_48; /* v1.2.0-NeoGPS-35 CHANGE 1 */ /* was fa_clock_36 */
 #ifdef ALTURA_GPX_LOGGER
 extern lv_font_t fa_route_48; /* v1.0.56-M9N-35 CHANGE 2 — GPX LOG tile */
+extern lv_font_t fa_stopwatch_48; /* v1.1.27-M9N-35 CHANGE 3 — TIMER tile */
 #endif
 #define FA_CLOCK_SYMBOL "\xEF\x80\x97"
 
@@ -601,6 +666,7 @@ static gps_fix fix; /* Coherent fix struct filled by ubxFillFix() from one UBX
 static double ubxHdop = 99.99;  /* v1.0.0-M9N-35 CHANGE 1 — NAV-DOP hDOP of the current epoch (x 0.01 -> double) */
 static bool ubxHdopValid = false; /* v1.0.0-M9N-35 CHANGE 1 — a NAV-DOP arrived in this epoch */
 static uint8_t ubxSatGps = 0, ubxSatGal = 0, ubxSatBds = 0, ubxSatGlo = 0; /* v1.0.10-M9N-35 CHANGE 1 — NAV-SAT used-satellite counts */
+static uint8_t ubxSatOth = 0; /* v1.1.38-35-M9N CHANGE 4 — NAV-SAT used satellites from systems with no row of their own: SBAS (gnssId 1) and QZSS (5) */
 static bool ubxSatOk = false;    /* v1.0.10-M9N-35 CHANGE 1 — a NAV-SAT arrived (never cleared: counts hold until the next one) */
 static uint8_t ubxRfState = 0, ubxRfInd = 0; /* v1.0.10-M9N-35 CHANGE 1 — MON-RF block 0 jammingState / jamInd */
 static bool ubxRfOk = false;     /* v1.0.10-M9N-35 CHANGE 1 */
@@ -651,6 +717,7 @@ struct RallyData {
   bool locValid = false;             /* fix.valid.location snapshot */
   uint32_t rejectedSteps = 0;        /* ticks discarded by GPS_MAX_STEP_MI — v1.0.0-NeoGPS CHANGE 3 */
   uint32_t sanityRejections = 0;     /* ticks discarded by GPS_SPEED_SANITY_MPH — v1.0.0-NeoGPS CHANGE 3 */
+  uint32_t speedBoundRejections = 0; /* ticks discarded by GPS_MAX_SPEED_MPH or GPS_MAX_SACC_MPH — v1.1.35-M9N-35 CHANGE 1 */
   uint32_t lastLocFalse = 0;         /* blackout events (valid → invalid location transitions; v1.2.3-NeoGPS-35 BUG FIX 3 — was every invalid tick) — v1.0.2-NeoGPS CHANGE 1 */
   uint32_t observedHz = 0;           /* fix rate measured over rolling 1-second window in gpsTask() — v1.0.77-NeoGPS CHANGE 1 */
   uint32_t movingTimeMs = 0;         /* accumulated ms above speed gate — avg speed denominator (v1.0.81-NeoGPS BUG FIX 1) */
@@ -667,6 +734,7 @@ struct RallyData {
   uint8_t gpsDay = 0, gpsMonth = 0, gpsYear = 0; /* UTC date, year as 2 digits */
   bool dateValid = false;
   uint8_t satGps = 0, satGal = 0, satBds = 0, satGlo = 0; /* NAV-SAT: satellites used per system */
+  uint8_t satOth = 0;                /* v1.1.38-35-M9N CHANGE 4 — SBAS + QZSS, shown as the (+n) suffix on SATS USD */
   bool satCountValid = false;        /* a NAV-SAT has been received */
   uint8_t rfJamState = 0;            /* MON-RF jammingState: 0 unknown, 1 OK, 2 WARN, 3 CRIT */
   uint8_t rfJamInd = 0;              /* MON-RF jamInd 0-255 */
@@ -728,6 +796,9 @@ static bool gpsHasFix = false;
    Written and read only by gpsTask (core 0). */
 static double linkDistMi = 0.0;
 static double ubxHeadDeg = 0.0; /* v1.0.9-M9N-35 CHANGE 1 — NAV-PVT heading of motion, deg; gpsTask only */
+static double ubxHeadAccDeg = 0.0; /* v1.1.14-M9N-35 CHANGE 2 — NAV-PVT headAcc, deg; gpsTask only. Written to the GPX
+                                      as <altura:hdg_acc> beside gpxtpx:course. Read, not gated on: the display and the
+                                      odometer are unchanged. */
 static volatile bool holdDisplay = false; /* v1.1.6-M9N-35 CHANGE 1 — volatile: HOLD now gates
    distance accumulation, so gpsTask (core 0) reads this flag that the LVGL task writes, as it
    already reads cfgMinSpdMph, cfgLostFix and cfgDistUnit. */
@@ -775,6 +846,10 @@ static lv_obj_t *lblClearInt = nullptr;     /* file-scope so toggleRecceMode_cb 
 
 // HOLD blink timer — non-null only while display is frozen.
 // Alternates btnHold background at 500 ms. Deleted on unfreeze.
+/* v1.2.0-35-M9N CHANGE 1 — the HOLD flash period and colour, named so StageTrigger's paused
+   flash uses the same timing and the same red rather than inventing its own. */
+#define BLINK_PERIOD_MS 500u
+#define BLINK_RED       0xFF2200u
 static lv_timer_t *holdBlinkTimer = nullptr;
 static bool holdBlinkState = false; /* false = theme colour, true = red */
 
@@ -824,6 +899,19 @@ static lv_obj_t *scr_theme;
 static lv_obj_t *scr_font;
 static lv_obj_t *scr_freset;
 static lv_obj_t *scr_display; /* v1.0.11-M9N-35 CHANGE 1 */
+/* v1.3.0-35-M9N CHANGE 2 — POWER screen. The menu grid was full at eight tiles, so POWER takes the
+   F RST/RBT slot and F RESET / REBOOT move inside it: power state, shutdown-class actions and reset
+   are one family, and it leaves room for SERVICE LIFE without another slot. */
+static lv_obj_t *scr_power;
+static lv_obj_t *lblPowerTitle, *btnPowerBack, *divPower;
+/* v1.5.0-35-M9N CHANGE 1 — USAGE, a child of POWER. */
+static lv_obj_t *scr_usage;
+static lv_obj_t *lblUsageTitle, *btnUsageBack, *divUsage, *btnUsageReplace;
+#define USAGE_ROWS 6
+static lv_obj_t *lblUsageKey[USAGE_ROWS], *lblUsageVal[USAGE_ROWS];
+static lv_obj_t *capPwrSrc = nullptr;
+static lv_obj_t *iconPwrSrc = nullptr; /* v1.3.2-35-M9N CHANGE 3 — the POWER SOURCE glyph tracks the state too */
+void open_power_cb(lv_event_t *e);
 static lv_obj_t *scr_general; /* v1.0.11-M9N-35 CHANGE 2 */
 static lv_obj_t *scr_adjust;  /* v1.0.11-M9N-35 CHANGE 7 */
 static lv_obj_t *scr_button;  /* v1.0.11-M9N-35 CHANGE 8 */
@@ -908,7 +996,7 @@ enum { ALT_CR_SCREEN = 1, ALT_CR_TOUCH, ALT_CR_CLR_TOT, ALT_CR_CLR_TRIP, ALT_CR_
 static const char *const ALT_CR_NAMES[] = { "?", "SCREEN", "TOUCH", "CLR TOTAL", "CLR TRIP", "ADJUST OK",
                                             "THEME OK", "FONT OK", "GENERAL OK", "F RESET" };
 static const char *const ALT_SCR_NAMES[] = { "?", "SPLASH", "MAIN", "MENU", "GPS", "CLOCK", "THEME", "FONT",
-                                             "F RESET", "DISPLAY", "GENERAL", "ADJUST", "BUTTON", "TIMER", "GPX LOG" }; /* v1.0.58-M9N-35 CHANGE 4 — TIMER, GPX LOG (were "?") */
+                                             "F RESET", "DISPLAY", "GENERAL", "ADJUST", "BUTTON", "TIMER", "GPX LOG", "POWER", "USAGE" }; /* v1.5.0-35-M9N CHANGE 1 — POWER (15, was "?") and USAGE (16) */ /* v1.0.58-M9N-35 CHANGE 4 — TIMER, GPX LOG (were "?") */
 
 static uint32_t altFnv(const void *p, size_t n) {
   const uint8_t *b = (const uint8_t *)p;
@@ -957,6 +1045,8 @@ static uint8_t altScrId(lv_obj_t *o) {
   if (o == scr_timer) return 13; /* v1.0.58-M9N-35 CHANGE 4 */
   if (o == scr_wifi) return 14;
 #endif
+  if (o == scr_power) return 15; /* v1.3.0-35-M9N CHANGE 2 */
+  if (o == scr_usage) return 16; /* v1.5.0-35-M9N CHANGE 1 */
   return 0;
 }
 static void crumbPush(uint8_t code, int16_t a, int16_t b) {
@@ -1118,6 +1208,52 @@ static lv_obj_t *lblHdopStatic; /* static "HDOP:" text beside ledHdop */
 static lv_obj_t *ledHdop;       /* lv_led — HDOP band                  */
 static lv_obj_t *spinnerHdop;   /* lv_spinner — shown only when h >= 99.0 (v1.0.24-NeoGPS CHANGE 1) */
 static lv_obj_t *lblClock;
+/* ============================================================================
+   v1.2.0-35-M9N CHANGE 1 — StageTrigger: the clock pill as a stage stopwatch.
+
+   States and the only transitions that exist:
+     OFF      normal UTC clock.                 2 s hold        -> ARMED
+     ARMED    "--:--.-", waiting for motion.    tap  = ignored
+                                                 motion gate    -> RUNNING
+     RUNNING  counting MM:SS.S.                 tap             -> PAUSED
+     PAUSED   frozen time, pill flashing.       tap             -> IDLE
+     IDLE     "00:00.0", disarmed.              tap             -> ARMED
+     any StageTrigger state                     2 s hold        -> OFF
+
+   IDLE exists because every dedicated rally timer surveyed (Brantz Rally Timer V2,
+   Monit G-Series+, Terratrip) resets to a stopped, disarmed watch and makes arming a
+   deliberate act at the start line. Re-arming on reset would quietly time the transit
+   out of the finish control, so the pill would show transit time at the next start.
+
+   Threading: stMode, stStartMs, stElapsedMs and stSeenStopped are written from both
+   gpsTask (core 0) and the LVGL task (core 1). Each is a naturally aligned 8- or 32-bit
+   scalar, so reads and writes are atomic on this part and volatile is enough; there is no
+   composite that must be read as a unit. gpsTask writes stMode in exactly ONE place, the
+   ARMED -> RUNNING latch, and the UI never writes stMode while it is ARMED (a tap there is
+   ignored), so the two writers cannot contend. gpsTask NEVER calls an lv_* function: it
+   only latches the state, and ui_update() notices and does the LVGL work on its own
+   thread. That is why the 100 ms tick timer is created by ui_update() and not at the
+   trigger, which costs at most one 200 ms tick before the first repaint but loses no
+   elapsed time, since the elapsed is measured from stStartMs.
+   ============================================================================ */
+enum StMode : uint8_t { ST_OFF = 0, ST_IDLE, ST_ARMED, ST_RUNNING, ST_PAUSED };
+static volatile uint8_t  stMode        = ST_OFF;
+static volatile uint32_t stStartMs     = 0;     /* millis() latched when the gate first passed */
+static volatile uint32_t stElapsedMs   = 0;     /* frozen elapsed while PAUSED */
+static volatile bool     stSeenStopped = false; /* armed-while-already-moving guard; see CHANGE 3 */
+/* v1.5.4-35-M9N BUG FIX 2 — the mode word is now written under a spinlock. The v1.2.0 note above
+   argued the two writers could not contend because the UI never writes stMode while it is ARMED.
+   That is true of a tap, which is ignored in ARMED, but NOT of the 2 s hold: clock_pill_hold_cb()
+   takes the exit branch from any state, ARMED included. Read-decide-write on each side could then
+   interleave so that gpsTask's ARMED -> RUNNING latch landed after the UI had set ST_OFF, leaving a
+   stopwatch running on a pill the user had just put back to the clock. It needs the car to cross
+   the speed gate in the same instant as the release, so it is rare, but a stage start is exactly
+   where both happen at once. The section is a handful of instructions and holds no lv_* call. */
+static portMUX_TYPE stMux = portMUX_INITIALIZER_UNLOCKED;
+static lv_timer_t *stTickTimer  = nullptr;      /* 100 ms, exists only while RUNNING */
+static lv_timer_t *stBlinkTimer = nullptr;      /* BLINK_PERIOD_MS, exists only while PAUSED */
+static bool stBlinkState = false;
+static void stApplyPillStyle(); /* v1.2.0-35-M9N CHANGE 2 — defined below; applyTheme() calls it */
 static lv_obj_t *btnHold;
 static lv_obj_t *lblHold;
 static lv_obj_t *btnMenu;
@@ -1136,7 +1272,7 @@ static lv_obj_t *tileClock;
 static lv_obj_t *tileTheme;
 static lv_obj_t *tileFont;
 static lv_obj_t *tileLayout; /* v1.0.17-M9N-35 CHANGE 1 */
-static lv_obj_t *tileFreset;
+static lv_obj_t *tilePower;
 static lv_obj_t *lblBrightPct;
 static lv_obj_t *lblThemeName;
 static lv_obj_t *lblFontName;
@@ -1153,8 +1289,8 @@ static lv_obj_t *capTheme;
 static lv_obj_t *iconFont;
 static lv_obj_t *capFont;
 static lv_obj_t *iconLayout, *capLayout, *lblLayoutName; /* v1.0.17-M9N-35 CHANGE 1 */
-static lv_obj_t *iconFreset;
-static lv_obj_t *capFreset;
+static lv_obj_t *iconPower;
+static lv_obj_t *capPower;
 /* v1.0.11-M9N-35 CHANGE 1 — new menu tiles and the DISPLAY screen */
 static lv_obj_t *tileGeneral, *iconGeneral, *capGeneral;
 static lv_obj_t *tileDisplay, *iconDisplay, *capDisplay;
@@ -1189,6 +1325,7 @@ static lv_obj_t *lblPairTxt, *lblForgetTxt; /* v1.0.38-M9N-35 CHANGE 1 */
 static lv_obj_t *lblBtnMode, *btnModeTog[2]; /* v1.0.40-M9N-35 CHANGE 1 — PRESS RESETS: DRIVER / CO-DRIVER */
 static void btnStyleRefresh(bool force);    /* v1.0.38-M9N-35 CHANGE 1 — used by applyTheme() */
 static lv_obj_t *btnPair, *btnForget;
+static lv_obj_t *btnRadio, *lblRadioTxt; /* v1.1.20-M9N-35 CHANGE 4 — BLUETOOTH ON / OFF, leftmost of the action row */
 static lv_obj_t *btnPopBackdrop, *btnPopPanel, *btnPopTitle, *btnPopMsg, *btnPopCount, *btnPopCancel, *btnPopConfirm;
 
 // --- Theme picker screen ---
@@ -1305,9 +1442,17 @@ static lv_obj_t *lblClockTitle;
 static lv_obj_t *divClock;
 static lv_obj_t *btnClockBack;
 static lv_obj_t *btnClockConfirm; /* v1.0.23-NeoGPS CHANGE 1; "SET" since v1.0.11-M9N-35 CHANGE 6 */
-static lv_obj_t *lblClockBig;
+/* v1.1.39-35-M9N CHANGE 1 — the clock is three fixed-width segment labels plus two separators,
+   replacing the single centred lblClockBig. See buildClockUI() for why. */
+static lv_obj_t *lblClockSeg[3];   /* HH / MM / SS, each centred on its own arrow column */
+static lv_obj_t *lblClockColon[2]; /* the two ':' separators, in the gaps between them */
 static lv_obj_t *btnClkUp[3], *btnClkDown[3]; /* v1.0.11-M9N-35 CHANGE 6 — H / M / S */
-static lv_obj_t *lblClockFoot;                 /* v1.0.11-M9N-35 CHANGE 6 */
+/* v1.1.39-35-M9N CHANGE 2 — the footer is now fixed-position fields instead of one label.
+   v1.0.11-M9N-35 CHANGE 6 */
+static lv_obj_t *lblClockFootPre;      /* static "GPS UTC" */
+static lv_obj_t *lblClockFootSeg[3];   /* GPS UTC hh / mm / ss, each in its own fixed box */
+static lv_obj_t *lblClockFootCol[2];   /* the two ':' separators */
+static lv_obj_t *lblClockFootTail;     /* "•  offset ±hh:mm:ss" — last on the line, so its own width moves nothing */
 
 // =====================
 // ====== TOUCH =======
@@ -1454,6 +1599,8 @@ void buildGpsUI();
 void buildClockUI();
 void buildThemeUI();
 static void picker_highlight_row(lv_obj_t *list, uint8_t selectedIdx); /* v1.0.29-M9N-35 CHANGE 1 — used by applyTheme() */
+static void themeBuildTiles(uint8_t p); /* v1.1.32-M9N-35 CHANGE 1 — defined after buildThemeUI, called by themeShowPage */
+static void blCommit();                 /* v1.1.32-M9N-35 BUG FIX 2 — defined with blStep, called by hold_repeat_cb and goBack */
 void buildFontUI();
 void buildFResetUI();
 void buildDisplayUI();
@@ -1490,6 +1637,7 @@ void applyTheme() {
   lv_obj_set_style_text_color(lblIntHdr, lv_color_hex(t.fg), 0);
   lv_obj_set_style_text_color(lblClock, lv_color_hex(t.fg), 0);
   lv_obj_set_style_bg_color(lblClock, lv_color_hex(t.fg), 0); /* v1.0.34-NeoGPS CHANGE 2 — tinted pill bg tracks theme fg */
+  stApplyPillStyle(); /* v1.2.0-35-M9N CHANGE 2 — the StageTrigger border is theme-derived, so it must be re-applied with the rest */
   /* ledGps, ledSats, ledHdop use fixed semantic colours independent of theme —
        no applyTheme() recolouring needed (v1.0.11-NeoGPS CHANGE 1/2/3). */
   /* v1.0.74-NeoGPS CHANGE 3 — GPS/SAT/HDOP static labels recolored to theme fg.
@@ -1557,8 +1705,8 @@ void applyTheme() {
   if (scr_display) lv_obj_set_style_bg_color(btnDisplayBack, lv_color_hex(btnPr), LV_STATE_PRESSED);
 
   // Factory reset tile — red background regardless of theme to signal danger
-  if (scr_menu) lv_obj_set_style_bg_color(tileFreset, lv_color_hex(0x8B0000), 0);
-  if (scr_menu) lv_obj_set_style_bg_color(tileFreset, lv_color_hex(0x5A0000), LV_STATE_PRESSED);
+  if (scr_menu) lv_obj_set_style_bg_color(tilePower, lv_color_hex(0x8B0000), 0);
+  if (scr_menu) lv_obj_set_style_bg_color(tilePower, lv_color_hex(0x5A0000), LV_STATE_PRESSED);
 
   // Tile icons and captions: white on dark tiles, near-black on light tiles.
   uint32_t tileText = isLight(t.tile) ? 0x101010 : 0xD9D9D9;
@@ -1585,12 +1733,28 @@ void applyTheme() {
   if (scr_menu) lv_obj_set_style_text_color(iconButton, lv_color_hex(tileText), 0);
   if (scr_menu) lv_obj_set_style_text_color(capButton, lv_color_hex(tileText), 0);
   // Factory reset tile always uses white text (dark red bg across all themes)
-  if (scr_menu) lv_obj_set_style_text_color(iconFreset, lv_color_hex(0xD9D9D9), 0);
-  if (scr_menu) lv_obj_set_style_text_color(capFreset, lv_color_hex(0xD9D9D9), 0);
+  if (scr_menu) lv_obj_set_style_text_color(iconPower, lv_color_hex(0xD9D9D9), 0);
+  if (scr_menu) lv_obj_set_style_text_color(capPower, lv_color_hex(0xD9D9D9), 0);
 
   // --- Factory reset confirm screen ---
   if (scr_freset) lv_obj_set_style_bg_color(scr_freset, lv_color_hex(t.bg), 0);
   if (scr_freset) lv_obj_set_style_text_color(lblFresetTitle, lv_color_hex(t.fg), 0);
+  if (scr_power) { /* v1.3.0-35-M9N CHANGE 2 */
+    lv_obj_set_style_bg_color(scr_power, lv_color_hex(t.bg), 0);
+    lv_obj_set_style_text_color(lblPowerTitle, lv_color_hex(t.fg), 0);
+    lv_obj_set_style_bg_color(divPower, lv_color_hex(t.fg), 0);
+    lv_obj_set_style_bg_color(btnPowerBack, lv_color_hex(t.btn), 0);
+  }
+  if (scr_usage) { /* v1.5.0-35-M9N CHANGE 1 */
+    lv_obj_set_style_bg_color(scr_usage, lv_color_hex(t.bg), 0);
+    lv_obj_set_style_text_color(lblUsageTitle, lv_color_hex(t.fg), 0);
+    lv_obj_set_style_bg_color(divUsage, lv_color_hex(t.fg), 0);
+    lv_obj_set_style_bg_color(btnUsageBack, lv_color_hex(t.btn), 0);
+    for (uint8_t r = 0; r < USAGE_ROWS; r++) {
+      lv_obj_set_style_text_color(lblUsageKey[r], lv_color_hex(t.fg), 0);
+      lv_obj_set_style_text_color(lblUsageVal[r], lv_color_hex(t.fg), 0);
+    }
+  }
   if (scr_freset) lv_obj_set_style_bg_color(divFreset, lv_color_hex(t.fg), 0);
   if (scr_freset) lv_obj_set_style_text_color(lblFresetWarning, lv_color_hex(t.fg), 0);
   if (scr_freset) lv_obj_set_style_text_color(lblFresetStatus, lv_color_hex(t.fg), 0);
@@ -1620,8 +1784,13 @@ void applyTheme() {
   if (scr_freset) lv_obj_set_style_text_color(frPopMsg, lv_color_hex(t.fg), 0);
   if (scr_freset) lv_obj_set_style_bg_color(frPopCancel, lv_color_hex(t.btn), 0);
   if (scr_freset) lv_obj_set_style_bg_color(frPopCancel, lv_color_hex(btnPr), LV_STATE_PRESSED);
-  if (scr_freset) lv_obj_set_style_bg_color(frPopRebootConfirm, lv_color_hex(t.btn), 0);
-  if (scr_freset) lv_obj_set_style_bg_color(frPopRebootConfirm, lv_color_hex(btnPr), LV_STATE_PRESSED);
+  /* v1.1.22-M9N-35 CHANGE 3 — amber, was the plain theme button colour. The REBOOT and F RESET
+     confirms sit in the same place in the same panel and one of them erases everything, so the
+     pair should not read alike. Dark red stays reserved for the irreversible one: amber says
+     "this interrupts you", 0x8B0000 says "this destroys data". */
+  if (scr_freset) lv_obj_set_style_bg_color(frPopRebootConfirm, lv_color_hex(0xB36B00), LV_STATE_DEFAULT);
+  if (scr_freset) lv_obj_set_style_bg_color(frPopRebootConfirm, lv_color_hex(0x8A5200), LV_STATE_PRESSED);
+  if (scr_freset) lv_obj_set_style_text_color(frPopRebootConfirm, lv_color_white(), 0);
   if (scr_freset) lv_obj_set_style_bg_color(frPopResetConfirm, lv_color_hex(0x8B0000), LV_STATE_DEFAULT);
   if (scr_freset) lv_obj_set_style_bg_color(frPopResetConfirm, lv_color_hex(0x5A0000), LV_STATE_PRESSED);
   if (scr_freset) lv_obj_set_style_text_color(frPopResetConfirm, lv_color_white(), 0);
@@ -1680,7 +1849,10 @@ void applyTheme() {
   if (scr_clock) lv_obj_set_style_bg_color(btnClockBack, lv_color_hex(btnPr), LV_STATE_PRESSED);
   if (scr_clock) lv_obj_set_style_bg_color(btnClockConfirm, lv_color_hex(t.btn), 0); /* v1.0.23-NeoGPS CHANGE 4 */
   if (scr_clock) lv_obj_set_style_bg_color(btnClockConfirm, lv_color_hex(btnPr), LV_STATE_PRESSED);
-  if (scr_clock) lv_obj_set_style_text_color(lblClockBig, lv_color_hex(t.fg), 0);
+  if (scr_clock) { /* v1.1.39-35-M9N CHANGE 1 — five labels where there was one */
+    for (uint8_t i = 0; i < 3; i++) lv_obj_set_style_text_color(lblClockSeg[i], lv_color_hex(t.fg), 0);
+    for (uint8_t i = 0; i < 2; i++) lv_obj_set_style_text_color(lblClockColon[i], lv_color_hex(t.fg), 0);
+  }
   /* v1.0.11-M9N-35 CHANGE 6 — ▲ / ▼ pairs and footer (was UTC ± / RALLY ± rows) */
   if (scr_clock) { /* v1.0.11-M9N-35 CHANGE 9 — screen built on demand */
   for (uint8_t i = 0; i < 3; i++) {
@@ -1690,7 +1862,12 @@ void applyTheme() {
     lv_obj_set_style_bg_color(btnClkDown[i], lv_color_hex(btnPr), LV_STATE_PRESSED);
   }
   }
-  if (scr_clock) lv_obj_set_style_text_color(lblClockFoot, lv_color_hex(t.gps), 0);
+  if (scr_clock) { /* v1.1.39-35-M9N CHANGE 2 — seven labels where there was one */
+    lv_obj_set_style_text_color(lblClockFootPre, lv_color_hex(t.gps), 0);
+    lv_obj_set_style_text_color(lblClockFootTail, lv_color_hex(t.gps), 0);
+    for (uint8_t i = 0; i < 3; i++) lv_obj_set_style_text_color(lblClockFootSeg[i], lv_color_hex(t.gps), 0);
+    for (uint8_t i = 0; i < 2; i++) lv_obj_set_style_text_color(lblClockFootCol[i], lv_color_hex(t.gps), 0);
+  }
 
   // --- GENERAL screen (v1.0.11-M9N-35 CHANGE 2) ---
   if (scr_general) lv_obj_set_style_text_color(lblGeneralTitle, lv_color_hex(t.fg), 0);
@@ -2016,7 +2193,10 @@ void applyFont() {
   } else {
     distPlace(true);
   }
-  if (scr_clock) lv_obj_set_style_text_font(lblClockBig, f56, 0); /* v1.0.11-M9N-35 CHANGE 9 — built on demand */ /* v1.2.0-NeoGPS-35 CHANGE 1 */           /* v4.6.0: 48→36pt; v1.0.35: 36→40pt; v1.0.87 CHANGE 4: 40→42pt */
+  if (scr_clock) { /* v1.1.39-35-M9N CHANGE 1 — five labels where there was one */
+    for (uint8_t i = 0; i < 3; i++) lv_obj_set_style_text_font(lblClockSeg[i], f56, 0);
+    for (uint8_t i = 0; i < 2; i++) lv_obj_set_style_text_font(lblClockColon[i], f56, 0);
+  } /* v1.0.11-M9N-35 CHANGE 9 — built on demand */ /* v1.2.0-NeoGPS-35 CHANGE 1 */           /* v4.6.0: 48→36pt; v1.0.35: 36→40pt; v1.0.87 CHANGE 4: 40→42pt */
   if (scr_adjust) lv_obj_set_style_text_font(lblAdjValue, f56, 0); /* v1.0.11-M9N-35 CHANGE 9 — built on demand */ /* v1.0.11-M9N-35 CHANGE 7 — ADJUST value in the selected family */
   lv_obj_set_style_text_font(lblClock, FONT_SEGMENT7_32, 0); /* v1.2.0-NeoGPS-35 CHANGE 1 */ /* Segment7 32 with DSEG7 colon; v1.0.67-NeoGPS — Segment7 (monospaced digits) */
 }
@@ -2262,6 +2442,7 @@ static void hold_repeat_cb(lv_event_t *e) {
     }
   } else if (c == LV_EVENT_RELEASED || c == LV_EVENT_PRESS_LOST) {
     if (obj == rptObj) rptObj = nullptr;
+    blCommit(); /* v1.1.32-M9N-35 BUG FIX 2 — the brightness of a finished press goes to NVS once */
   }
 }
 /* makeHoldBtn — makeBtn + hold-repeat action; the label is the caller's. */
@@ -2421,7 +2602,8 @@ static void childReady(lv_obj_t **scr, void (*build)()) {
 }
 static bool forgetChild(lv_obj_t *s) {
   lv_obj_t **list[] = { &scr_gps, &scr_clock, &scr_theme, &scr_font, &scr_freset,
-                        &scr_display, &scr_general, &scr_adjust, &scr_button
+                        &scr_display, &scr_general, &scr_adjust, &scr_button,
+                        &scr_power, &scr_usage /* v1.5.0-35-M9N CHANGE 1 — USAGE; v1.3.0-35-M9N CHANGE 2 — rebuilt with the rest on a theme or font change */
 #ifdef ALTURA_GPX_LOGGER
                         , &scr_timer, &scr_wifi /* v1.0.49-M9N-35 CHANGE 2 */
 #endif
@@ -2436,6 +2618,7 @@ static void goBack(lv_obj_t *dest, lv_screen_load_anim_t anim, uint32_t ms) {
   lv_obj_t *cur = lv_screen_active();
   if (cur == dest) return;
   rptObj = nullptr; /* no hold-repeat survives a screen change */
+  blCommit();       /* v1.1.32-M9N-35 BUG FIX 2 — nor does an uncommitted brightness */
   bool child = forgetChild(cur);
   if (ms == 0) {
     lv_screen_load_anim(dest, anim, 0, 0, false);
@@ -2446,10 +2629,20 @@ static void goBack(lv_obj_t *dest, lv_screen_load_anim_t anim, uint32_t ms) {
 }
 
 /* v1.0.11-M9N-35 CHANGE 1 — BRIGHT tile action: +10 %, wrapping to 10 after 100. */
+/* v1.1.32-M9N-35 BUG FIX 2 — the BRIGHT tile runs blStep() through hold_repeat_cb, which repeats
+   every HOLD_REPEAT_MS (150 ms) while held, and every step wrote NVS: about a hundred synchronous
+   flash writes on the LVGL task over a fifteen-second hold, when only the value left on screen
+   matters. The step now marks the value dirty and blCommit() writes it once, on release. */
+static bool blNvsDirty = false;
+static void blCommit() {
+  if (!blNvsDirty) return;
+  blNvsDirty = false;
+  prefs.putUChar("brightness", blPct);
+}
 static void blStep() {
   blPct = (blPct >= 100) ? BL_PCT_MIN : (uint8_t)(blPct + BL_PCT_STEP);
   applyBrightness();
-  prefs.putUChar("brightness", blPct);
+  blNvsDirty = true; /* v1.1.32-M9N-35 BUG FIX 2 — was prefs.putUChar("brightness", blPct) here */
   lv_label_set_text_fmt(lblBrightPct, "LVL\n%d%%", (int)blPct);
 }
 
@@ -2684,7 +2877,7 @@ static void back_adjust_cb(lv_event_t *) {
    LVGL context. */
 #define BTN_SVC_UUID16 0x5242u
 /* BTN_ADV_MAX, BtnAdv and BtnCand are declared with the globals */
-#define BTN_RING 8
+#define BTN_RING 16 /* v1.1.28-M9N-35 BUG FIX 3 — was 8 (about 0.6 s of adverts from one button at 80 ms); power of two */
 #define BTN_LEARN_MS 20000u /* PAIR window */
 #define BTN_LEARN_PRESSES 3
 #define BTN_LOCKOUT_MS 300u /* one press per 300 ms */
@@ -2717,6 +2910,10 @@ static int8_t btnRssi = BTN_RSSI_NONE;
 static uint32_t btnSeenMs = 0;
 static uint8_t btnBattery = 0;
 static bool bleInited = false, bleScanning = false, bleFailed = false;
+/* v1.1.20-M9N-35 CHANGE 1 — user radio switch (NVS "ble_off"). true = the BLE stack is torn
+   down completely and stays down, whatever bleWanted() would otherwise want. Default false, so
+   a unit updated from v1.1.19 behaves exactly as before. */
+static bool bleRadioOff = false;
 static bool bleWant = false;     /* v1.0.12-M9N-35 CHANGE 2 — scan wanted (set by bleSetScan) */
 static uint32_t bleWatchMs = 0;  /* v1.0.12-M9N-35 CHANGE 2 — last scan watchdog check */
 static bool btnLearning = false;
@@ -2755,6 +2952,10 @@ class BtnAdvCb : public NimBLEScanCallbacks {
       memcpy(a.data, sd.data(), a.len);
       a.ms = millis();
       taskENTER_CRITICAL(&btnMux);
+      /* v1.1.28-M9N-35 BUG FIX 3 — full: drop the oldest. Before, the write landed on an entry the
+         reader had not taken yet and the reader, now more than a ring behind, walked stale and
+         overwritten entries out of order. Dropping the oldest keeps the newest presses in order. */
+      if ((uint8_t)(btnRingWr - btnRingRd) >= BTN_RING) btnRingRd++;
       btnRing[btnRingWr & (BTN_RING - 1)] = a;
       btnRingWr++;
       taskEXIT_CRITICAL(&btnMux);
@@ -2793,7 +2994,21 @@ static void bleSetScan(bool on) {
   bleFailed = true;
 #endif
 }
+/* v1.1.20-M9N-35 CHANGE 2 — the full teardown, lifted out of gpxBleOff() unchanged so both the
+   logger and the plain build can reach it. gpxBleOff() now calls this and nothing else. */
+static void bleShutdown(void) {
+#ifdef ALTURA_BLE_BUTTON
+  if (!bleInited) return;
+  if (bleScanning) { bleScan->stop(); bleScanning = false; }
+  NimBLEDevice::deinit(true); /* host + controller freed; esp_bt_controller_mem_release is not called, so init works again */
+  bleScan = nullptr;
+  bleInited = false;
+#endif
+}
 static void bleWanted() {
+  /* v1.1.20-M9N-35 CHANGE 3 — the user switch wins over everything and is tested first, so a
+     hotspot cycle (gpxBleOn() → bleWanted()) cannot quietly bring the radio back up. */
+  if (bleRadioOff) { bleShutdown(); bleWant = false; return; }
 #ifdef ALTURA_GPX_LOGGER
   if (gpxHotspotOn()) return; /* v1.0.49-M9N-35 CHANGE 2 — BLE stays down while the hotspot is up (RAM) */
 #endif
@@ -2803,15 +3018,7 @@ static void bleWanted() {
 /* v1.0.46-M9N-35 CHANGE 2 — the hotspot and the BLE stack cannot both fit in RAM (36 KB for NimBLE +
    controller), so while the hotspot is up BLE is shut down completely and restarted when it goes down.
    bleSetScan(false) only stops scanning and keeps the memory. Called from gpx_logger.cpp. */
-void gpxBleOff(void) {
-#ifdef ALTURA_BLE_BUTTON
-  if (!bleInited) return;
-  if (bleScanning) { bleScan->stop(); bleScanning = false; }
-  NimBLEDevice::deinit(true); /* host + controller freed; esp_bt_controller_mem_release is not called, so init works again */
-  bleScan = nullptr;
-  bleInited = false;
-#endif
-}
+void gpxBleOff(void) { bleShutdown(); } /* v1.1.20-M9N-35 CHANGE 2 — body moved to bleShutdown(); behaviour unchanged */
 void gpxBleOn(void) { bleWanted(); }
 void gpxCrashPrint(void) { altCrashPrint(); } /* v1.0.91-M9N-35 CHANGE 2 — the serial B command */
 #endif
@@ -2998,6 +3205,11 @@ static void bleTick_cb(lv_timer_t *) {
       btnLearnFinish(false, nullptr, 0, 0);
       return;
     }
+    /* v1.1.32-M9N-35 BUG FIX 4 — the hotspot lock (gpxLockCheck, reachable while pairing only
+       through the serial "H1" command) deletes scr_button and its pop-up labels, but leaves
+       btnLearning set. The countdown above still has to run so the learn ends; the labels below
+       no longer exist. btnLearnFinish() already checks scr_button. */
+    if (!scr_button) return;
     char m[64], cnt[12];
     snprintf(m, sizeof(m), "Press the button %d times\nHeard %u beacon%s  \xE2\x80\xA2  presses seen %u",
              BTN_LEARN_PRESSES, (unsigned)btnCandN, (btnCandN == 1) ? "" : "s", (unsigned)btnLearnMaxEv());
@@ -3073,7 +3285,7 @@ static void btnRowNum(uint8_t i, long v, const char *unit, bool has2, long v2, c
    FORGET's dark red comes from applyDangerStyle() in buildButtonUI(). */
 static void btnStyleRefresh(bool force) {
   if (!scr_button) return;
-  int16_t st = (int16_t)((themeIdx << 2) | (btnMode << 1) | (btnPaired ? 1 : 0)); /* v1.0.40-M9N-35 CHANGE 1 — + mode */
+  int16_t st = (int16_t)((themeIdx << 3) | ((bleRadioOff ? 1 : 0) << 2) | (btnMode << 1) | (btnPaired ? 1 : 0)); /* v1.1.20-M9N-35 CHANGE 6 — + radio; v1.0.40-M9N-35 CHANGE 1 — + mode */
   if (!force && st == btnStyleState) return;
   btnStyleState = st;
   const Theme &t = THEMES[themeIdx];
@@ -3082,19 +3294,19 @@ static void btnStyleRefresh(bool force) {
   styleToggle(btnModeTog[1], btnMode == 1);
   lv_obj_set_style_bg_color(btnPair, lv_color_hex(t.btn), 0);
   lv_obj_set_style_bg_color(btnPair, lv_color_hex(darken(t.btn, 20)), LV_STATE_PRESSED);
-  if (btnPaired) { /* v1.1.1-M9N-35 CHANGE 2 — 32 px, was 36: with the symbols the 40 px text is wider than the
-                      225 px buttons, and 32 is narrower still. Dropping the last reference to
-                      lv_font_montserrat_36 keeps that archive member out of the link: -56.1 KB. */
-    lv_obj_set_style_text_font(lblPairTxt, &lv_font_montserrat_32, 0);
-    btnLblSet(lblPairTxt, LV_SYMBOL_BLUETOOTH " RE-PAIR");
-    lv_obj_set_style_text_font(lblForgetTxt, &lv_font_montserrat_32, 0);
-    btnLblSet(lblForgetTxt, LV_SYMBOL_TRASH " FORGET");
-  } else {
-    lv_obj_set_style_text_font(lblPairTxt, &lv_font_montserrat_40, 0);
-    btnLblSet(lblPairTxt, LV_SYMBOL_BLUETOOTH " PAIR");
-    lv_obj_set_style_text_font(lblForgetTxt, &lv_font_montserrat_40, 0);
-    btnLblSet(lblForgetTxt, "FORGET"); /* disabled: grey (LV_STATE_DISABLED colours set in buildButtonUI) */
-  }
+  /* v1.1.20-M9N-35 CHANGE 4 — the radio button carries the Bluetooth glyph and the state word.
+     styleToggle() gives it the same filled / outlined pair treatment as every other two-state
+     control on the unit, so "filled" never has to be read on its own. */
+  styleToggle(btnRadio, !bleRadioOff);
+  btnLblSet(lblRadioTxt, bleRadioOff ? LV_SYMBOL_BLUETOOTH " OFF" : LV_SYMBOL_BLUETOOTH " ON");
+  /* v1.1.20-M9N-35 CHANGE 5 — text only, one font size in both states. Measured against
+     lv_font_montserrat_32: RE-PAIR is 136.7 px and FORGET 135.4 px in the 152 px buttons, but
+     with a leading glyph RE-PAIR would be 173.7 px and would not fit. Dropping the glyphs also
+     removes the label shift that the old 40 px / 32 px pair produced on pairing. */
+  lv_obj_set_style_text_font(lblPairTxt, &lv_font_montserrat_32, 0);
+  btnLblSet(lblPairTxt, btnPaired ? "RE-PAIR" : "PAIR");
+  lv_obj_set_style_text_font(lblForgetTxt, &lv_font_montserrat_32, 0);
+  btnLblSet(lblForgetTxt, "FORGET");
 }
 /* v1.0.40-M9N-35 CHANGE 1 — PRESS RESETS toggle: user data 0 DRIVER, 1 CO-DRIVER; applied and saved on tap */
 static void btn_mode_cb(lv_event_t *e) {
@@ -3121,13 +3333,21 @@ static void btnRowsRefresh(bool force) {
     btnAdvRateMs = now;
   }
   bool fresh = btnPaired && btnSeenMs != 0 && (now - btnSeenMs) < BTN_STALE_MS;
-  /* v1.0.38-M9N-35 CHANGE 1 — PAIRED - NO SIGNAL; tint for every state (was: amber NOT PAIRED, red BLE FAILED, none otherwise) */
-  const char *st = btnLearning ? "PAIRING" : btnPaired ? (fresh ? "PAIRED" : "PAIRED - NO SIGNAL") : bleFailed ? "BLE FAILED" : "NOT PAIRED";
+  /* v1.1.20-M9N-35 CHANGE 6 — radio state and pairing state are independent, so the row names both.
+     bleFailed moves to the front: it was last, which made a failed stack with a remembered button
+     read "PAIRED". Longest string is "ON - PAIRED, NO SIGNAL" at 230.6 px in the 260 px label.
+     v1.0.38-M9N-35 CHANGE 1 — NO SIGNAL; tint for every state. */
+  const char *st = bleFailed   ? "BLE FAILED - RESTART"
+                 : bleRadioOff ? (btnPaired ? "OFF - PAIRED" : "OFF - NOT PAIRED")
+                 : btnLearning ? "ON - PAIRING"
+                 : btnPaired   ? (fresh ? "ON - PAIRED" : "ON - PAIRED, NO SIGNAL")
+                               : "ON - NOT PAIRED";
   btnRowSet(0, st);
-  uint32_t tint = btnLearning ? 0xCC8800 : btnPaired ? (fresh ? 0x2E7D32 : 0xCC8800) : bleFailed ? 0xCC2200 : 0x808080;
-  lv_obj_set_style_bg_opa(btnRowBg[0], (!btnLearning && !btnPaired && bleFailed) ? LV_OPA_40 : LV_OPA_30, 0);
+  uint32_t tint = bleFailed ? 0xCC2200 : bleRadioOff ? 0x808080 : btnLearning ? 0xCC8800
+                : btnPaired ? (fresh ? 0x2E7D32 : 0xCC8800) : 0x808080;
+  lv_obj_set_style_bg_opa(btnRowBg[0], bleFailed ? LV_OPA_40 : LV_OPA_30, 0);
   lv_obj_set_style_bg_color(btnRowBg[0], lv_color_hex(tint), 0);
-  if (btnPaired) {
+  if (btnPaired && !bleRadioOff) { /* v1.1.20-M9N-35 CHANGE 6 — nothing is being heard, so the rows read --- */
     snprintf(b, sizeof(b), "%02X:%02X:%02X:%02X:%02X:%02X", btnMac[0], btnMac[1], btnMac[2], btnMac[3], btnMac[4], btnMac[5]);
     btnRowSet(1, b);
     /* v1.0.40-M9N-35 CHANGE 2 — rows: 2 BATTERY, 3 SIGNAL + range, 4 HEARD, 5 PRESSES + last press */
@@ -3155,9 +3375,36 @@ static void btnRowsRefresh(bool force) {
   } else {
     for (uint8_t i = 1; i < BTN_ROWS; i++) btnRowSet(i, "---");
   }
+  /* FORGET only clears NVS and local state, so it needs no radio and keeps its own rule. */
   if (btnPaired) lv_obj_clear_state(btnForget, LV_STATE_DISABLED);
   else lv_obj_add_state(btnForget, LV_STATE_DISABLED);
+  /* v1.1.20-M9N-35 CHANGE 7 — PAIR stays live with the radio off (it switches it on first), so the
+     only dead-end state is a stack that failed to initialise. */
+  if (bleFailed) { lv_obj_add_state(btnPair, LV_STATE_DISABLED); lv_obj_add_state(btnRadio, LV_STATE_DISABLED); }
+  else { lv_obj_clear_state(btnPair, LV_STATE_DISABLED); lv_obj_clear_state(btnRadio, LV_STATE_DISABLED); }
   btnStyleRefresh(false); /* v1.0.38-M9N-35 CHANGE 1 */
+}
+/* v1.1.20-M9N-35 CHANGE 4 — BLUETOOTH ON / OFF. Applied and saved on the tap, like btn_mode_cb;
+   no CONFIRM, because the firmware reserves those for commits (GENERAL, ADJUST, THEME, FONT,
+   CLOCK) and for actions that cannot be undone (F RESET, REBOOT, FORGET). Turning the radio off
+   is undone by turning it on, and the hotspot toggle — which restarts the unit — has no confirm
+   either. The tap is silent: no result pop-up. */
+static void btn_radio_cb(lv_event_t *) {
+  bleRadioOff = !bleRadioOff;
+  prefs.putUChar("ble_off", bleRadioOff ? 1 : 0);
+  if (bleRadioOff) {
+    btnTripRelease();      /* a CO-DRIVER press in progress ends with the radio */
+    btnLastValid = false;  /* the press edge detector needs v && !btnLastVal, so a stale pressed
+                              value left behind by the teardown would swallow the first press
+                              after the radio comes back */
+    btnLastVal = 0;
+  } else {
+    bleFailed = false;     /* the ON tap is the retry: bleSetScan() latches bleFailed and never
+                              clears it, so without this a transient init failure is permanent */
+  }
+  bleWanted();
+  btnStyleRefresh(true);
+  btnRowsRefresh(true);
 }
 static void open_button_cb(lv_event_t *) {
   childReady(&scr_button, buildButtonUI); /* v1.0.11-M9N-35 CHANGE 9 */
@@ -3174,6 +3421,14 @@ static void back_button_cb(lv_event_t *) {
 }
 static void pair_cb(lv_event_t *) {
   if (bleFailed) { btnPopShowResult("BLE NOT AVAILABLE"); lv_obj_clear_flag(btnPopBackdrop, LV_OBJ_FLAG_HIDDEN); return; }
+  /* v1.1.20-M9N-35 CHANGE 7 — with the radio off and nothing paired, every other control on the
+     screen is dead; a PAIR tap is unambiguous intent, so it switches the radio on rather than
+     opening a learning window that cannot hear anything. The toggle flips in the same refresh. */
+  if (bleRadioOff) {
+    bleRadioOff = false;
+    prefs.putUChar("ble_off", 0);
+    btnStyleRefresh(true);
+  }
   btnCandN = 0;
   btnLearning = true;
   btnLearnEndMs = millis() + BTN_LEARN_MS;
@@ -3237,6 +3492,7 @@ void clearOdo_cb(lv_event_t *e) {
                                 the mutex risked a torn read in gpsTask() on Core 0. */
   rally.rejectedSteps = 0;            /* v1.0.0-NeoGPS: reset with odo — session diagnostics */
   rally.sanityRejections = 0;         /* v1.0.0-NeoGPS: reset with odo — session diagnostics */
+  rally.speedBoundRejections = 0;     /* v1.1.35-M9N-35 CHANGE 1 — reset with the other three */
   rally.lastLocFalse = 0;             /* v1.0.2-NeoGPS CHANGE 1 — reset blackout event counter with ODO */
   rally.avgSpeed = 0.0;               /* v1.0.10-NeoGPS CHANGE 2 — reset avg speed with total odo */
   rally.maxSpeed = 0.0;               /* v1.0.10-NeoGPS CHANGE 2 — reset max speed with total odo */
@@ -3257,6 +3513,23 @@ void clearInt_cb(lv_event_t *e) {
   rtcOdoInvalidate(); /* v1.0.36-M9N-35 CHANGE 1 — NVS gets the new value; RTC is rewritten next tick */
 #ifdef ALTURA_GPX_LOGGER
   gpxLoggerTripMark(); /* v1.0.64-M9N-35 CHANGE 6 — stage start / TC: break the track and mark the point */
+  /* v1.3.1-35-M9N CHANGE 3 — a TRIP reset now also starts a new GPX file, as a TOTAL reset has since
+     v1.0.48. In stage rally TOTAL accumulates across a leg of several stages and TRIP is zeroed at
+     each stage start line to measure that stage, so TRIP is the per-stage boundary and TOTAL the
+     per-leg one. Both are real file boundaries; cyd-gps, which shares this lazy-open design, wires
+     its only new-track call to the trip reset for the same reason.
+
+     The TRIP0 mark is kept, not replaced. Since v1.5.4 BUG FIX 3 gpxLoggerTripMark() only raises a
+     request; gpsTask consumes it at the top of the next gpxLoggerFix() and sets trip_pending and
+     seg_pending on gpxDec there, before gpx_decide() runs in that same call. So the mark now lands
+     AFTER this new-file request rather than before it, which is still safe: the request touches only
+     the pending buffers and the stem, never gpxDec. The flags survive the file change and the first
+     point of the NEW file still carries GPX_F_TRIP0 and opens its first segment.
+
+     Pressing both resets together is harmless. gpxNewFileReq is a latch, not a queue: two calls
+     before the writer services it collapse into one, and two with a service pass between produce a
+     second close of a file that lazy-open never created. */
+  gpxLoggerNewFile();
 #endif
   crumbPush(ALT_CR_CLR_TRIP, 0, 0); /* v1.0.36-M9N-35 CHANGE 2 */
   xSemaphoreTake(dataMutex, portMAX_DELAY);
@@ -3294,7 +3567,7 @@ static void toggleRecceMode_cb(lv_event_t *) {
 static void hold_blink_cb(lv_timer_t *tmr) {
   holdBlinkState = !holdBlinkState;
   if (holdBlinkState) {
-    lv_obj_set_style_bg_color(btnHold, lv_color_hex(0xFF2200), 0);
+    lv_obj_set_style_bg_color(btnHold, lv_color_hex(BLINK_RED), 0); /* v1.2.0-35-M9N CHANGE 1 — was the literal 0xFF2200 */
   } else {
     // Restore to current theme btn colour
     lv_obj_set_style_bg_color(btnHold, lv_color_hex(THEMES[themeIdx].btn), 0);
@@ -3314,6 +3587,130 @@ static void stopHoldBlink() {
   holdBlinkState = false;
   lv_obj_set_style_bg_color(btnHold, lv_color_hex(THEMES[themeIdx].btn), 0);
   lv_obj_clear_state(btnHold, LV_STATE_CHECKED); /* v1.0.19-NeoGPS CHANGE 1 */
+}
+
+/* ============================================================================
+   v1.2.0-35-M9N CHANGE 2 — StageTrigger presentation and state transitions.
+   Everything here runs on the LVGL task only. ============================= */
+
+/* MM:SS.S. Clamped at 99:59.9 rather than rolled over: a stage time that has run past
+   99 minutes is wrong, and a wrapped display that silently reads 00:0x would be worse
+   than one that visibly pegs. */
+static void stFmtElapsed(char *b, size_t n, uint32_t ms) {
+  uint32_t t = ms / 100u;
+  uint32_t tenths = t % 10u, secs = (t / 10u) % 60u, mins = t / 600u;
+  if (mins > 99u) { mins = 99u; secs = 59u; tenths = 9u; }
+  snprintf(b, n, "%02lu:%02lu.%lu", (unsigned long)mins, (unsigned long)secs, (unsigned long)tenths);
+}
+
+/* Pill styling per state. The pill carries border_width 0 normally, so the border is free
+   to use as the mode indicator and costs no layout. Colours come from the active theme so
+   contrast holds across all of them; only the paused flash uses a fixed red, the same one
+   HOLD uses. */
+static void stApplyPillStyle() {
+  const Theme &t = THEMES[themeIdx];
+  switch (stMode) {
+    case ST_IDLE:    lv_obj_set_style_border_width(lblClock, 2, 0);
+                     lv_obj_set_style_border_color(lblClock, lv_color_hex(t.btn), 0); break;
+    case ST_ARMED:   lv_obj_set_style_border_width(lblClock, 3, 0);
+                     lv_obj_set_style_border_color(lblClock, lv_color_hex(t.gps), 0); break;
+    case ST_RUNNING: lv_obj_set_style_border_width(lblClock, 3, 0);
+                     lv_obj_set_style_border_color(lblClock, lv_color_hex(t.fg), 0); break;
+    case ST_PAUSED:  lv_obj_set_style_border_width(lblClock, 3, 0);
+                     lv_obj_set_style_border_color(lblClock,
+                       lv_color_hex(stBlinkState ? BLINK_RED : t.fg), 0); break;
+    default:         lv_obj_set_style_border_width(lblClock, 0, 0); break; /* ST_OFF */
+  }
+}
+
+/* The pill text for whatever state we are in. ST_OFF is not handled here: the normal clock
+   text is written by ui_update() as it always was. */
+static void stRenderText() {
+  char b[12];
+  switch (stMode) {
+    /* v1.3.1-35-M9N CHANGE 2 — ARMED and IDLE swapped their displays. The dedicated rally timers all
+       sit at ZERO while armed and auto-start from there: on a Brantz, Auto Start fires "only if the
+       stopwatch is at zero", so zero IS the armed state; a Monit clears the counters and arms in one
+       act. Altura has a state those units do not — IDLE, added so leaving a finish control does not
+       time the transit — so the placeholder moves there, where "nothing staged" is what it means.
+       Zero now reads as ready to count, matching the convention, and the two stay distinguishable. */
+    case ST_IDLE:    lv_label_set_text(lblClock, "--:--.-"); break;
+    case ST_ARMED:   lv_label_set_text(lblClock, "00:00.0"); break;
+    case ST_RUNNING: stFmtElapsed(b, sizeof b, (uint32_t)(millis() - stStartMs));
+                     lv_label_set_text(lblClock, b); break;
+    case ST_PAUSED:  stFmtElapsed(b, sizeof b, stElapsedMs);
+                     lv_label_set_text(lblClock, b); break;
+    default: break;
+  }
+}
+
+static void st_blink_cb(lv_timer_t *tmr) {
+  stBlinkState = !stBlinkState;
+  stApplyPillStyle();
+}
+static void stStopBlink() {
+  if (stBlinkTimer) { lv_timer_del(stBlinkTimer); stBlinkTimer = nullptr; }
+  stBlinkState = false;
+}
+/* v1.2.0-35-M9N CHANGE 2 — the paused flash deliberately drives the pill BORDER, where HOLD
+   drives btnHold's background; the period and the red are shared (BLINK_PERIOD_MS, BLINK_RED)
+   so the two read as the same behaviour on different targets. */
+static void stStartBlink() {
+  if (!stBlinkTimer) stBlinkTimer = lv_timer_create(st_blink_cb, BLINK_PERIOD_MS, NULL);
+}
+
+static void st_tick_cb(lv_timer_t *tmr) {
+  /* v1.5.4-35-M9N BUG FIX 1 — ... and not while HOLD is on. v1.2.0 CHANGE 2 decided that the pill
+     freezes with the rest of the display and the stopwatch keeps counting underneath, and that is
+     what the changelog says, but this timer repainted the pill every 100 ms regardless, so a running
+     stopwatch was the one field HOLD did not freeze. The elapsed was always right; only the freeze
+     was missing. hold_cb() repaints once on release. */
+  if (stMode == ST_RUNNING && !holdDisplay) stRenderText();
+}
+
+/* Enter a state and bring the pill fully into line with it. */
+static void stSetMode(uint8_t m) {
+  /* v1.5.4-35-M9N BUG FIX 2 — the mode word and its guard move together, so gpsTask cannot latch
+     ARMED -> RUNNING between them. The lv_* work stays outside the section. */
+  portENTER_CRITICAL(&stMux);
+  stMode = m;
+  if (m == ST_ARMED) stSeenStopped = false; /* CHANGE 3: must see a stop before it may fire */
+  portEXIT_CRITICAL(&stMux);
+  if (m != ST_PAUSED) stStopBlink(); else stStartBlink();
+  stApplyPillStyle();
+  stRenderText();
+}
+
+/* 2 s hold: in from the clock, or out from anywhere in StageTrigger. */
+static void clock_pill_hold_cb(lv_event_t *e) {
+  if (stMode == ST_OFF) {
+    stStartMs = millis(); stElapsedMs = 0;
+    stSetMode(ST_ARMED);
+  } else {
+    stSetMode(ST_OFF);
+    /* v1.2.0-35-M9N CHANGE 2 — write the clock back immediately. ui_update() skips lblClock
+       entirely while holdDisplay is set, so without this an exit taken during HOLD would leave
+       the stopwatch value frozen on the pill until HOLD was released. */
+    lv_label_set_text(lblClock, uiCacheTimeStr[0] ? uiCacheTimeStr : "--:--:--");
+  }
+}
+
+/* Instant tap. ARMED is deliberately inert: at a start line a brush of the pill must not be
+   able to start or disturb the stage clock. */
+static void clock_pill_tap_cb(lv_event_t *e) {
+  switch (stMode) {
+    case ST_RUNNING: stElapsedMs = (uint32_t)(millis() - stStartMs); stSetMode(ST_PAUSED);
+#if defined(ALTURA_GPX_LOGGER) && !defined(ALTURA_SIM)
+      /* v1.5.5-35-M9N CHANGE 1 — the tap at the flying finish goes into the GPX file with the
+         elapsed time now frozen on the pill, so the page shows the co-driver's own figure. Only
+         this transition: the 2 s hold out to the clock abandons the run and writes nothing. */
+      gpxLoggerSwPause(stElapsedMs);
+#endif
+      break;
+    case ST_PAUSED:  stElapsedMs = 0; stSetMode(ST_IDLE); break;
+    case ST_IDLE:    stStartMs = millis(); stElapsedMs = 0; stSetMode(ST_ARMED); break;
+    default: break; /* ST_OFF and ST_ARMED: nothing */
+  }
 }
 
 // GPS fix LED blink callback — fires every 800 ms while GPS is acquiring.
@@ -3405,10 +3802,14 @@ void hold_cb(lv_event_t *e) {
     lv_label_set_text(lblHold, LV_SYMBOL_PLAY " RES");
     // Start blink — 500 ms period, repeating
     holdBlinkState = false;
-    holdBlinkTimer = lv_timer_create(hold_blink_cb, 500, NULL);
+    holdBlinkTimer = lv_timer_create(hold_blink_cb, BLINK_PERIOD_MS, NULL); /* v1.2.0-35-M9N CHANGE 1 — was the literal 500 */
   } else {
     lv_label_set_text(lblHold, LV_SYMBOL_PAUSE " HOLD");
     stopHoldBlink();
+    /* v1.5.4-35-M9N BUG FIX 1 — the pill was frozen while held, so bring it back to the live value
+       at once. ui_update() does this for the clock, but it skips lblClock entirely whenever
+       StageTrigger owns the pill. */
+    if (stMode != ST_OFF) stRenderText();
   }
 }
 
@@ -3438,7 +3839,7 @@ static int32_t clkWrap(int32_t v) {
 }
 static void clkStep(int32_t d) {
   pendingClkOff = clkWrap(pendingClkOff + d);
-  uiCacheSecond = 0xFF; /* lblClockBig previews the staged offset on the next tick */
+  uiCacheSecond = 0xFF; /* lblClockSeg[] previews the staged offset on the next tick */
   uiCacheTimeStr[0] = '\0';
   updateConfirmBtnDirty(btnClockConfirm, clockDirty());
 }
@@ -3453,7 +3854,7 @@ void open_clock_cb(lv_event_t *e) {
   childReady(&scr_clock, buildClockUI);          /* v1.0.11-M9N-35 CHANGE 9 */
   pendingClkOff = clkOffSec;                     /* v1.0.11-M9N-35 CHANGE 6 — stage from the committed value */
   updateConfirmBtnDirty(btnClockConfirm, false); /* v1.0.58-NeoGPS — clean on open */
-  uiCacheSecond = 0xFF;                          /* v1.2.2-NeoGPS-35 CHANGE 3 — force lblClockBig refresh on the next tick */
+  uiCacheSecond = 0xFF;                          /* v1.2.2-NeoGPS-35 CHANGE 3 — force lblClockSeg[] refresh on the next tick */
   uiCacheTimeStr[0] = '\0';
   lv_screen_load_anim(scr_clock, ALTURA_ANIM_LEFT, ALTURA_ANIM_SLIDE_MS, 0, false);
 }
@@ -3554,16 +3955,15 @@ static lv_obj_t *makePager(lv_obj_t *scr, lv_event_cb_t prevCb, lv_event_cb_t ne
   return l;
 }
 #define THEME_PAGES ((uint8_t)((NUM_THEMES + 8) / 9)) /* 9 tiles a page */
-/* Show page p of THEME: the tiles are themeList's only children, in theme order. */
+/* Show page p of THEME. v1.1.32-M9N-35 CHANGE 1 — the page's tiles are built here and the
+   previous page's are deleted; was: all NUM_THEMES tiles existed at once and this hid the ones
+   off the page. Nine tiles of six objects each instead of eighteen. */
 static void themeShowPage(uint8_t p) {
   if (p >= THEME_PAGES) p = (uint8_t)(THEME_PAGES - 1);
+  bool rebuild = (p != themePg) || lv_obj_get_child_count(themeList) == 0; /* a freshly built screen has none */
   themePg = p;
-  uint32_t n = lv_obj_get_child_count(themeList);
-  for (uint32_t ci = 0; ci < n; ci++) {
-    lv_obj_t *c = lv_obj_get_child(themeList, (int32_t)ci);
-    if (ci / 9 == p) lv_obj_clear_flag(c, LV_OBJ_FLAG_HIDDEN);
-    else lv_obj_add_flag(c, LV_OBJ_FLAG_HIDDEN);
-  }
+  if (rebuild) themeBuildTiles(p);
+  picker_highlight_row(themeList, pendingThemeIdx); /* the new tiles start unmarked */
   pagerSet(btnThemePrev, btnThemeNext, lblThemePage, p, THEME_PAGES);
 }
 static void theme_prev_cb(lv_event_t *e) {
@@ -3597,6 +3997,9 @@ static void picker_highlight_row(lv_obj_t *list, uint8_t selectedIdx) {
     lv_obj_t *child = lv_obj_get_child(list, (int32_t)ci);
     bool sel = (ci == (uint32_t)selectedIdx);
     if (scr_theme && list == themeList) { /* v1.0.30-M9N-35 BUG FIX 1 — was list == themeList (stale after THEME was freed) */
+      /* v1.1.32-M9N-35 CHANGE 1 — only the current page's tiles exist, so the child index is no
+         longer the theme index; the tile carries its own index in user_data. */
+      sel = ((uint8_t)(uintptr_t)lv_obj_get_user_data(child) == selectedIdx);
       /* v1.0.29-M9N-35 CHANGE 1 — THEME tile keeps its own colours; border in the current text
          colour; the picked one gets a 3 px outline and its check mark (last child). */
       lv_obj_set_style_border_color(child, lv_color_hex(rowFg), 0);
@@ -3687,6 +4090,94 @@ void cancel_freset_cb(lv_event_t *e) {
 static lv_timer_t *rebootTimer = NULL; /* non-NULL while counting down */
 static int8_t rebootCountdown = 0;     /* seconds left */
 
+/* v1.1.22-M9N-35 CHANGE 1 — painted immediately before every ESP.restart().
+   The ILI9488 holds the last image written to it and nothing refreshes it from the MCU, so from
+   the moment the restart fires until buildSplashUI() runs the user is looking at a frozen
+   screenshot of whatever happened to be on screen. Filmed 2026-12-11: the reboot countdown
+   stopped at "REBOOTING IN 1" and sat there, and the GPX LOG screen sat on "Restarting to turn
+   the hotspot off...", in both cases for the whole of boot. The shield makes that frozen frame
+   a deliberate message instead of a stale one. It goes on lv_layer_top() so it covers whatever
+   screen is loaded without disturbing it, and lv_refr_now() forces it out before the restart. */
+#define LOON_W 109
+#define LOON_H 37
+/* v1.1.24-M9N-35 CHANGE 1 — 2500, was 1200. 589 px of travel (480 screen + 109 of loon) is 90.7 mm
+   of glass at 0.154 mm/px, so 1200 ms was 76 mm/s and the crossing was over in a second. 2500 ms
+   is 36 mm/s with the loon on screen for about two of them. The whole of it is added to every
+   restart, which is the point: it is the only part of the wait that shows the unit is alive. */
+#define LOON_TRAVEL_MS 2500u
+static void altRestartShield(const char *sub) {
+  const Theme &t = THEMES[themeIdx];
+  lv_obj_t *sh = lv_obj_create(lv_layer_top());
+  lv_obj_set_size(sh, 480, 320);
+  lv_obj_set_pos(sh, 0, 0);
+  lv_obj_set_style_bg_color(sh, lv_color_hex(t.bg), 0);
+  lv_obj_set_style_bg_opa(sh, LV_OPA_COVER, 0);
+  lv_obj_set_style_border_width(sh, 0, 0);
+  lv_obj_set_style_radius(sh, 0, 0);
+  lv_obj_set_style_pad_all(sh, 0, 0);
+  lv_obj_clear_flag(sh, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_t *lt = lv_label_create(sh);
+  lv_label_set_text(lt, "RESTARTING");
+  lv_obj_set_size(lt, 440, 40);
+  lv_obj_set_pos(lt, 20, 124);
+  lv_obj_set_style_text_font(lt, &lv_font_montserrat_32, 0);
+  lv_obj_set_style_text_color(lt, lv_color_hex(t.fg), 0);
+  lv_obj_set_style_text_align(lt, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_t *ls = lv_label_create(sh);
+  lv_label_set_text(ls, sub);
+  lv_obj_set_size(ls, 440, 26);
+  lv_obj_set_pos(ls, 20, 174);
+  lv_obj_set_style_text_font(ls, &lv_font_montserrat_18, 0);
+  lv_obj_set_style_text_color(ls, lv_color_hex(t.gps), 0);
+  lv_obj_set_style_text_align(ls, LV_TEXT_ALIGN_CENTER, 0);
+  /* v1.1.23-M9N-35 CHANGE 1 — the loon crosses once, left to right, and leaves the screen; the
+     restart follows. Three things decided its shape:
+       1. It must FINISH before the restart. ESP.restart() freezes whatever is on the glass for
+          the whole of boot, and a loon stopped in mid-flight would read as a hang — worse than
+          the still screen this replaced. It exits right and the frozen frame is clean again.
+       2. lv_refr_now(), not lv_anim. This runs inside an LVGL timer callback (reboot_tick_cb),
+          where re-entering lv_timer_handler() is not safe; lv_refr_now() is what the rest of
+          this file already calls from callbacks, and the position is set by hand anyway.
+       3. x comes from millis(), not from a frame counter, so the crossing takes the same
+          LOON_TRAVEL_MS whatever the redraw rate turns out to be.
+     Flash cost is the animation code only: the bitmap is the splash's, 109 x 37 ARGB8888,
+     16,132 B, already linked. Drawn at native size — the splash scales it 1.5x, which would
+     make every frame's redraw area 2.25x larger for no gain here. */
+  static const lv_img_dsc_t loon_dsc = {
+    .header = { .cf = LV_COLOR_FORMAT_ARGB8888, .w = LOON_W, .h = LOON_H },
+    .data_size = LOON_W * LOON_H * 4,
+    .data = loon_argb8888,
+  };
+  lv_obj_t *loon = lv_img_create(sh);
+  lv_img_set_src(loon, &loon_dsc);
+  lv_obj_set_pos(loon, -LOON_W, 226);
+  lv_refr_now(NULL); /* the shield itself, before the first step */
+  uint32_t t0 = millis(), el, frames = 0;
+  while ((el = millis() - t0) < LOON_TRAVEL_MS) {
+    lv_obj_set_x(loon, (int32_t)(-LOON_W + (int32_t)(((uint64_t)(480 + LOON_W) * el) / LOON_TRAVEL_MS)));
+    lv_refr_now(NULL); /* moving the object invalidates the old and new rects only */
+    frames++;
+  }
+  lv_obj_set_x(loon, 480); /* at rest off the right edge: the restart freezes a clean panel */
+  lv_refr_now(NULL);
+  /* v1.1.24-M9N-35 CHANGE 2 — what the crossing actually achieved. The step is set from millis(),
+     so the duration is right whatever the redraw rate; this says whether it LOOKS smooth. Under
+     about 20 fps the loon is jumping more than 12 px a frame and no change to LOON_TRAVEL_MS will
+     fix that — the answer would be fewer invalidated pixels, not a longer crossing. Flushed here
+     because reboot_tick_cb() restarts on the next line and would lose the line otherwise. */
+  { uint32_t ms = millis() - t0;
+    Serial.printf("[SHIELD] loon %lu frames in %lu ms = %.1f fps, %.1f px/frame\n",
+                  (unsigned long)frames, (unsigned long)ms,
+                  ms ? (float)frames * 1000.0f / (float)ms : 0.0f,
+                  frames ? (float)(480 + LOON_W) / (float)frames : 0.0f);
+    Serial.flush(); }
+}
+#ifdef ALTURA_GPX_LOGGER
+/* v1.1.22-M9N-35 CHANGE 1 — the same shield for the hotspot-off restart, which lives in
+   gpx_logger.cpp. Declared in gpx_logger.h beside gpxBleOff() / gpxCrashPrint(). */
+void gpxRestartShield(void) { altRestartShield("Turning the hotspot off"); }
+#endif
+
 /* v1.3.7-NeoGPS-35 CHANGE 1 — stop a running countdown.
    v1.3.9-NeoGPS-35 CHANGE 1 — the countdown text is in the pop-up, which the
    callers close; was: also cleared lblFresetStatus. */
@@ -3702,22 +4193,38 @@ static void stopRebootCountdown() {
 static void reboot_tick_cb(lv_timer_t *t) {
   (void)t;
   rebootCountdown--;
-  if (rebootCountdown <= 0) {
-    ESP.restart();
+  /* v1.1.22-M9N-35 CHANGE 2 — the text was written after the restart check, so at zero the call
+     to ESP.restart() happened first and "REBOOTING IN 1" stayed on the glass for the whole boot.
+     The countdown now only writes while it is still counting, and zero paints the shield. */
+  if (rebootCountdown > 0) {
+    lv_label_set_text_fmt(frPopMsg, "REBOOTING IN %d", (int)rebootCountdown);
+    return;
   }
-  lv_label_set_text_fmt(frPopMsg, "REBOOTING IN %d", (int)rebootCountdown);
+  altRestartShield("");
+  ESP.restart();
 }
 
 /* v1.3.9-NeoGPS-35 CHANGE 1 — confirmation pop-up modes. */
 #define POP_RESET  1
 #define POP_REBOOT 2
+#define POP_REPLACE 3 /* v1.5.0-35-M9N CHANGE 2 — REPLACE BATTERY (USAGE screen) */
+static uint8_t frPopMode = 0; /* v1.5.0-35-M9N CHANGE 2 — which question the pop-up is asking; read by confirm_freset_cb() */
+static void usageReplace();   /* v1.5.0-35-M9N CHANGE 2 — defined with the USAGE ledger */
 
 /* v1.3.9-NeoGPS-35 CHANGE 1 — open the pop-up for F RESET or REBOOT. */
 static void showFresetPopup(uint8_t mode) {
+  frPopMode = mode; /* v1.5.0-35-M9N CHANGE 2 */
   lv_obj_set_style_text_font(frPopMsg, &lv_font_montserrat_18, 0);
   if (mode == POP_RESET) {
     lv_label_set_text(frPopTitle, "F RESET");
     lv_label_set_text(frPopMsg, "All saved data will be erased.\nThis cannot be undone.");
+    lv_obj_clear_flag(frPopResetConfirm, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_flag(frPopRebootConfirm, LV_OBJ_FLAG_HIDDEN);
+  } else if (mode == POP_REPLACE) {
+    /* v1.5.0-35-M9N CHANGE 2 — the red CONFIRM is shared with F RESET; confirm_freset_cb() tells
+       the two apart by frPopMode. */
+    lv_label_set_text(frPopTitle, "REPLACE BATTERY");
+    lv_label_set_text(frPopMsg, "Clears the usage history kept for\nthe old battery. Cannot be undone.");
     lv_obj_clear_flag(frPopResetConfirm, LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_flag(frPopRebootConfirm, LV_OBJ_FLAG_HIDDEN);
   } else {
@@ -3727,7 +4234,7 @@ static void showFresetPopup(uint8_t mode) {
     lv_obj_clear_flag(frPopRebootConfirm, LV_OBJ_FLAG_HIDDEN);
   }
   lv_obj_clear_flag(frPopBackdrop, LV_OBJ_FLAG_HIDDEN);
-  lv_obj_move_to_index(frPopBackdrop, -1); /* last child of scr_freset = drawn on top */
+  lv_obj_move_to_index(frPopBackdrop, -1); /* v1.3.2-35-M9N CHANGE 1 — last child of lv_layer_top() */
 }
 
 /* v1.3.9-NeoGPS-35 CHANGE 1 — close the pop-up. */
@@ -3785,9 +4292,18 @@ static void pop_reboot_confirm_cb(lv_event_t *e) {
 // Executes factory reset: clears NVS, resets all runtime state, reapplies defaults,
 // shows "RESET COMPLETE" for 1 second then navigates to scr_main.
 void confirm_freset_cb(lv_event_t *e) {
+  /* v1.5.0-35-M9N CHANGE 2 — the same red CONFIRM answers REPLACE BATTERY. That clears the usage
+     ledger and nothing else: no NVS "rally" key, no odometer, no setting. */
+  if (frPopMode == POP_REPLACE) {
+    hideFresetPopup();
+    usageReplace();
+    return;
+  }
 #ifdef ALTURA_GPX_LOGGER
   gpxLoggerNewFile(); /* v1.0.48-M9N-35 CHANGE 1 */
   gpxApPassReset();   /* v1.0.57-M9N-35 CHANGE 5 — factory reset makes a new hotspot password */
+  gpxAccelClearBest(); /* v1.1.30-M9N-35 BUG FIX 2 — the timer best times live in NVS namespace "acc", which
+                          prefs.clear() does not reach; same request path as the TIMER screen's CLR BEST */
 #endif
   rtcOdoInvalidate(); /* v1.0.36-M9N-35 CHANGE 1 — NVS gets the new value; RTC is rewritten next tick */
   crumbPush(ALT_CR_FRESET, 0, 0); /* v1.0.36-M9N-35 CHANGE 2 */
@@ -3806,6 +4322,7 @@ void confirm_freset_cb(lv_event_t *e) {
                                     mutex risked a torn read in gpsTask() on Core 0. */
   rally.rejectedSteps = 0;            /* v1.0.0-NeoGPS: reset on factory reset */
   rally.sanityRejections = 0;         /* v1.0.0-NeoGPS: reset on factory reset */
+  rally.speedBoundRejections = 0;     /* v1.1.35-M9N-35 CHANGE 1 — reset with the other three */
   rally.lastLocFalse = 0;             /* v1.0.2-NeoGPS CHANGE 1 — reset blackout event counter on factory reset */
   rally.avgSpeed = 0.0;               /* v1.0.10-NeoGPS CHANGE 2 */
   rally.maxSpeed = 0.0;               /* v1.0.10-NeoGPS CHANGE 2 */
@@ -3844,6 +4361,10 @@ void confirm_freset_cb(lv_event_t *e) {
   cfgShowSpeed = pendShowSpeed = true;
   cfgLayout = 0; /* v1.0.17-M9N-35 CHANGE 1 — ROWS (NVS "layout" already removed by prefs.clear()) */
   cfgSpdUnit = pendSpdUnit = CFG_SPD_UNIT_DEF;
+#ifdef ALTURA_GPX_LOGGER
+  gpxAccelSetUnit(cfgSpdUnit != 0); /* v1.1.30-M9N-35 BUG FIX 1 — the timer's target set follows the speed
+                                       default here too, as it does on a GENERAL save and at boot */
+#endif
   cfgDistUnit = pendDistUnit = CFG_DIST_UNIT_DEF;
   cfgRecUnit = pendRecUnit = cfgDistUnit; /* v1.0.28-M9N-35 CHANGE 1 — RECCE UNITS match DISTANCE UNITS after F RESET */
   cfgHoldTot = pendHoldTot = CFG_HOLD_TOT_DEF;
@@ -3860,6 +4381,7 @@ void confirm_freset_cb(lv_event_t *e) {
   btnPressCount = 0;
   btnLinkCount = 0; /* v1.0.40-M9N-35 CHANGE 1 */
   btnMode = 0;      /* v1.0.40-M9N-35 CHANGE 1 — DRIVER */
+  bleRadioOff = false; /* v1.1.20-M9N-35 CHANGE 1 — radio on (NVS already cleared) */
   bleWanted();
 
   pendingThemeIdx = THEME_DEFAULT;
@@ -3976,7 +4498,21 @@ static lv_obj_t *makeTile(lv_obj_t *parent,
 
 // --- Main screen ---
 /* v1.0.4-M9N-35 CHANGE 1 — battery estimate (no sense line): software power model. */
-#define BAT_CAPACITY_MAH 5000.0f  /* 706090 cell */
+/* v1.1.19-M9N-35 CHANGE 1 — BAT_CAPACITY_MAH was the cell's nameplate rating, used directly as
+   if all of it were available. It is not: a LiPo is taken out of service near 3.5 V/cell under
+   load, well before it is empty, so roughly a fifth of the nameplate charge is never drawn. The
+   model is unchanged in shape — it still coulomb-counts, which is the right method here because
+   there is no sense line and the discharge curve has no closed form — only the denominator moves.
+   The symbol keeps its name so none of its six call sites change. */
+/* v1.5.1-35-M9N CHANGE 1 — nameplate 4000, was 5000. Some cells sold as 706090 deliver what a
+   606090 does, and the model has no sense line to find that out for itself. An estimate that
+   reads low costs an early warning; one that reads high lets a pack go flat while the readout
+   still shows time. Usable capacity is therefore 3200 mAh (was 4000), and every figure derived
+   from BAT_CAPACITY_MAH moves with it. */
+#define BAT_CELL_NAMEPLATE_MAH 4000.0f /* 706090 cell, vendor rating. VERIFY against the cell's own
+                                          data sheet: 706090 pouches are commonly sold at 4000. */
+#define BAT_USABLE_FRAC        0.80f   /* stop near 3.5 V/cell under load */
+#define BAT_CAPACITY_MAH       (BAT_CELL_NAMEPLATE_MAH * BAT_USABLE_FRAC) /* 3200 mAh usable; v1.5.1-35-M9N CHANGE 1 — was 4000 */
 #define BAT_I_BASE_MA    140.0f  /* board + GPS + antenna, backlight off (estimate) */
 #define BAT_I_BL_MA      130.0f   /* extra backlight current at duty 255 (estimate) */
 #define BAT_I_RING_MA    20.0f    /* v1.0.22-M9N-35 CHANGE 1 — power switch LED ring, lit whenever the unit is on */
@@ -3993,19 +4529,24 @@ static lv_obj_t *makeTile(lv_obj_t *parent,
 #define BAT_LOW_PCT      15.0f    /* red at or below this */
 #define BAT_SAVE_MS      300000u  /* NVS save interval */
 #define BAT_SAVE_LOW_MS  60000u   /* NVS save interval at or below BAT_LOW_PCT */
+#define BAT_SAVE_CRIT_MS 15000u   /* v1.4.0-35-M9N CHANGE 5 — NVS save interval at or below BAT_SHUTDOWN_PCT */
 #define BAT_LONGPRESS_MS 2000u    /* hold to open the reset pop-up */
 /* v1.0.7-M9N-35 CHANGE 1 — low-battery backstop. */
 #define BAT_SHUTDOWN_PCT   5.0f     /* shut down at or below this */
 #define BAT_MOVING_MPH     0.5f     /* at or above = moving (shows 1 mph) */
-#define BAT_IDLE_MS        60000u   /* stationary and untouched this long */
-#define BAT_WARN_SEC       30u      /* countdown before shutdown */
+/* v1.4.0-35-M9N CHANGE 4 — BAT_IDLE_MS (60000u, "stationary and untouched this long") removed with
+   the rule it timed: the panel no longer opens on absence, it opens on a touch. */
+#ifdef ALTURA_BAT_TEST
+#define BAT_STILL_MS       20000u   /* v1.5.3-35-M9N CHANGE 1 — bench build only */
+#else
+#define BAT_STILL_MS       300000u  /* v1.4.0-35-M9N CHANGE 2 — located and below BAT_MOVING_MPH this long = confirmed still */
+#endif
 #define BAT_POSTPONE_MS    900000u  /* CANCEL: no shutdown for 15 min */
 #define BAT_BOOT_GUARD_MS  600000u  /* after a backstop restart: none for 10 min */
-static uint32_t batStillSince = 0;      /* v1.0.7-M9N-35 CHANGE 1 — last time moving */
+static uint32_t batStillSince = 0;      /* v1.0.7-M9N-35 CHANGE 1 — last time moving; v1.4.0-35-M9N CHANGE 2 — last time NOT confirmed still (moving, or no location) */
 static bool batHold = false;            /* v1.0.7-M9N-35 CHANGE 1 — postponed (CANCEL / boot guard) */
 static uint32_t batHoldUntil = 0;
 static bool batWarnActive = false;      /* v1.0.7-M9N-35 CHANGE 1 — countdown showing */
-static uint32_t batWarnEndMs = 0;
 static bool batBsPopupPending = false;  /* v1.0.7-M9N-35 CHANGE 1 — open POWER after a backstop restart */
 static lv_obj_t *batWarnBackdrop = nullptr, *batWarnPanel = nullptr, *batWarnTitle = nullptr, *batWarnMsg = nullptr; /* v1.0.7-M9N-35 CHANGE 1 */
 static float batUsedMah = 0.0f;   /* mAh used since the last reset */
@@ -4013,7 +4554,7 @@ static uint32_t batOnSec = 0;     /* powered-on seconds since the last reset */
 static uint32_t batMsAcc = 0;     /* ms not yet counted into batOnSec */
 static bool batKnown = false;     /* a reset has been done since first boot / F RESET */
 static bool batUsb = false;       /* v1.0.6-M9N-35 CHANGE 1 — USB power mode: shows USB, counts nothing */
-static lv_obj_t *batPopMidLbl = nullptr; /* v1.0.6-M9N-35 CHANGE 1 — middle pop-up button label: "USB" / "BATTERY" */
+static lv_obj_t *batPopMidLbl = nullptr; /* v1.0.6-M9N-35 CHANGE 1 — middle pop-up button label: "WIRED" / "BATTERY" (v1.3.3-35-M9N CHANGE 1) */
 static uint32_t batTickMs = 0, batLastSaveMs = 0;
 static uint32_t batPressMs = 0;
 static bool batPressFired = false;
@@ -4022,6 +4563,120 @@ static lv_obj_t *batPopBackdrop = nullptr, *batPopPanel = nullptr, *batPopTitle 
 static char batTxtCache[12] = { 0 };
 static const char *batSymCache = nullptr;
 static uint32_t batIconColCache = 0xFFFFFFFFu, batTxtColCache = 0xFFFFFFFFu;
+/* v1.4.0-35-M9N CHANGE 3 — the low / empty badge: a solid red box over the right 108 px of batBox. */
+static lv_obj_t *batBadge = nullptr, *batBadgeLbl = nullptr;
+static uint8_t batBadgeCache = 0xFF;    /* 0 none, 1 LOW, 2 EMPTY; 0xFF = not drawn yet */
+/* v1.4.0-35-M9N CHANGE 4 — the panel opens on a touch. batBackstop() arms it once a second;
+   batTouchPoll() opens it from loop() when a press that began after arming has been released. */
+static bool batPanelArmed = false;
+static uint32_t batArmTouchMs = 0;      /* batLastTouchMs when it was armed: a later press differs */
+
+/* ============================================================================
+   v1.5.0-35-M9N CHANGE 1 — USAGE ledger: what this unit can truthfully say about its battery.
+   Five counters and a date, all of them things the firmware observes or is told: the first GPS
+   date it saw, powered-on time, time in BATTERY mode, CHARGED presses, and the mAh the model has
+   counted in BATTERY mode. There is deliberately NO health percentage and no cycle estimate: with
+   no sense line the firmware cannot observe capacity, and a figure derived from the model would
+   only be the model's own assumptions shown back as a measurement.
+
+   Kept in its own NVS namespace, "usage". F RESET is prefs.clear() on "rally", which cannot reach
+   it — the ledger describes the pack, not the settings, and must outlive a settings reset. Only
+   REPLACE BATTERY on the USAGE screen clears it.
+
+   Saved every USE_SAVE_MS. The unit is switched off at a hardware button with no notice, so up to
+   a minute of the hour counters is lost per session; NVS skips a key whose value has not changed,
+   so on WIRED only "on" is rewritten. ======================================================= */
+static Preferences usagePrefs;
+#define USE_SAVE_MS 60000u
+static uint32_t useSince = 0;   /* YYYYMMDD (UTC) of the first GPS date seen since the ledger began; 0 = none yet */
+static uint32_t useOnSec = 0;   /* powered-on seconds, WIRED or BATTERY */
+static uint32_t useBatSec = 0;  /* seconds in BATTERY mode */
+static uint32_t useChg = 0;     /* CHARGED presses */
+/* v1.5.1-35-M9N BUG FIX 3 — whole mAh in an integer, the remainder in a float below 1. Was a single
+   float with about 0.08 mAh added to it every second. A float carries 24 bits, so the larger the
+   total the coarser each addition is rounded: 0.4 % low after 600 Ah in a simulation at 300 mA,
+   tens of per cent past about 1000 Ah, and past about 2000 Ah an addition that small rounds to
+   nothing and the counter stops. An integer total does not drift. */
+static uint32_t useMahWhole = 0; /* mAh counted by the model in BATTERY mode */
+static float useMahFrac = 0.0f;  /* the part of a mAh not yet carried; not saved (under 1 mAh per power cycle) */
+static uint32_t useOnMsAcc = 0, useBatMsAcc = 0, useLastSaveMs = 0;
+static void usageRefresh();     /* defined with buildUsageUI() */
+
+static void usageSave() {
+#ifndef ALTURA_BAT_TEST /* v1.5.3-35-M9N CHANGE 1 */
+  usagePrefs.putULong("on", useOnSec);
+  usagePrefs.putULong("bat", useBatSec);
+  usagePrefs.putULong("mah", useMahWhole); /* v1.5.1-35-M9N BUG FIX 3 — was putFloat */
+#endif
+  useLastSaveMs = millis();
+}
+
+static void usageRestore() {
+  usagePrefs.begin("usage", false);
+  useSince = usagePrefs.getULong("since", 0);
+  useOnSec = usagePrefs.getULong("on", 0);
+  useBatSec = usagePrefs.getULong("bat", 0);
+  useChg = usagePrefs.getULong("chg", 0);
+  useMahWhole = usagePrefs.getULong("mah", 0); /* v1.5.1-35-M9N BUG FIX 3 — was getFloat with a NaN guard */
+  useLastSaveMs = millis();
+}
+
+/* Once a second from batTick_cb(), in both power modes. dMah is 0 on WIRED. */
+static void usageTick(uint32_t now, uint32_t dt, bool onBattery, float dMah) {
+  useOnMsAcc += dt;
+  useOnSec += useOnMsAcc / 1000u;
+  useOnMsAcc %= 1000u;
+  if (onBattery) {
+    useBatMsAcc += dt;
+    useBatSec += useBatMsAcc / 1000u;
+    useBatMsAcc %= 1000u;
+    useMahFrac += dMah; /* v1.5.1-35-M9N BUG FIX 3 */
+    if (useMahFrac >= 1.0f) {
+      uint32_t w = (uint32_t)useMahFrac;
+      useMahWhole += w;
+      useMahFrac -= (float)w;
+    }
+  }
+  if (useSince == 0) { /* the ledger's start date: the first valid GPS date, stored once */
+    xSemaphoreTake(dataMutex, portMAX_DELAY);
+    bool dv = rally.dateValid;
+    uint8_t d = rally.gpsDay, m = rally.gpsMonth, y = rally.gpsYear;
+    xSemaphoreGive(dataMutex);
+    if (dv && y >= 26 && m >= 1 && m <= 12 && d >= 1 && d <= 31) { /* y >= 26: this build dates from 2026 */
+      useSince = (2000u + y) * 10000u + (uint32_t)m * 100u + d;
+      usagePrefs.putULong("since", useSince);
+    }
+  }
+  if (now - useLastSaveMs >= USE_SAVE_MS) usageSave();
+}
+
+/* REPLACE BATTERY, after its confirm: the ledger starts again. The start date is taken from the
+   next valid GPS date, normally within a second. The estimate (batUsedMah, batKnown) and the
+   power source are not touched: those are CHARGED and BATTERY / WIRED. */
+static void usageReplace() {
+  useSince = 0;
+  useOnSec = 0;
+  useBatSec = 0;
+  useChg = 0;
+  useMahWhole = 0;
+  useMahFrac = 0.0f;
+  useOnMsAcc = 0;
+  useBatMsAcc = 0;
+  usagePrefs.clear();
+  useLastSaveMs = millis();
+  usageRefresh();
+}
+
+/* Days since 1970-01-01 for a YYYYMMDD date (civil-from-days, proleptic Gregorian). */
+static int32_t usageDayNo(uint32_t ymd) {
+  int32_t y = (int32_t)(ymd / 10000u), m = (int32_t)((ymd / 100u) % 100u), d = (int32_t)(ymd % 100u);
+  if (m <= 2) y -= 1;
+  int32_t era = (y >= 0 ? y : y - 399) / 400;
+  int32_t yoe = y - era * 400;
+  int32_t doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+  int32_t doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+  return era * 146097 + doe - 719468;
+}
 
 static float batCurrentMa() {
   float ma = BAT_I_BASE_MA + BAT_I_RING_MA + BAT_I_BL_MA * (float)blPct / 100.0f; /* v1.0.11-M9N-35 CHANGE 1 — was BL_LEVELS[blLevelIdx] / 255 */ /* v1.0.22-M9N-35 CHANGE 1 — + BAT_I_RING_MA */
@@ -4036,10 +4691,12 @@ static float batCurrentMa() {
 }
 
 static void batSave() {
+#ifndef ALTURA_BAT_TEST /* v1.5.3-35-M9N CHANGE 1 — a bench build writes none of its made-up state */
   prefs.putFloat("bat_used", batUsedMah);
   prefs.putULong("bat_sec", batOnSec);
   prefs.putBool("bat_known", batKnown);
   prefs.putBool("bat_usb", batUsb); /* v1.0.6-M9N-35 CHANGE 1 */
+#endif
   batLastSaveMs = millis();
 }
 
@@ -4047,8 +4704,20 @@ static void batRestore() {
   batKnown = prefs.getBool("bat_known", false);
   batUsedMah = prefs.getFloat("bat_used", 0.0f);
   batOnSec = prefs.getULong("bat_sec", 0);
-  batUsb = prefs.getBool("bat_usb", false); /* v1.0.6-M9N-35 CHANGE 1 */
+  /* v1.4.0-35-M9N CHANGE 1 — the default is WIRED (was false = BATTERY). With no stored key the unit
+     has never been told where its power comes from, and BATTERY is the one answer that can be
+     harmfully wrong: it starts an estimate nothing can contradict, which is the 2026-12-14 incident.
+     WIRED counts nothing and warns about nothing until someone who is running on the pack says so,
+     with POWER > BATTERY or the pop-up. A unit that already stored a choice keeps it. No first-run
+     prompt: a unit moves between pack and vehicle power in service, so one answer at first boot
+     would be no more true than the default. */
+  batUsb = prefs.getBool("bat_usb", true); /* v1.0.6-M9N-35 CHANGE 1 */
   if (!(batUsedMah >= 0.0f) || batUsedMah > 2.0f * BAT_CAPACITY_MAH) batUsedMah = 2.0f * BAT_CAPACITY_MAH; /* NaN / corrupt guard: reads empty */
+#ifdef ALTURA_BAT_TEST /* v1.5.3-35-M9N CHANGE 1 — bench build: on BATTERY, baseline known, estimate at the test figure */
+  batUsb = false;
+  batKnown = true;
+  batUsedMah = BAT_CAPACITY_MAH * (1.0f - ALTURA_BAT_TEST_PCT / 100.0f);
+#endif
   batTickMs = millis();
   batLastSaveMs = batTickMs;
   batLastTouchMs = batTickMs;  /* v1.0.7-M9N-35 CHANGE 1 */
@@ -4067,10 +4736,25 @@ static void batRefresh() {
   const char *sym;
   uint32_t icCol, txCol;
   char buf[12];
+  uint8_t badge = 0; /* v1.4.0-35-M9N CHANGE 3 — 0 none, 1 LOW (<= BAT_SHUTDOWN_PCT), 2 EMPTY (estimate at zero) */
   if (batUsb) { /* v1.0.6-M9N-35 CHANGE 1 — USB power mode */
     sym = LV_SYMBOL_USB;
     icCol = THEMES[themeIdx].fg;
     txCol = THEMES[themeIdx].fg;
+    /* v1.5.4-35-M9N CHANGE 4 — "USB" is back. v1.3.4 CHANGE 1 blanked this slot when wired, as part
+       of renaming the state to WIRED everywhere: the readout still said "USB", "WIRED" did not fit,
+       so the text went rather than keep the retired name. Two things were wrong with that.
+       First, the slot is not free to be empty. batTxt sits at screen x 356 and "HDOP:" sits at x 356;
+       batIcon centres on x 427 and ledHdop centres on x 427. It is a pixel-aligned two-row column, so
+       a blank cell reads as a missing value under a label, which is what it looks like on the glass.
+       Second, the width objection was never about this word. Measured against lv_font_montserrat_16:
+       "WIRED" is 58.50 px against the 56 px available, but "USB" is 34.69 px — narrower than "1h45"
+       (36.69 px), which this slot shows routinely. Only "WIRED" ever failed to fit.
+       The 4.3" pill already prints "USB" beside the same glyph while its own buttons say WIRED, so
+       this also makes the two units agree with each other.
+       Deliberately NOT a full revert of the v1.3.4 rename: every control that NAMES the state in
+       words still says WIRED, which stays accurate for a hardwired 12 V feed. This is the readout,
+       where the glyph carries the mode and the word just labels the column. */
     snprintf(buf, sizeof(buf), "USB");
   } else if (!batKnown) {
     sym = LV_SYMBOL_BATTERY_EMPTY;
@@ -4083,6 +4767,7 @@ static void batRefresh() {
     float pct = rem * 100.0f / BAT_CAPACITY_MAH;
     float hrs = rem / batCurrentMa();
     bool low = (pct <= BAT_LOW_PCT);
+    if (pct <= BAT_SHUTDOWN_PCT) badge = (rem <= 0.0f) ? 2 : 1; /* v1.4.0-35-M9N CHANGE 3 — only reached on BATTERY with a known baseline */
     sym = (pct > 80.0f) ? LV_SYMBOL_BATTERY_FULL
         : (pct > 60.0f) ? LV_SYMBOL_BATTERY_3
         : (pct > 40.0f) ? LV_SYMBOL_BATTERY_2
@@ -4108,6 +4793,23 @@ static void batRefresh() {
     batTxtCache[sizeof(batTxtCache) - 1] = '\0';
   }
   if (txCol != batTxtColCache) { lv_obj_set_style_text_color(batTxt, lv_color_hex(txCol), 0); batTxtColCache = txCol; }
+  /* v1.4.0-35-M9N CHANGE 3 — the badge replaces the glyph and the time while it shows; they are
+     hidden, not cleared, so their caches stay true and they return as they were. It does not depend
+     on motion, touch or DISMISS: it is the one element that reaches a human without guessing when
+     one is present. Steady, not flashing — the estimate is a guess. */
+  if (batBadge && badge != batBadgeCache) {
+    batBadgeCache = badge;
+    if (badge) {
+      lv_label_set_text(batBadgeLbl, badge == 2 ? "EMPTY\nPLUG IN" : "LOW\nPLUG IN");
+      lv_obj_add_flag(batIcon, LV_OBJ_FLAG_HIDDEN);
+      lv_obj_add_flag(batTxt, LV_OBJ_FLAG_HIDDEN);
+      lv_obj_clear_flag(batBadge, LV_OBJ_FLAG_HIDDEN);
+    } else {
+      lv_obj_add_flag(batBadge, LV_OBJ_FLAG_HIDDEN);
+      lv_obj_clear_flag(batIcon, LV_OBJ_FLAG_HIDDEN);
+      lv_obj_clear_flag(batTxt, LV_OBJ_FLAG_HIDDEN);
+    }
+  }
 }
 
 static void batBackstop(uint32_t now); /* v1.0.7-M9N-35 CHANGE 1 */
@@ -4117,16 +4819,25 @@ static void batTick_cb(lv_timer_t *) {
   uint32_t now = millis();
   uint32_t dt = now - batTickMs;
   batTickMs = now;
-  if (batUsb) { batBackstop(now); batRefresh(); return; } /* v1.0.6-M9N-35 CHANGE 1 — USB mode: nothing counted, nothing to save; v1.0.7-M9N-35 CHANGE 1 — backstop runs first (hides a countdown) */
-  batUsedMah += batCurrentMa() * (float)dt / 3600000.0f;
+  if (batUsb) { usageTick(now, dt, false, 0.0f); usageRefresh(); /* v1.5.0-35-M9N CHANGE 1 */ batBackstop(now); batRefresh(); return; } /* v1.0.6-M9N-35 CHANGE 1 — USB mode: nothing counted, nothing to save; v1.0.7-M9N-35 CHANGE 1 — backstop runs first (hides a countdown) */
+  float dMah = batCurrentMa() * (float)dt / 3600000.0f; /* v1.5.0-35-M9N CHANGE 1 — named, so the ledger counts the same figure; was added to batUsedMah inline */
+  batUsedMah += dMah;
+  usageTick(now, dt, true, dMah); /* v1.5.0-35-M9N CHANGE 1 */
   if (batUsedMah > 2.0f * BAT_CAPACITY_MAH) batUsedMah = 2.0f * BAT_CAPACITY_MAH;
   batMsAcc += dt;
   batOnSec += batMsAcc / 1000u;
   batMsAcc %= 1000u;
-  bool low = batKnown && ((BAT_CAPACITY_MAH - batUsedMah) * 100.0f / BAT_CAPACITY_MAH <= BAT_LOW_PCT);
-  if (now - batLastSaveMs >= (low ? BAT_SAVE_LOW_MS : BAT_SAVE_MS)) batSave();
+  float pctNow = (BAT_CAPACITY_MAH - batUsedMah) * 100.0f / BAT_CAPACITY_MAH;
+  bool low = batKnown && (pctNow <= BAT_LOW_PCT);
+  /* v1.4.0-35-M9N CHANGE 5 — a third cadence at the badge tier. Nothing shuts the unit down any more,
+     so at this tier the pack's own protection can cut power at any moment; 15 s bounds what the
+     estimate loses when it does. TOTAL / TRIP are saved by distance (ODO_SAVE_INTERVAL_MI) and are
+     not affected. Was: (low ? BAT_SAVE_LOW_MS : BAT_SAVE_MS). */
+  bool crit = batKnown && (pctNow <= BAT_SHUTDOWN_PCT);
+  if (now - batLastSaveMs >= (crit ? BAT_SAVE_CRIT_MS : low ? BAT_SAVE_LOW_MS : BAT_SAVE_MS)) batSave();
   batBackstop(now); /* v1.0.7-M9N-35 CHANGE 1 */
   batRefresh();
+  usageRefresh(); /* v1.5.0-35-M9N CHANGE 1 — only does anything while the USAGE screen exists */
 }
 
 static void batHidePopup() {
@@ -4142,12 +4853,14 @@ static void batShowPopup() {
   lv_obj_set_style_text_color(batPopMsg, lv_color_hex(t.fg), 0);
   uint32_t mins = batOnSec / 60u;
   /* v1.0.6-M9N-35 CHANGE 1 — what each button does, by mode */
-  lv_label_set_text_fmt(batPopMsg, batUsb ? "BATTERY: resume the estimate\nCHARGED: full, back on battery\nOn since last reset: %luh %02lum"
-                                          : "CHARGED: set the estimate to full\nUSB: running hardwired\nOn since last reset: %luh %02lum",
+  /* v1.3.4-35-M9N BUG FIX 1 — CHARGED reads the same in both modes, because it now does the same thing
+     in both; v1.3.4-35-M9N CHANGE 1 — "USB: running hardwired" -> "WIRED: running on mains". */
+  lv_label_set_text_fmt(batPopMsg, batUsb ? "BATTERY: resume the estimate\nCHARGED: set the estimate to full\nOn since last reset: %luh %02lum"
+                                          : "CHARGED: set the estimate to full\nWIRED: running on mains\nOn since last reset: %luh %02lum",
                         (unsigned long)(mins / 60u), (unsigned long)(mins % 60u));
-  if (batPopMidLbl) lv_label_set_text(batPopMidLbl, batUsb ? "BATTERY" : "USB");
+  if (batPopMidLbl) lv_label_set_text(batPopMidLbl, batUsb ? "BATTERY" : "WIRED"); /* v1.3.3-35-M9N CHANGE 1 — was "USB" */
   lv_obj_clear_flag(batPopBackdrop, LV_OBJ_FLAG_HIDDEN);
-  lv_obj_move_to_index(batPopBackdrop, -1); /* last child of scr_main = on top */
+  lv_obj_move_to_index(batPopBackdrop, -1); /* v1.3.2-35-M9N CHANGE 1 — last child of lv_layer_top() = above any overlay built there after it */
 }
 
 /* v1.0.7-M9N-35 CHANGE 1 — low-battery backstop. */
@@ -4158,9 +4871,16 @@ static void batWarnHide() {
   if (batWarnBackdrop) lv_obj_add_flag(batWarnBackdrop, LV_OBJ_FLAG_HIDDEN);
 }
 
+/* v1.3.0-35-M9N CHANGE 1 — static text, was a per-second countdown to batShutdown(). The headline
+   states what to do rather than naming an internal mode: "USB: running hardwired" named a flag and
+   left the reader to translate it, which is useless for a decision taken in seconds. */
 static void batWarnText(uint32_t now) {
-  uint32_t left = (int32_t)(batWarnEndMs - now) > 0 ? (batWarnEndMs - now + 999u) / 1000u : 0u;
-  lv_label_set_text_fmt(batWarnMsg, "Shutting down in %lu s\nCANCEL: 15 more minutes\nUSB: running hardwired", (unsigned long)left);
+  (void)now;
+  /* v1.4.0-35-M9N CHANGE 4 — the first line follows the badge: "low" at <= BAT_SHUTDOWN_PCT, "empty"
+     only once the estimate is at zero. Was "empty" at both. */
+  bool empty = (BAT_CAPACITY_MAH - batUsedMah) <= 0.0f;
+  lv_label_set_text(batWarnMsg, empty ? "Estimated charge is empty.\nConnect power to this unit.\nWIRED: already on mains."
+                                      : "Estimated charge is low.\nConnect power to this unit.\nWIRED: already on mains.");
 }
 
 static void batWarnShow(uint32_t now) {
@@ -4170,57 +4890,21 @@ static void batWarnShow(uint32_t now) {
   lv_obj_set_style_border_color(batWarnPanel, lv_color_hex(t.fg), 0);
   lv_obj_set_style_text_color(batWarnTitle, lv_color_hex(t.fg), 0);
   lv_obj_set_style_text_color(batWarnMsg, lv_color_hex(t.fg), 0);
-  batWarnActive = true;
-  batWarnEndMs = now + BAT_WARN_SEC * 1000u;
+  batWarnActive = true; /* v1.3.0-35-M9N CHANGE 1 — batWarnEndMs no longer set: nothing expires */
   batWarnText(now);
   lv_obj_clear_flag(batWarnBackdrop, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_move_to_index(batWarnBackdrop, -1); /* v1.1.30-M9N-35 BUG FIX 3 — last child of lv_layer_top(): above
+                                                any overlay built there after it (LAST RUNS) */
 }
 
-/* Save, darken, GPS to backup, deep sleep with no wake source (reset only). */
-static void batShutdown() {
-  xSemaphoreTake(dataMutex, portMAX_DELAY);
-  double tripToSave      = rally.totalTrip;
-  double intervalToSave  = rally.intervalTrip;
-  double avgSpdToSave    = rally.avgSpeed;
-  double maxSpdToSave    = rally.maxSpeed;
-  xSemaphoreGive(dataMutex);
-  prefs.putDouble("odo",     tripToSave);
-  prefs.putDouble("trip",    intervalToSave);
-  prefs.putDouble("avg_spd", avgSpdToSave);
-  prefs.putDouble("max_spd", maxSpdToSave);
-  batSave();
-  prefs.putBool("bat_bs", true);
-
-  /* Backlight off, pin held low through deep sleep. */
-#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 0, 0)
-  ledcWrite(TFT_BL, 0);
-  ledcDetach(TFT_BL);
-#else
-  ledcWrite(BL_PWM_CHANNEL, 0);
-  ledcDetachPin(TFT_BL);
-#endif
-  pinMode(TFT_BL, OUTPUT);
-  digitalWrite(TFT_BL, LOW);
-  gpio_hold_en((gpio_num_t)TFT_BL);
-  batPanelSleep();
-
-  /* GPS: UBX-RXM-PMREQ (0x02 0x41), 16 bytes: version 0, duration 0
-     (until woken), flags 0x02 (backup), wakeupSources 0x08 (UART RX). */
-  uint8_t f[24] = { 0xB5, 0x62, 0x02, 0x41, 16, 0,
-                    0, 0, 0, 0,  0, 0, 0, 0,  0x02, 0, 0, 0,  0x08, 0, 0, 0,
-                    0, 0 };
-  uint8_t ckA = 0, ckB = 0;
-  for (int i = 2; i < 22; i++) { ckA += f[i]; ckB += ckA; }
-  f[22] = ckA;
-  f[23] = ckB;
-  GNSS.write(f, sizeof(f));
-  GNSS.flush();
-  delay(100);
-  gpio_hold_en((gpio_num_t)GPS_TX_PIN); /* GPS RX line stays at idle high: no stray wake */
-
-  esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
-  esp_deep_sleep_start();
-}
+/* v1.3.0-35-M9N CHANGE 1 — batShutdown() removed. It saved odo/trip/avg/max, set the bat_bs
+   breadcrumb, drove TFT_BL low and pin-held it, sent the GPS to backup, then called
+   esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL) followed by esp_deep_sleep_start() —
+   deliberately unwakeable, recoverable only by cycling power. Nothing calls it now, so it is
+   gone rather than left dormant where a later edit could reach it. The state it saved is
+   covered by the periodic saves; see CHANGE 1 at the backstop for the full reasoning.
+   The boot-time read of bat_bs is deliberately KEPT: a fielded unit may still have the flag
+   set from before this build, and that path reports it once and clears it. */
 
 /* Once a second from batTick_cb(). */
 static void batBackstop(uint32_t now) {
@@ -4229,22 +4913,81 @@ static void batBackstop(uint32_t now) {
     batShowPopup();
   }
   xSemaphoreTake(dataMutex, portMAX_DELAY);
-  bool moving = (rally.currentSpeed >= (double)BAT_MOVING_MPH);
+  /* v1.4.0-35-M9N CHANGE 2 — "still" is something the receiver has to state, not the absence of a
+     speed. WAS: moving = (rally.currentSpeed >= BAT_MOVING_MPH), and the stall block zeroes
+     rally.currentSpeed after GPS_STALL_MS without an epoch — so a tunnel, a canyon or an antenna
+     fault made a moving car read as parked, and this path would then open a modal panel over the
+     odometer at speed. No data is unknown, never stopped: acc_step() drops ARMED to IDLE on an
+     invalid fix for the same reason, and the GPX decider only counts a stop across fixes.
+     rally.locValid is cleared by both the stall block and a no-location epoch and is read here
+     under the same mutex as the speed, so gpsTask is not touched. */
+  bool loc = rally.locValid;
+  bool moving = loc && (rally.currentSpeed >= (double)BAT_MOVING_MPH);
   xSemaphoreGive(dataMutex);
-  if (moving) batStillSince = now;
+  bool still = loc && !moving;
+  if (!still) batStillSince = now; /* moving OR unknown restarts the clock: movement inside a blackout cannot be ruled out */
+  bool confirmedStill = still && (now - batStillSince >= BAT_STILL_MS);
   if (batHold && (int32_t)(now - batHoldUntil) >= 0) batHold = false;
-  bool armed = !batUsb && batKnown && !batHold &&
-               ((BAT_CAPACITY_MAH - batUsedMah) * 100.0f / BAT_CAPACITY_MAH <= BAT_SHUTDOWN_PCT);
-  if (!armed || moving) {
+  /* v1.3.0-35-M9N CHANGE 1 — this path no longer shuts the unit down; it only warns.
+
+     On 2026-12-14 a bench unit on USB power, left in BATTERY mode, ran its modelled estimate to
+     BAT_SHUTDOWN_PCT overnight, showed a 30-second countdown to an empty room and deep-slept with
+     the backlight pin held low. It was indistinguishable from dead. The estimate is an open-loop
+     integrator over fixed BAT_I_* constants with no sense line anywhere in the hardware, so it
+     always falls and nothing can contradict it. A guess must not be allowed to terminate anything.
+
+     Automatic shutdown had two justifications and both are gone: over-discharge is handled by the
+     pack's own protection PCB, which is hardware where this is a guess, and state is covered by the
+     periodic saves (BAT_SAVE_LOW_MS at the low tier). The unit also has a physical power button, so
+     deep sleep was only ever the firmware impersonating a button the user had not pressed.
+
+     Two existing guards were already correct and are kept as they are: batKnown means a unit that
+     has never been told it was CHARGED has no baseline and therefore warns about nothing, and the
+     moving test below hides the panel rather than showing it at speed. */
+  bool warnDue = !batUsb && batKnown && !batHold &&
+                 ((BAT_CAPACITY_MAH - batUsedMah) * 100.0f / BAT_CAPACITY_MAH <= BAT_SHUTDOWN_PCT);
+  if (!warnDue || !still) { /* v1.4.0-35-M9N CHANGE 2 — was (!warnDue || moving): an unknown position now hides it too */
+    /* Clears itself the moment the condition resolves: CHARGED resets batUsedMah and ON POWER sets
+       batUsb, and either makes warnDue false on the next tick, which lands here. */
+    batPanelArmed = false; /* v1.4.0-35-M9N CHANGE 4 */
     if (batWarnActive) batWarnHide();
     return;
   }
-  if (batWarnActive) {
-    if ((int32_t)(now - batWarnEndMs) >= 0) batShutdown();
-    batWarnText(now);
-    return;
-  }
-  if (now - batStillSince >= BAT_IDLE_MS && now - batLastTouchMs >= BAT_IDLE_MS) batWarnShow(now);
+  if (batWarnActive) { batPanelArmed = false; return; } /* v1.3.0-35-M9N CHANGE 1 — static panel: nothing to count down, nothing to re-render */
+  /* v1.4.0-35-M9N CHANGE 4 — the panel opens on a touch, never on absence.
+     WAS: batWarnShow() after BAT_IDLE_MS (60 s) stationary AND untouched — which is evidence that
+     nobody is there, so the one moment it chose was the moment it could not be read. NOW: once the
+     warning is due and the unit is confirmed still, the panel is ARMED, and batTouchPoll() opens it
+     after the next press is released. Arming records batLastTouchMs so that a press from before it
+     does not count. DISMISS holds this off for BAT_POSTPONE_MS through batHold (warnDue above), and
+     the first touch after that opens it again. The badge is not gated by any of this. */
+  if (confirmedStill && !batPanelArmed) batArmTouchMs = batLastTouchMs;
+  batPanelArmed = confirmedStill;
+}
+
+/* v1.4.0-35-M9N CHANGE 4 — from loop(), straight after lv_task_handler(). touch_read() clears
+   touchDown in the same read that reports RELEASED to LVGL, and LVGL sends that press its CLICKED
+   inside the same handler call, so by the time this runs the tap has done whatever it was for and
+   the panel lands on top of the result. Runs on the LVGL thread; touches no GPS state. */
+static void batTouchPoll() {
+  if (!batPanelArmed || batWarnActive) return;
+  if (touchDown || batLastTouchMs == batArmTouchMs) return; /* still pressed, or no press since arming */
+  /* v1.5.1-35-M9N BUG FIX 1 — found in audit, before the first compile. batBackstop() arms once a
+     second, so for up to a second after a tap this flag is stale. The tap that ANSWERS the warning
+     (POWER > WIRED tile, or WIRED / CHARGED in the pop-up) made it not due, and without this test the
+     panel opened straight after that same tap and stayed until the next tick hid it. The condition
+     is re-read here, in the same terms as warnDue. */
+  bool due = !batUsb && batKnown && !batHold &&
+             ((BAT_CAPACITY_MAH - batUsedMah) * 100.0f / BAT_CAPACITY_MAH <= BAT_SHUTDOWN_PCT);
+  if (!due) { batPanelArmed = false; return; }
+  /* v1.5.1-35-M9N BUG FIX 1 — and not over another pop-up. A hold on the battery readout opens the
+     POWER pop-up; the panel landing on top of it let WIRED be pressed there, leaving the pop-up
+     underneath with a middle button still labelled for the old state. It stays armed and opens when
+     that pop-up, or the F RESET / REBOOT / REPLACE confirm, has been closed. */
+  if (batPopBackdrop && !lv_obj_has_flag(batPopBackdrop, LV_OBJ_FLAG_HIDDEN)) return;
+  if (frPopBackdrop && !lv_obj_has_flag(frPopBackdrop, LV_OBJ_FLAG_HIDDEN)) return;
+  batPanelArmed = false; /* batBackstop() re-arms on a later tick if it is still due */
+  batWarnShow(millis());
 }
 
 /* Hold the battery for BAT_LONGPRESS_MS to open the reset pop-up. */
@@ -4260,6 +5003,9 @@ static void batBox_cb(lv_event_t *e) {
     }
   }
 }
+
+/* v1.5.1-35-M9N BUG FIX 2 — defined with buildPowerUI(); the two pop-up buttons below that change the source call it. */
+static void powerRefresh();
 
 /* Battery readout and its reset pop-up on scr_main (end of buildMainUI()). */
 static void batBuildUI() {
@@ -4285,11 +5031,47 @@ static void batBuildUI() {
 
   batTxt = lv_label_create(batBox);
   lv_label_set_text(batTxt, "--");
+  /* v1.5.2-35-M9N BUG FIX 1 — the cache starts equal to what the label shows. It started empty, and
+     since v1.3.4 the wired state writes an empty string: the first batRefresh() of a unit that
+     boots WIRED compared "" with "" and wrote nothing, leaving this "--" beside the USB glyph until
+     the source was next changed. */
+  strncpy(batTxtCache, "--", sizeof(batTxtCache) - 1);
   lv_obj_set_pos(batTxt, 4, 5);    /* v1.0.5-M9N-35 CHANGE 1 — screen (356, 85), under "HDOP:"; was (30, 5) */
   lv_obj_set_style_text_font(batTxt, &lv_font_montserrat_16, 0);
   lv_obj_set_style_text_color(batTxt, lv_color_hex(0x888899), 0);
 
-  batPopBackdrop = lv_obj_create(scr_main);
+  /* v1.4.0-35-M9N CHANGE 3 — LOW / EMPTY badge. 108 x 36 at box x 17 = screen x 369-476, y 80-115.
+     Not the full 126 px: in COLUMNS with the speed hidden TOTAL is centred in x 100-380 and its
+     widest value (999.99, under 250 px) reaches about x 365 with its top near y 108, so a solid
+     box from x 352 would cover the corner of the last digit. From x 369 it clears every layout:
+     ROWS reset button at y 149 (speed shown) / y 118 (hidden), COLUMNS headers at y 141. The text is
+     montserrat_14 on two lines (16 px each): "PLUG IN" is 60 px, the widest line. Not clickable, so
+     a hold on it still reaches batBox_cb and opens the POWER pop-up. */
+  batBadge = lv_obj_create(batBox);
+  lv_obj_set_size(batBadge, 108, 36);
+  lv_obj_set_pos(batBadge, 17, 0);
+  lv_obj_set_style_bg_color(batBadge, lv_color_hex(0xCC2200), 0);
+  lv_obj_set_style_bg_opa(batBadge, LV_OPA_COVER, 0);
+  lv_obj_set_style_border_width(batBadge, 0, 0);
+  lv_obj_set_style_radius(batBadge, 4, 0);
+  lv_obj_set_style_pad_all(batBadge, 0, 0);
+  lv_obj_set_style_shadow_width(batBadge, 0, 0);
+  lv_obj_clear_flag(batBadge, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_clear_flag(batBadge, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_flag(batBadge, LV_OBJ_FLAG_HIDDEN);
+  batBadgeLbl = lv_label_create(batBadge);
+  lv_label_set_text(batBadgeLbl, "LOW\nPLUG IN");
+  lv_obj_set_style_text_font(batBadgeLbl, &lv_font_montserrat_14, 0);
+  lv_obj_set_style_text_color(batBadgeLbl, lv_color_hex(0xFFFFFF), 0);
+  lv_obj_set_style_text_align(batBadgeLbl, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_set_style_text_line_space(batBadgeLbl, 0, 0);
+  lv_obj_center(batBadgeLbl);
+
+  /* v1.3.2-35-M9N CHANGE 1 — lv_layer_top(), was scr_main. Parented to scr_main the panel could only
+     appear over scr_main: CHARGED on the POWER screen unhid a backdrop on a screen that was not
+     showing, so nothing happened until BACK, and then the pop-up was sitting there. The low-battery
+     panel was moved to the top layer for the same reason in v1.1.30-M9N-35 BUG FIX 3. */
+  batPopBackdrop = lv_obj_create(lv_layer_top());
   lv_obj_set_size(batPopBackdrop, 480, 320);
   lv_obj_set_pos(batPopBackdrop, 0, 0);
   lv_obj_set_style_bg_color(batPopBackdrop, lv_color_hex(0x000000), 0);
@@ -4338,9 +5120,13 @@ static void batBuildUI() {
     batSave();
     batHidePopup();
     batRefresh();
+    /* v1.5.1-35-M9N BUG FIX 2 — both pop-ups show over any screen since v1.3.2, so this can run with
+       POWER underneath (its CHARGED tile opens this pop-up). The source tile kept its old caption and
+       glyph until POWER was left and re-entered. scr_power is null whenever that screen is not built. */
+    if (scr_power) powerRefresh();
   });
   batPopMidLbl = makeBtnLabel(bMid);
-  lv_label_set_text(batPopMidLbl, "USB");
+  lv_label_set_text(batPopMidLbl, "WIRED"); /* v1.3.4-35-M9N CHANGE 1 — initial label, was "USB"; batShowPopup() sets the real one */
   lv_obj_set_style_text_font(batPopMidLbl, &lv_font_montserrat_22, 0);
 
   lv_obj_t *bConfirm = makeBtn(batPopPanel, 292, 137, 136, 55, [](lv_event_t *) {
@@ -4348,7 +5134,17 @@ static void batBuildUI() {
     batOnSec = 0;
     batMsAcc = 0;
     batKnown = true;
-    batUsb = false;            /* v1.0.6-M9N-35 CHANGE 1 — charged: back on battery */
+    useChg++; /* v1.5.0-35-M9N CHANGE 1 — USAGE: one charge, written now (it is the user's statement, not a running total) */
+#ifndef ALTURA_BAT_TEST /* v1.5.3-35-M9N CHANGE 1 */
+    usagePrefs.putULong("chg", useChg);
+#endif
+    /* v1.3.4-35-M9N BUG FIX 1 — batUsb is no longer touched here (was batUsb = false, "charged: back on
+       battery"). CHARGED states that the PACK is full; WIRED / BATTERY states where power is coming
+       from. They are independent facts with their own controls, and folding the second into the first
+       meant pressing CHARGED while wired silently switched to BATTERY and started counting down on
+       mains — the exact state behind the 2026-12-14 incident. Now: on BATTERY it sets full and counts
+       on from full, as before; on WIRED it sets full and still counts nothing, and the estimate starts
+       from full whenever the user switches to BATTERY. */
     batTickMs = millis();
     batSave();
     batHidePopup();
@@ -4397,12 +5193,12 @@ static void batBuildUI() {
   lv_obj_set_style_text_align(batWarnMsg, LV_TEXT_ALIGN_CENTER, 0);
 
   lv_obj_t *bWarnCancel = makeBtn(batWarnPanel, 8, 137, 200, 55, [](lv_event_t *) {
-    batHold = true;            /* no shutdown for BAT_POSTPONE_MS */
+    batHold = true;            /* v1.3.0-35-M9N CHANGE 1 — no warning for BAT_POSTPONE_MS (was: no shutdown) */
     batHoldUntil = millis() + BAT_POSTPONE_MS;
     batWarnHide();
   });
   lv_obj_t *lWarnCancel = makeBtnLabel(bWarnCancel);
-  lv_label_set_text(lWarnCancel, "CANCEL");
+  lv_label_set_text(lWarnCancel, "DISMISS"); /* v1.3.0-35-M9N CHANGE 1 — was "CANCEL", which cancelled a shutdown that no longer happens */
   lv_obj_set_style_text_font(lWarnCancel, &lv_font_montserrat_22, 0);
 
   lv_obj_t *bWarnUsb = makeBtn(batWarnPanel, 228, 137, 200, 55, [](lv_event_t *) {
@@ -4411,9 +5207,10 @@ static void batBuildUI() {
     batSave();
     batWarnHide();
     batRefresh();
+    if (scr_power) powerRefresh(); /* v1.5.1-35-M9N BUG FIX 2 — as the POWER pop-up above */
   });
   lv_obj_t *lWarnUsb = makeBtnLabel(bWarnUsb);
-  lv_label_set_text(lWarnUsb, "USB");
+  lv_label_set_text(lWarnUsb, "WIRED"); /* v1.3.3-35-M9N CHANGE 1 — was "ON POWER"; v1.3.0-35-M9N CHANGE 1 — was "USB" */
   lv_obj_set_style_text_font(lWarnUsb, &lv_font_montserrat_22, 0);
 
   batRefresh();
@@ -4528,6 +5325,15 @@ void buildMainUI() {
   lv_obj_set_style_pad_bottom(lblClock, 0, 0);                    /* v1.0.37-NeoGPS BUG FIX 1 */
   lv_obj_set_style_pad_left(lblClock, 0, 0);                      /* v1.0.37-NeoGPS BUG FIX 1 */
   lv_obj_set_style_pad_right(lblClock, 0, 0);                     /* v1.0.37-NeoGPS BUG FIX 1 */
+  /* v1.2.0-35-M9N CHANGE 2 — the pill becomes interactive. It was a plain lv_label with no
+     CLICKABLE flag and no callbacks, so nothing that worked before changes here.
+     LV_EVENT_SHORT_CLICKED, not LV_EVENT_CLICKED: CLICKED also fires on release after a long
+     press, so entering or leaving StageTrigger would immediately be followed by a phantom tap.
+     The 2 s hold is lv_indev_set_long_press_time(indev, 2000), the same global the TRIP/TOTAL
+     adjust controls use — no new constant. */
+  lv_obj_add_flag(lblClock, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_event_cb(lblClock, clock_pill_tap_cb, LV_EVENT_SHORT_CLICKED, NULL);
+  lv_obj_add_event_cb(lblClock, clock_pill_hold_cb, LV_EVENT_LONG_PRESSED, NULL);
 
   // MENU button: top-right
   btnMenu = makeBtn(scr_main, 321, 5, 150, 48, menu_cb); /* v1.1.0-NeoGPS-35 CHANGE 1 */
@@ -4851,8 +5657,8 @@ void buildMenuUI() {
   const int32_t X3 = X2 + TW + HGAP;
   tileTimer = makeTile(scr_menu, X3, Y0, TW, TH, open_timer_cb);
   iconTimer = lv_label_create(tileTimer);
-  lv_label_set_text(iconTimer, LV_SYMBOL_CHARGE);
-  lv_obj_set_style_text_font(iconTimer, &lv_font_montserrat_48, 0);
+  lv_label_set_text(iconTimer, "\xEF\x8B\xB2"); /* v1.1.27-M9N-35 CHANGE 3 — FontAwesome stopwatch U+F2F2; was LV_SYMBOL_CHARGE (a lightning bolt) */
+  lv_obj_set_style_text_font(iconTimer, &fa_stopwatch_48, 0); /* v1.1.27-M9N-35 CHANGE 3 — was montserrat_48 */
   capTimer = lv_label_create(tileTimer);
   lv_label_set_text(capTimer, "TIMER");
   lv_obj_set_style_text_font(capTimer, &lv_font_montserrat_16, 0);
@@ -4866,31 +5672,31 @@ void buildMenuUI() {
   for (lv_obj_t *l : { iconTimer, capTimer, iconWifi, capWifi }) lv_obj_set_style_text_color(l, lv_color_hex(0xD9D9D9), 0);
 #endif
   // Factory reset tile — dark red, always; signals danger independent of theme
-  tileFreset = lv_btn_create(scr_menu);
-  lv_obj_set_size(tileFreset, TW, TH);
+  tilePower = lv_btn_create(scr_menu);
+  lv_obj_set_size(tilePower, TW, TH);
 #ifdef ALTURA_GPX_LOGGER
-  lv_obj_set_pos(tileFreset, X3, Y1); /* v1.0.49-M9N-35 CHANGE 2 */
+  lv_obj_set_pos(tilePower, X3, Y1); /* v1.0.49-M9N-35 CHANGE 2 */
 #else
-  lv_obj_set_pos(tileFreset, X2, Y1);
+  lv_obj_set_pos(tilePower, X2, Y1);
 #endif
-  lv_obj_set_style_bg_color(tileFreset, lv_color_hex(0x8B0000), 0);
-  lv_obj_set_style_bg_opa(tileFreset, LV_OPA_COVER, 0);
-  lv_obj_set_style_bg_color(tileFreset, lv_color_hex(0x5A0000), LV_STATE_PRESSED);
-  lv_obj_set_style_border_width(tileFreset, 0, 0);
-  lv_obj_set_style_radius(tileFreset, 14, 0); /* v1.1.0-NeoGPS-35 CHANGE 1 */
-  lv_obj_add_event_cb(tileFreset, open_freset_cb, LV_EVENT_CLICKED, NULL);
-  lv_obj_set_flex_flow(tileFreset, LV_FLEX_FLOW_COLUMN);
-  lv_obj_set_flex_align(tileFreset, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  lv_obj_set_style_pad_row(tileFreset, 4, 0);
+  lv_obj_set_style_bg_color(tilePower, lv_color_hex(0x8B0000), 0);
+  lv_obj_set_style_bg_opa(tilePower, LV_OPA_COVER, 0);
+  lv_obj_set_style_bg_color(tilePower, lv_color_hex(0x5A0000), LV_STATE_PRESSED);
+  lv_obj_set_style_border_width(tilePower, 0, 0);
+  lv_obj_set_style_radius(tilePower, 14, 0); /* v1.1.0-NeoGPS-35 CHANGE 1 */
+  lv_obj_add_event_cb(tilePower, open_power_cb, LV_EVENT_CLICKED, NULL); /* v1.3.0-35-M9N CHANGE 2 — was open_freset_cb */
+  lv_obj_set_flex_flow(tilePower, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_flex_align(tilePower, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_row(tilePower, 4, 0);
 
-  iconFreset = lv_label_create(tileFreset);
-  lv_label_set_text(iconFreset, LV_SYMBOL_WARNING);
-  lv_obj_set_style_text_font(iconFreset, &lv_font_montserrat_48, 0); /* v1.2.0-NeoGPS-35 CHANGE 1 */
-  lv_obj_set_style_text_color(iconFreset, lv_color_hex(0xD9D9D9), 0);
-  capFreset = lv_label_create(tileFreset);
-  lv_label_set_text(capFreset, "F RST/RBT"); /* v1.3.7-NeoGPS-35 CHANGE 2 — was "F RESET" */
-  lv_obj_set_style_text_font(capFreset, &lv_font_montserrat_16, 0); /* v1.2.0-NeoGPS-35 CHANGE 1 */
-  lv_obj_set_style_text_color(capFreset, lv_color_hex(0xD9D9D9), 0);
+  iconPower = lv_label_create(tilePower);
+  lv_label_set_text(iconPower, LV_SYMBOL_CHARGE); /* v1.3.0-35-M9N CHANGE 2 — FontAwesome bolt, already in LVGL's built-in symbol set: no new font file */
+  lv_obj_set_style_text_font(iconPower, &lv_font_montserrat_48, 0); /* v1.2.0-NeoGPS-35 CHANGE 1 */
+  lv_obj_set_style_text_color(iconPower, lv_color_hex(0xD9D9D9), 0);
+  capPower = lv_label_create(tilePower);
+  lv_label_set_text(capPower, "PWR/RST"); /* v1.3.0-35-M9N CHANGE 2 — names the tile for its contents, as F RST/RBT did; v1.3.7-NeoGPS-35 CHANGE 2 — was "F RESET" */
+  lv_obj_set_style_text_font(capPower, &lv_font_montserrat_16, 0); /* v1.2.0-NeoGPS-35 CHANGE 1 */
+  lv_obj_set_style_text_color(capPower, lv_color_hex(0xD9D9D9), 0);
 }
 
 // --- DISPLAY screen (v1.0.11-M9N-35 CHANGE 1) ---
@@ -4903,6 +5709,256 @@ static void layout_toggle_cb(lv_event_t *e) {
   prefs.putUChar("layout", cfgLayout);
   if (scr_display) lv_label_set_text(lblLayoutName, LAYOUT_NAME());
   layoutMain();
+}
+
+/* ============================================================================
+   v1.3.0-35-M9N CHANGE 2 — POWER. Two rows of two, both centred: POWER SOURCE and CHARGED above,
+   F RESET and REBOOT below. Row 1 takes a third tile (SERVICE LIFE) in a later revision; centring
+   now means no empty slot sits there in the meantime.
+
+   POWER SOURCE writes the same batUsb flag the scr_main battery pop-up writes, so the two mirror
+   each other with no second piece of state. CHARGED opens that pop-up rather than duplicating its
+   confirm. There is no SHUT DOWN control: the unit has a physical power button, and the deep sleep
+   that used to back one had every wake source explicitly disabled. ======================= */
+/* v1.3.2-35-M9N CHANGE 3 — the tile states what it IS, not what it is doing: "BATTERY" (was
+   "ON BATTERY"), and the glyph follows — a USB plug on mains, a part-filled cell on battery. The
+   bolt it used to carry is the PWR/RST menu tile's mark and said nothing about which source is set,
+   and a full-cell glyph would have collided with the CHARGED tile beside it. */
+static void powerRefresh() {
+  if (!capPwrSrc) return;
+  lv_label_set_text(capPwrSrc, batUsb ? "WIRED" : "BATTERY"); /* v1.3.3-35-M9N CHANGE 1 — "HARDWIRED" overran the 102 px tile */
+  if (iconPwrSrc) lv_label_set_text(iconPwrSrc, batUsb ? LV_SYMBOL_USB : LV_SYMBOL_BATTERY_2);
+}
+
+static void pwrSrc_cb(lv_event_t *e) {
+  batUsb = !batUsb;
+  batTickMs = millis();
+  batSave();
+  /* v1.3.0-35-M9N CHANGE 2 — clear on resolve: switching to HARDWIRED answers the warning, so it
+     goes now rather than waiting out BAT_POSTPONE_MS. */
+  if (batWarnActive) batWarnHide();
+  batRefresh();
+  powerRefresh();
+}
+
+static void pwrCharged_cb(lv_event_t *e) { batShowPopup(); }
+
+/* ============================================================================
+   v1.5.0-35-M9N CHANGE 1 — USAGE screen (POWER > USAGE). Six rows, label left and value right,
+   and REPLACE BATTERY under them. Rebuilt on each opening and freed on BACK like every other
+   child; usageRefresh() rewrites the values once a second while it exists. ================= */
+static void usageRefresh() {
+  if (!scr_usage) return;
+  static const char *const MON[12] = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
+  char b[28];
+  xSemaphoreTake(dataMutex, portMAX_DELAY);
+  bool dv = rally.dateValid;
+  uint8_t d = rally.gpsDay, m = rally.gpsMonth, y = rally.gpsYear;
+  xSemaphoreGive(dataMutex);
+  uint32_t sm = (useSince / 100u) % 100u;
+  if (useSince && sm >= 1 && sm <= 12) {
+    snprintf(b, sizeof b, "%lu %s %lu", (unsigned long)(useSince % 100u), MON[sm - 1], (unsigned long)(useSince / 10000u));
+  } else {
+    snprintf(b, sizeof b, "needs GPS date");
+  }
+  lv_label_set_text(lblUsageVal[0], b);
+  if (useSince && dv && m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+    int32_t days = usageDayNo((2000u + y) * 10000u + (uint32_t)m * 100u + d) - usageDayNo(useSince);
+    if (days < 0) days = 0;
+    snprintf(b, sizeof b, "%ld %s", (long)days, days == 1 ? "day" : "days");
+  } else {
+    snprintf(b, sizeof b, "--"); /* age needs today's date from the receiver */
+  }
+  lv_label_set_text(lblUsageVal[1], b);
+  snprintf(b, sizeof b, "%luh %02lum", (unsigned long)(useOnSec / 3600u), (unsigned long)((useOnSec / 60u) % 60u));
+  lv_label_set_text(lblUsageVal[2], b);
+  snprintf(b, sizeof b, "%luh %02lum", (unsigned long)(useBatSec / 3600u), (unsigned long)((useBatSec / 60u) % 60u));
+  lv_label_set_text(lblUsageVal[3], b);
+  snprintf(b, sizeof b, "%lu", (unsigned long)useChg);
+  lv_label_set_text(lblUsageVal[4], b);
+  /* v1.5.4-35-M9N CHANGE 1 — whole mAh below 1 Ah. One decimal of an amp-hour has a resolution of
+     100 mAh, which this unit takes about 20 minutes to draw, so a new ledger read "0.0 Ah" for the
+     first third of an hour on battery and looked broken. */
+  if (useMahWhole < 1000u) snprintf(b, sizeof b, "%lu mAh", (unsigned long)useMahWhole);
+  else snprintf(b, sizeof b, "%lu.%lu Ah", (unsigned long)(useMahWhole / 1000u), (unsigned long)((useMahWhole % 1000u) / 100u)); /* v1.5.1-35-M9N BUG FIX 3 */
+  lv_label_set_text(lblUsageVal[5], b);
+}
+
+static void usage_replace_ask_cb(lv_event_t *e) {
+  (void)e;
+  childReady(&scr_freset, buildFResetUI); /* the confirm pop-up's objects; idempotent, as in open_power_cb() */
+  showFresetPopup(POP_REPLACE);
+}
+
+void back_to_power_cb(lv_event_t *e) {
+  (void)e;
+  goBack(scr_power ? scr_power : scr_menu, ALTURA_ANIM_RIGHT, ALTURA_ANIM_SLIDE_MS);
+}
+
+void buildUsageUI() {
+  scr_usage = lv_obj_create(NULL);
+  lv_obj_set_style_bg_color(scr_usage, lv_color_hex(0xDDDDE8), 0);
+  lv_obj_set_style_bg_opa(scr_usage, LV_OPA_COVER, 0);
+
+  lblUsageTitle = lv_label_create(scr_usage);
+  lv_label_set_text(lblUsageTitle, "USAGE");
+  lv_obj_set_pos(lblUsageTitle, 15, 16);
+  lv_obj_set_style_text_font(lblUsageTitle, &lv_font_montserrat_22, 0);
+  lv_obj_set_style_text_color(lblUsageTitle, lv_color_hex(0x1A2A6C), 0);
+
+  btnUsageBack = makeBtn(scr_usage, 321, 5, 150, 48, back_to_power_cb);
+  lv_obj_t *lblUsgBack = makeBtnLabel(btnUsageBack);
+  lv_label_set_text(lblUsgBack, LV_SYMBOL_NEW_LINE " BACK");
+  lv_obj_set_style_text_font(lblUsgBack, &lv_font_montserrat_24, 0);
+
+  divUsage = lv_obj_create(scr_usage);
+  lv_obj_set_size(divUsage, 480, 2);
+  lv_obj_set_pos(divUsage, 0, 61);
+  lv_obj_set_style_bg_color(divUsage, lv_color_hex(0x1A2A6C), 0);
+  lv_obj_set_style_bg_opa(divUsage, LV_OPA_COVER, 0);
+  lv_obj_set_style_border_width(divUsage, 0, 0);
+  lv_obj_set_style_pad_all(divUsage, 0, 0);
+
+  /* Rows at y 72 + 30 n (72 .. 222), montserrat_18: key at x 21, value right-aligned to x 459 —
+     the same 21 px margins as the tile grid. The last row ends near y 243; the button is at 258. */
+  static const char *const KEY[USAGE_ROWS] = { "Tracking since", "Battery age", "Powered on", "On battery", "Charges", "Modelled use" };
+  for (uint8_t r = 0; r < USAGE_ROWS; r++) {
+    lblUsageKey[r] = lv_label_create(scr_usage);
+    lv_label_set_text(lblUsageKey[r], KEY[r]);
+    lv_obj_set_pos(lblUsageKey[r], 21, 72 + 30 * r);
+    lv_obj_set_style_text_font(lblUsageKey[r], &lv_font_montserrat_18, 0);
+    lv_obj_set_style_text_color(lblUsageKey[r], lv_color_hex(0x1A2A6C), 0);
+    lblUsageVal[r] = lv_label_create(scr_usage);
+    lv_label_set_text(lblUsageVal[r], "");
+    lv_obj_set_size(lblUsageVal[r], 219, 24);
+    lv_obj_set_pos(lblUsageVal[r], 240, 72 + 30 * r);
+    lv_obj_set_style_text_font(lblUsageVal[r], &lv_font_montserrat_18, 0);
+    lv_obj_set_style_text_align(lblUsageVal[r], LV_TEXT_ALIGN_RIGHT, 0);
+    lv_obj_set_style_text_color(lblUsageVal[r], lv_color_hex(0x1A2A6C), 0);
+  }
+
+  /* v1.5.0-35-M9N CHANGE 2 — REPLACE BATTERY lives here, beside the history it clears, and not as a
+     POWER tile: it is rare, it is destructive, and on the POWER row it would sit one tile from
+     CHARGED, which is pressed routinely. Red like every other destructive control, and it only
+     opens a confirm. */
+  btnUsageReplace = makeBtn(scr_usage, 100, 258, 280, 50, usage_replace_ask_cb);
+  applyDangerStyle(btnUsageReplace);
+  lv_obj_t *lblUsgRep = makeBtnLabel(btnUsageReplace);
+  lv_label_set_text(lblUsgRep, "REPLACE BATTERY");
+  lv_obj_set_style_text_font(lblUsgRep, &lv_font_montserrat_22, 0);
+}
+
+void open_usage_cb(lv_event_t *e) {
+  (void)e;
+  childReady(&scr_usage, buildUsageUI);
+  usageRefresh();
+  lv_screen_load_anim(scr_usage, ALTURA_ANIM_LEFT, ALTURA_ANIM_SLIDE_MS, 0, false);
+}
+
+void buildPowerUI() {
+  scr_power = lv_obj_create(NULL);
+  lv_obj_set_style_bg_color(scr_power, lv_color_hex(0xDDDDE8), 0);
+  lv_obj_set_style_bg_opa(scr_power, LV_OPA_COVER, 0);
+
+  lblPowerTitle = lv_label_create(scr_power);
+  lv_label_set_text(lblPowerTitle, "POWER");
+  lv_obj_set_pos(lblPowerTitle, 15, 16);
+  lv_obj_set_style_text_font(lblPowerTitle, &lv_font_montserrat_22, 0);
+  lv_obj_set_style_text_color(lblPowerTitle, lv_color_hex(0x1A2A6C), 0);
+
+  btnPowerBack = makeBtn(scr_power, 321, 5, 150, 48, back_to_menu_cb);
+  lv_obj_t *lblPwrBack = makeBtnLabel(btnPowerBack);
+  lv_label_set_text(lblPwrBack, LV_SYMBOL_NEW_LINE " BACK");
+  lv_obj_set_style_text_font(lblPwrBack, &lv_font_montserrat_24, 0);
+
+  divPower = lv_obj_create(scr_power);
+  lv_obj_set_size(divPower, 480, 2);
+  lv_obj_set_pos(divPower, 0, 61);
+  lv_obj_set_style_bg_color(divPower, lv_color_hex(0x1A2A6C), 0);
+  lv_obj_set_style_bg_opa(divPower, LV_OPA_COVER, 0);
+  lv_obj_set_style_border_width(divPower, 0, 0);
+  lv_obj_set_style_pad_all(divPower, 0, 0);
+
+  /* v1.3.2-35-M9N CHANGE 4 — the house 4-across grid, was two centred 132 px tiles over two rows.
+     MENU and DISPLAY both use 102 x 107 at HGAP 10 from x 21 (4*102 + 3*10 = 438, 21 px margins),
+     and the 4.3" DISPLAY was given the same shape in v1.0.33-DD43-M9N, so POWER was the only screen
+     with a tile size of its own. One row of four also puts every POWER action at the same tap size
+     as the MENU tiles the crew already use. SERVICE LIFE goes at (PX0, PY1) in a later revision,
+     which is how MENU fills its second row. */
+  const int32_t TW = 102, TH = 107, HGAP = 10;
+  const int32_t PX0 = 21, PX1 = PX0 + TW + HGAP, PX2 = PX1 + TW + HGAP, PX3 = PX2 + TW + HGAP, PY0 = 68;
+
+  lv_obj_t *tPwrSrc = makeTile(scr_power, PX0, PY0, TW, TH, pwrSrc_cb);
+  iconPwrSrc = lv_label_create(tPwrSrc); /* v1.3.2-35-M9N CHANGE 3 — kept, so powerRefresh() can swap it */
+  lv_obj_set_style_text_font(iconPwrSrc, &lv_font_montserrat_48, 0);
+  lv_obj_set_style_text_color(iconPwrSrc, lv_color_hex(0xD9D9D9), 0);
+  capPwrSrc = lv_label_create(tPwrSrc);
+  lv_obj_set_style_text_font(capPwrSrc, &lv_font_montserrat_16, 0);
+  lv_obj_set_style_text_color(capPwrSrc, lv_color_hex(0xD9D9D9), 0);
+  powerRefresh();
+
+  lv_obj_t *tCharged = makeTile(scr_power, PX1, PY0, TW, TH, pwrCharged_cb);
+  lv_obj_t *iCharged = lv_label_create(tCharged);
+  lv_label_set_text(iCharged, LV_SYMBOL_BATTERY_FULL);
+  lv_obj_set_style_text_font(iCharged, &lv_font_montserrat_48, 0);
+  lv_obj_set_style_text_color(iCharged, lv_color_hex(0xD9D9D9), 0);
+  lv_obj_t *cCharged = lv_label_create(tCharged);
+  lv_label_set_text(cCharged, "CHARGED");
+  lv_obj_set_style_text_font(cCharged, &lv_font_montserrat_16, 0);
+  lv_obj_set_style_text_color(cCharged, lv_color_hex(0xD9D9D9), 0);
+
+  /* v1.3.2-35-M9N CHANGE 2 — F RESET and REBOOT are their own tiles, replacing the single
+     F RST/RBT tile that opened scr_freset. They are different actions with different consequences,
+     and one of them is irreversible; a shared tile made the caller pick twice and left row 2 with a
+     single tile sitting off to the left. Each now raises its own confirm directly, which is only
+     possible because CHANGE 1 moved that pop-up to the top layer. They keep the colours of their own
+     CONFIRM buttons: red for the destructive reset, amber for the recoverable restart. */
+  lv_obj_t *tFr = makeTile(scr_power, PX2, PY0, TW, TH, ask_freset_cb); /* v1.3.2-35-M9N CHANGE 4 — row 1, slot 3 */
+  lv_obj_set_style_bg_color(tFr, lv_color_hex(0x8B0000), 0);
+  lv_obj_set_style_bg_color(tFr, lv_color_hex(0x5A0000), LV_STATE_PRESSED);
+  lv_obj_t *iFr = lv_label_create(tFr);
+  lv_label_set_text(iFr, LV_SYMBOL_WARNING);
+  lv_obj_set_style_text_font(iFr, &lv_font_montserrat_48, 0);
+  lv_obj_set_style_text_color(iFr, lv_color_hex(0xD9D9D9), 0);
+  lv_obj_t *cFr = lv_label_create(tFr);
+  lv_label_set_text(cFr, "F RESET");
+  lv_obj_set_style_text_font(cFr, &lv_font_montserrat_16, 0);
+  lv_obj_set_style_text_color(cFr, lv_color_hex(0xD9D9D9), 0);
+
+  lv_obj_t *tRb = makeTile(scr_power, PX3, PY0, TW, TH, reboot_freset_cb); /* v1.3.2-35-M9N CHANGE 4 — row 1, slot 4 */
+  lv_obj_set_style_bg_color(tRb, lv_color_hex(0xB36B00), 0);
+  lv_obj_set_style_bg_color(tRb, lv_color_hex(0x8A5200), LV_STATE_PRESSED);
+  lv_obj_t *iRb = lv_label_create(tRb);
+  lv_label_set_text(iRb, LV_SYMBOL_REFRESH);
+  lv_obj_set_style_text_font(iRb, &lv_font_montserrat_48, 0);
+  lv_obj_set_style_text_color(iRb, lv_color_hex(0xD9D9D9), 0);
+  lv_obj_t *cRb = lv_label_create(tRb);
+  lv_label_set_text(cRb, "REBOOT");
+  lv_obj_set_style_text_font(cRb, &lv_font_montserrat_16, 0);
+  lv_obj_set_style_text_color(cRb, lv_color_hex(0xD9D9D9), 0);
+
+  /* v1.5.0-35-M9N CHANGE 1 — USAGE at row 2, slot 1 (PX0, PY1), the slot v1.3.2 CHANGE 4 left for
+     it. PY1 = PY0 + TH + VGAP 13 = 188, the house grid's second row. */
+  const int32_t PY1 = PY0 + TH + 13;
+  lv_obj_t *tUse = makeTile(scr_power, PX0, PY1, TW, TH, open_usage_cb);
+  lv_obj_t *iUse = lv_label_create(tUse);
+  lv_label_set_text(iUse, LV_SYMBOL_LIST);
+  lv_obj_set_style_text_font(iUse, &lv_font_montserrat_48, 0);
+  lv_obj_set_style_text_color(iUse, lv_color_hex(0xD9D9D9), 0);
+  lv_obj_t *cUse = lv_label_create(tUse);
+  lv_label_set_text(cUse, "USAGE");
+  lv_obj_set_style_text_font(cUse, &lv_font_montserrat_16, 0);
+  lv_obj_set_style_text_color(cUse, lv_color_hex(0xD9D9D9), 0);
+}
+
+void open_power_cb(lv_event_t *e) {
+  childReady(&scr_power, buildPowerUI);
+  /* v1.3.2-35-M9N CHANGE 2 — the F RESET / REBOOT confirm objects are created by buildFResetUI().
+     POWER's two tiles raise that pop-up directly without ever navigating to scr_freset, so the
+     screen has to be built once for the pop-up to exist. childReady() is idempotent. */
+  childReady(&scr_freset, buildFResetUI);
+  powerRefresh(); /* the flag can have changed from the scr_main pop-up since this screen was built */
+  lv_screen_load_anim(scr_power, ALTURA_ANIM_LEFT, ALTURA_ANIM_SLIDE_MS, 0, false);
 }
 
 void buildDisplayUI() {
@@ -4929,8 +5985,13 @@ void buildDisplayUI() {
   lv_obj_set_style_border_width(divDisplay, 0, 0);
   lv_obj_set_style_pad_all(divDisplay, 0, 0);
 
-  const int32_t TW = 132, TH = 107, HGAP = 12;
-  const int32_t X0 = 30, X1 = X0 + TW + HGAP, X2 = X1 + TW + HGAP, Y0 = 68;
+  /* v1.1.17-M9N-35 CHANGE 1 — four tiles in ONE row at 102 px instead of three at 132 px with
+     LAYOUT alone underneath: 4*102 + 3*10 = 438 -> 21 px margins. Same geometry as the logger
+     MENU above, so DISPLAY and MENU now use one tile size, and the 4.3" DISPLAY was given the
+     same shape in v1.0.33-DD43-M9N. 102 x 107 px is about 15.7 x 16.5 mm on this panel
+     (0.154 mm/px) — identical to the MENU tiles already tapped on this unit. */
+  const int32_t TW = 102, TH = 107, HGAP = 10;
+  const int32_t X0 = 21, X1 = X0 + TW + HGAP, X2 = X1 + TW + HGAP, X3 = X2 + TW + HGAP, Y0 = 68;
 
   // Brightness tile — tap +10 %, hold repeats (hold_repeat_cb / blStep)
   tileBright = makeTile(scr_display, X0, Y0, TW, TH, hold_repeat_cb);
@@ -4979,7 +6040,7 @@ void buildDisplayUI() {
   lv_obj_set_style_text_color(lblFontName, lv_color_hex(0xD9D9D9), 0);
 
   /* v1.0.17-M9N-35 CHANGE 1 — LAYOUT tile (second row, left): tap switches ROWS / COLUMNS */
-  tileLayout = makeTile(scr_display, X0, Y0 + TH + HGAP, TW, TH, layout_toggle_cb);
+  tileLayout = makeTile(scr_display, X3, Y0, TW, TH, layout_toggle_cb); /* v1.1.17-M9N-35 CHANGE 1 — was X0 on a second row at y 187 */
   iconLayout = lv_label_create(tileLayout);
   lv_label_set_text(iconLayout, LV_SYMBOL_LIST);
   lv_obj_set_style_text_font(iconLayout, &lv_font_montserrat_48, 0);
@@ -5041,7 +6102,7 @@ void buildGeneralUI() {
     lv_obj_set_size(genPg[p], 480, PAGER_Y - 63);
     lv_obj_clear_flag(genPg[p], LV_OBJ_FLAG_SCROLLABLE);
   }
-  static const char *const ROWS[8] = { "SHOW SPEED", "SPEED UNITS", "DISTANCE UNITS", "RECCE UNITS", "TOTAL HOLD", "TRIP HOLD", "MIN SPEED MPH", "LOST FIX" }; /* v1.0.28-M9N-35 CHANGE 1 — + RECCE UNITS */
+  static const char *const ROWS[8] = { "SHOW SPEED", "SPEED UNITS", "DISTANCE UNITS", "RECCE UNITS", "TOTAL PRESS TIME", "TRIP PRESS TIME", "MIN SPEED MPH", "LOST FIX" }; /* v1.0.28-M9N-35 CHANGE 1 — + RECCE UNITS. v1.1.38-35-M9N CHANGE 1 / CHANGE 2 — rows 4 and 5 were "TOTAL HOLD" / "TRIP HOLD"; label text only, cfgHoldTot / cfgHoldTrip and genHoldLabel() unchanged. Row 6 stays the build-time placeholder: genRefresh() rewrites it per pendSpdUnit. */
   static const int32_t RY[8] = { 7, 55, 103, 151, 7, 55, 103, 151 }; /* in its page (row i on genPg[i / 4]); v1.0.29-M9N-35 CHANGE 1 — was 7 ... 343 in genList */
   static const char *const TOG[3][2] = { { "YES", "NO" }, { "MPH", "KM/H" }, { "MI", "KM" } };
   for (uint8_t i = 0; i < 8; i++) {
@@ -5234,18 +6295,31 @@ void buildButtonUI() {
     }
   }
 
-  btnPair = makeBtn(scr_button, 8, 248, 225, 67, pair_cb);
-  lblPairTxt = makeBtnLabel(btnPair); /* v1.0.38-M9N-35 CHANGE 1 — kept: text and colour follow the pairing state (was a local lblPair) */
-  lv_label_set_text(lblPairTxt, LV_SYMBOL_BLUETOOTH " PAIR");
-  lv_obj_set_style_text_font(lblPairTxt, &lv_font_montserrat_40, 0);
+  /* v1.1.20-M9N-35 CHANGE 4 — three buttons of 152 x 67 px (23.4 x 10.3 mm at 0.154 mm/px) at
+     x 6 / 164 / 322, were two of 225 at x 8 / 248. RADIO is leftmost so the two benign controls
+     sit together and FORGET keeps the far edge. */
+  btnRadio = makeBtn(scr_button, 6, 248, 152, 67, btn_radio_cb);
+  lv_obj_set_style_pad_all(btnRadio, 0, 0);
+  lv_obj_set_style_bg_color(btnRadio, lv_color_hex(0xB0B0B0), LV_STATE_DISABLED); /* grey when the stack failed */
+  lv_obj_set_style_bg_opa(btnRadio, LV_OPA_COVER, LV_STATE_DISABLED);
+  lblRadioTxt = makeBtnLabel(btnRadio);
+  lv_label_set_text(lblRadioTxt, LV_SYMBOL_BLUETOOTH " ON");
+  lv_obj_set_style_text_font(lblRadioTxt, &lv_font_montserrat_32, 0);
 
-  btnForget = makeBtn(scr_button, 248, 248, 225, 67, forget_ask_cb);
+  btnPair = makeBtn(scr_button, 164, 248, 152, 67, pair_cb);
+  lv_obj_set_style_bg_color(btnPair, lv_color_hex(0xB0B0B0), LV_STATE_DISABLED); /* v1.1.20-M9N-35 CHANGE 7 */
+  lv_obj_set_style_bg_opa(btnPair, LV_OPA_COVER, LV_STATE_DISABLED);
+  lblPairTxt = makeBtnLabel(btnPair); /* v1.0.38-M9N-35 CHANGE 1 — kept: text and colour follow the pairing state (was a local lblPair) */
+  lv_label_set_text(lblPairTxt, "PAIR");
+  lv_obj_set_style_text_font(lblPairTxt, &lv_font_montserrat_32, 0);
+
+  btnForget = makeBtn(scr_button, 322, 248, 152, 67, forget_ask_cb);
   applyDangerStyle(btnForget); /* v1.0.39-M9N-35 BUG FIX 1 — shows now that applyDangerStyle() sets local styles */
   lv_obj_set_style_bg_color(btnForget, lv_color_hex(0xB0B0B0), LV_STATE_DISABLED); /* grey until a button is paired */
   lv_obj_set_style_bg_opa(btnForget, LV_OPA_COVER, LV_STATE_DISABLED);
   lblForgetTxt = makeBtnLabel(btnForget); /* v1.0.38-M9N-35 CHANGE 1 — was a local lblForget */
   lv_label_set_text(lblForgetTxt, "FORGET");
-  lv_obj_set_style_text_font(lblForgetTxt, &lv_font_montserrat_40, 0);
+  lv_obj_set_style_text_font(lblForgetTxt, &lv_font_montserrat_32, 0); /* v1.1.20-M9N-35 CHANGE 5 — was 40 */
   lv_obj_add_state(btnForget, LV_STATE_DISABLED);
   btnStyleState = -1;
 
@@ -5359,16 +6433,53 @@ static void timerRefresh() {
 }
 
 /* v1.0.91-M9N-35 CHANGE 3 — LAST RUNS: the runs finished since power-on, on the unit itself (from cyd-gps's
-   run-list overlay). Built on lv_layer_top() when RUNS is tapped, deleted on any tap, so it costs no RAM while
-   hidden. Session only: the full history with every run's trace is on the phone page. */
-#define TIMER_RUNS_COLS 8 /* time, six targets, max */
+   run-list overlay). Built on lv_layer_top() when RUNS is tapped, so it costs no LVGL memory while hidden.
+   Session only: the full history with every run's trace is on the phone page.
+   v1.1.27-M9N-35 CHANGE 1 — rebuilt as a list and a detail card. WAS one table: eight columns of 58 px (UTC,
+   six targets, MAX) by up to eight rows at 14 and 16 px, a title line that also carried the units and
+   "tap to close", and a tap anywhere to leave. NOW the five newest runs are listed on the left (time and top
+   speed, or "abort"), the selected run's six results are on the right at 32 px, and the screen has the same
+   title, divider and BACK button as every other screen. The newest run is selected on opening. */
+#define TIMER_RUNS_ROWS 5 /* v1.1.27-M9N-35 CHANGE 1 — runs listed: 5 rows of 44 px under the header (was 8 rows of 28 px) */
 static lv_obj_t *timerRunsPanel = nullptr;
+static lv_obj_t *timerRunsRow[TIMER_RUNS_ROWS], *timerRunsRowTime[TIMER_RUNS_ROWS], *timerRunsRowMax[TIMER_RUNS_ROWS];
+static lv_obj_t *timerRunsHdr, *timerRunsMax, *timerRunsKey[TIMER_ROWS], *timerRunsVal[TIMER_ROWS];
+static gpx_acc_run_t timerRunsData[TIMER_RUNS_ROWS]; /* the listed runs, newest first, copied when the screen opens */
+static uint8_t timerRunsN = 0;
 static void timerRunsClose() { if (timerRunsPanel) { lv_obj_delete_async(timerRunsPanel); timerRunsPanel = nullptr; } }
 static void timer_runs_close_cb(lv_event_t *) { timerRunsClose(); }
+/* Marks one run in the list and puts its results on the card. A run keeps the labels and the speed unit of the
+   target set it was timed with, so a run from before a units change still reads correctly. */
+static void timerRunsSelect(uint8_t sel) {
+  if (!timerRunsPanel || sel >= timerRunsN) return;
+  const Theme &t = THEMES[themeIdx];
+  for (uint8_t r = 0; r < timerRunsN; r++) {
+    const bool on = (r == sel);
+    lv_obj_set_style_bg_opa(timerRunsRow[r], on ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
+    lv_obj_set_style_radius(timerRunsRow[r], on ? 6 : 0, 0);
+    lv_obj_set_style_border_width(timerRunsRow[r], on ? 0 : 1, 0);
+    lv_obj_set_style_text_color(timerRunsRowTime[r], lv_color_hex(on ? 0xFFFFFF : t.fg), 0);
+    lv_obj_set_style_text_color(timerRunsRowMax[r], lv_color_hex(timerRunsData[r].aborted ? (on ? 0xFF9A93 : 0xB3261E) : (on ? 0xD9D9D9 : t.gps)), 0);
+  }
+  const gpx_acc_run_t &q = timerRunsData[sel];
+  char b[32];
+  if (q.has_time) snprintf(b, sizeof b, "%02u:%02u:%02u UTC", (unsigned)q.hh, (unsigned)q.mm, (unsigned)q.ss);
+  else snprintf(b, sizeof b, "--:--:-- UTC");
+  lv_label_set_text(timerRunsHdr, b);
+  if (q.aborted) snprintf(b, sizeof b, "ABORTED");
+  else snprintf(b, sizeof b, "MAX %.0f %s%s", (double)(q.vmax_kmh * (q.mph ? 1.0f / 1.609344f : 1.0f)), q.mph ? "mph" : "km/h", q.low_rate ? " *" : "");
+  lv_label_set_text(timerRunsMax, b);
+  lv_obj_set_style_text_color(timerRunsMax, lv_color_hex(q.aborted ? 0xB3261E : t.fg), 0);
+  for (uint8_t i = 0; i < TIMER_ROWS; i++) {
+    lv_label_set_text(timerRunsKey[i], gpxAccelLabel(q.mph, i));
+    if (q.t[i] < 0.0f) snprintf(b, sizeof b, "---"); else snprintf(b, sizeof b, "%.2f", (double)q.t[i]);
+    lv_label_set_text(timerRunsVal[i], b);
+  }
+}
+static void timer_runs_row_cb(lv_event_t *e) { timerRunsSelect((uint8_t)(uintptr_t)lv_event_get_user_data(e)); }
 static void timer_runs_open_cb(lv_event_t *) {
   if (timerRunsPanel) return;
-  gpx_acc_run_t runs[GPX_RECENT_N_UI];
-  uint8_t n = gpxAccelRecent(runs, GPX_RECENT_N_UI);
+  timerRunsN = gpxAccelRecent(timerRunsData, TIMER_RUNS_ROWS);
   gpx_acc_view_t v; gpxAccelView(&v);
   const Theme &t = THEMES[themeIdx];
   timerRunsPanel = lv_obj_create(lv_layer_top());
@@ -5378,46 +6489,107 @@ static void timer_runs_open_cb(lv_event_t *) {
   lv_obj_set_style_bg_color(timerRunsPanel, lv_color_hex(t.bg), 0);
   lv_obj_set_style_bg_opa(timerRunsPanel, LV_OPA_COVER, 0);
   lv_obj_clear_flag(timerRunsPanel, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_add_flag(timerRunsPanel, LV_OBJ_FLAG_CLICKABLE);
-  lv_obj_add_event_cb(timerRunsPanel, timer_runs_close_cb, LV_EVENT_CLICKED, NULL); /* tap anywhere closes */
+  lv_obj_add_flag(timerRunsPanel, LV_OBJ_FLAG_CLICKABLE); /* takes the touches so the TIMER screen underneath does not; v1.1.27-M9N-35 CHANGE 1 — no longer closes on a tap, BACK does */
   lv_obj_t *title = lv_label_create(timerRunsPanel);
-  lv_label_set_text_fmt(title, "LAST RUNS since power-on (s; max %s)     tap to close", v.mph ? "mph" : "km/h");
-  lv_obj_set_pos(title, 12, 12);
-  lv_obj_set_style_text_font(title, &lv_font_montserrat_16, 0);
+  lv_label_set_text(title, "LAST RUNS");
+  lv_obj_set_pos(title, 15, 16);
+  lv_obj_set_style_text_font(title, &lv_font_montserrat_22, 0);
   lv_obj_set_style_text_color(title, lv_color_hex(t.fg), 0);
-  if (!n) {
-    lv_obj_t *l = lv_label_create(timerRunsPanel);
-    lv_label_set_text(l, "No runs yet. Stand still, then drive off.");
-    lv_obj_set_pos(l, 12, 60);
-    lv_obj_set_style_text_font(l, &lv_font_montserrat_18, 0);
-    lv_obj_set_style_text_color(l, lv_color_hex(t.fg), 0);
+  lv_obj_t *unit = lv_label_create(timerRunsPanel);
+  lv_label_set_text_fmt(unit, "seconds, %s", v.mph ? "mph" : "km/h");
+  lv_obj_set_pos(unit, 160, 22);
+  lv_obj_set_style_text_font(unit, &lv_font_montserrat_16, 0);
+  lv_obj_set_style_text_color(unit, lv_color_hex(t.gps), 0);
+  lv_obj_t *back = makeBtn(timerRunsPanel, 321, 5, 150, 48, timer_runs_close_cb);
+  lv_obj_set_style_bg_color(back, lv_color_hex(t.btn), 0);
+  lv_obj_set_style_bg_color(back, lv_color_hex(darken(t.btn, 20)), LV_STATE_PRESSED);
+  lv_obj_t *lb = makeBtnLabel(back);
+  lv_label_set_text(lb, LV_SYMBOL_NEW_LINE " BACK");
+  lv_obj_set_style_text_font(lb, &lv_font_montserrat_24, 0);
+  lv_obj_t *div = lv_obj_create(timerRunsPanel);
+  lv_obj_remove_style_all(div);
+  lv_obj_set_size(div, 480, 2);
+  lv_obj_set_pos(div, 0, 61);
+  lv_obj_set_style_bg_color(div, lv_color_hex(t.fg), 0);
+  lv_obj_set_style_bg_opa(div, LV_OPA_COVER, 0);
+  if (!timerRunsN) {
+    const char *msg[3] = { "NO RUNS YET", "Stand still, then drive off.", "Shows runs since power-on." };
+    const lv_font_t *fnt[3] = { &lv_font_montserrat_32, &lv_font_montserrat_22, &lv_font_montserrat_16 };
+    const int32_t my[3] = { 128, 180, 218 };
+    for (uint8_t i = 0; i < 3; i++) {
+      lv_obj_t *l = lv_label_create(timerRunsPanel);
+      lv_label_set_text(l, msg[i]);
+      lv_obj_set_style_text_font(l, fnt[i], 0);
+      lv_obj_set_style_text_color(l, lv_color_hex(i == 2 ? t.gps : t.fg), 0);
+      lv_obj_align(l, LV_ALIGN_TOP_MID, 0, my[i]);
+    }
     return;
   }
-  const int32_t colX[TIMER_RUNS_COLS] = { 12, 70, 128, 186, 244, 302, 360, 418 }; /* 58 px columns: "12.34" at 16 px is ~40 px */
   char b[20];
-  for (uint8_t c = 0; c < TIMER_RUNS_COLS; c++) {
-    lv_obj_t *h = lv_label_create(timerRunsPanel);
-    const char *txt = c == 0 ? "UTC" : c == 7 ? "MAX" : (c - 1 < v.n ? v.label[c - 1] : "");
-    lv_label_set_text(h, txt);
-    lv_obj_set_pos(h, colX[c], 46);
-    lv_obj_set_style_text_font(h, &lv_font_montserrat_14, 0);
-    lv_obj_set_style_text_color(h, lv_color_hex(t.gps), 0);
+  for (uint8_t r = 0; r < timerRunsN; r++) {
+    const gpx_acc_run_t &q = timerRunsData[r];
+    lv_obj_t *row = lv_obj_create(timerRunsPanel);
+    lv_obj_remove_style_all(row);
+    lv_obj_set_size(row, 142, 40);
+    lv_obj_set_pos(row, 6, 70 + 44 * r);
+    lv_obj_set_style_bg_color(row, lv_color_hex(t.btn), 0);
+    lv_obj_set_style_border_color(row, lv_color_hex(t.gps), 0);
+    lv_obj_set_style_border_side(row, LV_BORDER_SIDE_BOTTOM, 0);
+    lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(row, timer_runs_row_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)r);
+    timerRunsRow[r] = row;
+    if (q.has_time) snprintf(b, sizeof b, "%02u:%02u", (unsigned)q.hh, (unsigned)q.mm); else snprintf(b, sizeof b, "--:--");
+    lv_obj_t *lt = lv_label_create(row);
+    lv_label_set_text(lt, b);
+    lv_obj_set_style_text_font(lt, &lv_font_montserrat_22, 0);
+    lv_obj_align(lt, LV_ALIGN_LEFT_MID, 10, 0);
+    timerRunsRowTime[r] = lt;
+    if (q.aborted) snprintf(b, sizeof b, "abort");
+    else snprintf(b, sizeof b, "%.0f", (double)(q.vmax_kmh * (q.mph ? 1.0f / 1.609344f : 1.0f)));
+    lv_obj_t *lm = lv_label_create(row);
+    lv_label_set_text(lm, b);
+    lv_obj_set_style_text_font(lm, &lv_font_montserrat_16, 0);
+    lv_obj_align(lm, LV_ALIGN_RIGHT_MID, -8, 0);
+    timerRunsRowMax[r] = lm;
   }
-  for (uint8_t r = 0; r < n; r++) {
-    const gpx_acc_run_t &q = runs[r];
-    int32_t y = 72 + 28 * r;
-    for (uint8_t c = 0; c < TIMER_RUNS_COLS; c++) {
-      if (c == 0) { if (q.has_time) snprintf(b, sizeof b, "%02u:%02u", (unsigned)q.hh, (unsigned)q.mm); else snprintf(b, sizeof b, "--:--"); }
-      else if (c == 7) { if (q.aborted) snprintf(b, sizeof b, "abort"); else snprintf(b, sizeof b, "%.0f%s", (double)(q.vmax_kmh * (q.mph ? 1.0f / 1.609344f : 1.0f)), q.low_rate ? " *" : ""); }
-      else if (q.t[c - 1] < 0.0f) snprintf(b, sizeof b, "---");
-      else snprintf(b, sizeof b, "%.2f", (double)q.t[c - 1]);
-      lv_obj_t *l = lv_label_create(timerRunsPanel);
-      lv_label_set_text(l, b);
-      lv_obj_set_pos(l, colX[c], y);
-      lv_obj_set_style_text_font(l, &lv_font_montserrat_16, 0);
-      lv_obj_set_style_text_color(l, lv_color_hex(q.mph != v.mph ? t.gps : t.fg), 0); /* a run timed with the other target set is dimmed: its columns differ */
-    }
+  lv_obj_t *card = lv_obj_create(timerRunsPanel);
+  lv_obj_remove_style_all(card);
+  lv_obj_set_size(card, 318, 244);
+  lv_obj_set_pos(card, 156, 70);
+  lv_obj_set_style_radius(card, 6, 0);
+  lv_obj_set_style_bg_color(card, lv_color_mix(lv_color_white(), lv_color_hex(t.bg), isLight(t.bg) ? 150 : 20), 0); /* a step lighter than the screen in every theme */
+  lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
+  lv_obj_clear_flag(card, LV_OBJ_FLAG_SCROLLABLE);
+  timerRunsHdr = lv_label_create(card);
+  lv_label_set_text(timerRunsHdr, "");
+  lv_obj_set_pos(timerRunsHdr, 16, 10);
+  lv_obj_set_style_text_font(timerRunsHdr, &lv_font_montserrat_18, 0);
+  lv_obj_set_style_text_color(timerRunsHdr, lv_color_hex(t.fg), 0);
+  timerRunsMax = lv_label_create(card);
+  lv_label_set_text(timerRunsMax, "");
+  lv_obj_set_style_text_font(timerRunsMax, &lv_font_montserrat_18, 0);
+  lv_obj_align(timerRunsMax, LV_ALIGN_TOP_RIGHT, -14, 10);
+  lv_obj_t *rule = lv_obj_create(card);
+  lv_obj_remove_style_all(rule);
+  lv_obj_set_size(rule, 288, 1);
+  lv_obj_set_pos(rule, 16, 38);
+  lv_obj_set_style_bg_color(rule, lv_color_hex(t.gps), 0);
+  lv_obj_set_style_bg_opa(rule, LV_OPA_COVER, 0);
+  for (uint8_t i = 0; i < TIMER_ROWS; i++) {
+    const int32_t x = 16 + 154 * (i % 2), y = 46 + 66 * (i / 2);
+    timerRunsKey[i] = lv_label_create(card);
+    lv_label_set_text(timerRunsKey[i], "");
+    lv_obj_set_pos(timerRunsKey[i], x, y);
+    lv_obj_set_style_text_font(timerRunsKey[i], &lv_font_montserrat_16, 0);
+    lv_obj_set_style_text_color(timerRunsKey[i], lv_color_hex(t.gps), 0);
+    timerRunsVal[i] = lv_label_create(card);
+    lv_label_set_text(timerRunsVal[i], "---");
+    lv_obj_set_pos(timerRunsVal[i], x, y + 20);
+    lv_obj_set_style_text_font(timerRunsVal[i], &lv_font_montserrat_32, 0);
+    lv_obj_set_style_text_color(timerRunsVal[i], lv_color_hex(t.fg), 0);
   }
+  timerRunsSelect(0);
 }
 static void timerPopHide() { if (scr_timer) lv_obj_add_flag(timerPopBackdrop, LV_OBJ_FLAG_HIDDEN); }
 static void timer_clear_cb(lv_event_t *) { lv_obj_clear_flag(timerPopBackdrop, LV_OBJ_FLAG_HIDDEN); }
@@ -5541,9 +6713,11 @@ static void back_timer_cb(lv_event_t *) {
 static void gpxLockCheck(); /* v1.0.56-M9N-35 CHANGE 1 */
 static void wifi_log_cb(lv_event_t *); /* v1.0.64-M9N-35 CHANGE 2 */
 static void buildWifiUI(); /* v1.0.56-M9N-35 CHANGE 1 — used by gpxLockCheck() */
-#define WIFI_ROWS 7 /* v1.0.64-M9N-35 CHANGE 2 — was 6: LOGGING row added; v1.0.57-M9N-35 CHANGE 2 — CARD */
+#define WIFI_ROWS 6 /* v1.1.21-M9N-35 CHANGE 1 — was 7: LOGGING left the row block for a band row of its
+                       own; v1.0.64-M9N-35 CHANGE 2 — was 6: LOGGING row added; v1.0.57-M9N-35 CHANGE 2 — CARD */
 static int8_t wifiNoteKey = -1; /* v1.0.57-M9N-35 CHANGE 1 — note shown: hotspot on * 2 + card present */
 static lv_obj_t *lblWifiTitle, *btnWifiBack, *divWifi, *lblWifiMode, *wifiTog[2], *lblWifiNote;
+static lv_obj_t *lblWifiLogMode; /* v1.1.21-M9N-35 CHANGE 1 — LOGGING band-row label, twin of lblWifiMode */
 static lv_obj_t *lblWifiKey[WIFI_ROWS], *lblWifiVal[WIFI_ROWS];
 static char wifiCache[WIFI_ROWS][40];
 static int8_t wifiTogShown = -1;
@@ -5553,7 +6727,11 @@ static int8_t logTogShown = -1; /* v1.0.65-M9N-35 CHANGE 1 — 0 off, 1 on, 2 no
    in a draw event: no canvas buffer, no object per module. 4 px modules, 2-module quiet zone. */
 #define WIFI_QR_PX 4
 #define WIFI_QR_X 340
-#define WIFI_QR_Y 108
+/* v1.1.21-M9N-35 CHANGE 2 — was 108, which the LOGGING band row (y 110-150) now occupies. The side is
+   computed, (modules + 4) * WIFI_QR_PX, and is 132 for the present SSID / password lengths: 152 + 132 =
+   284, two pixels clear of the note at y 286. A longer credential would push the code to a higher QR
+   version and a bigger side, so re-check this budget if the credential format changes. */
+#define WIFI_QR_Y 152
 static lv_obj_t *wifiQrObj = nullptr;
 static uint8_t wifiQr[altqr_BUFFER_LEN_FOR_VERSION(5)];
 static bool wifiQrOk = false;
@@ -5624,8 +6802,8 @@ static void wifiRefresh(bool force) {
     static const char *const NOTES[4] = {
       "NO SD CARD: rides and runs unavailable.\nTurn on for firmware updates and the restart log.",
       "Turn on to download GPX rides and timer runs on your device.", /* v1.0.63-M9N-35 CHANGE 1 — was "phone" */
-      "NO SD CARD. Hotspot on: unit locked to this screen.\nOFF restarts to MAIN; the Bluetooth button is on.",
-      "Hotspot on: unit locked to this screen.\nOFF restarts to MAIN; the Bluetooth button is on." }; /* v1.0.62-M9N-35 CHANGE 1 — "Bluetooth button" (was "the button") */
+      "NO SD CARD. Hotspot on: unit locked to this screen.\nOFF restarts to MAIN; Bluetooth returns to its last setting.",
+      "Hotspot on: unit locked to this screen.\nOFF restarts to MAIN; Bluetooth returns to its last setting." }; /* v1.1.21-M9N-35 CHANGE 3 — was "the Bluetooth button is on", which stopped being true in v1.1.20: ble_off is persisted, so the restart restores whatever the user set; v1.0.62-M9N-35 CHANGE 1 — "Bluetooth button" (was "the button") */
     lv_label_set_text(lblWifiNote, NOTES[nk]);
     wifiNoteKey = nk;
   }
@@ -5639,8 +6817,9 @@ static void wifiRefresh(bool force) {
   else if (!cardTot) snprintf(v[4], sizeof v[4], "counting...");
   else if (cardTot >= 1024) snprintf(v[4], sizeof v[4], "%s%.1f/%.1f GB free", gpxCardIsFull() ? "FULL " : "", cardFree / 1024.0, cardTot / 1024.0); /* v1.0.88-M9N-35 CHANGE 3 — FULL: logging stopped, delete rides on the page */
   else snprintf(v[4], sizeof v[4], "%s%lu/%lu MB free", gpxCardIsFull() ? "FULL " : "", (unsigned long)cardFree, (unsigned long)cardTot);
-  snprintf(v[5], sizeof v[5], "%s", on ? "off (hotspot on)" : (btnPaired ? "on" : "not paired"));
-  v[6][0] = '\0'; /* v1.0.65-M9N-35 CHANGE 1 — the LOGGING row has no value label: the OFF / ON pair is the value */
+  /* v1.1.21-M9N-35 CHANGE 3 — bleRadioOff ahead of btnPaired. Without it a unit whose radio the user
+     switched off in v1.1.20 reported "on" here as long as a button was remembered. */
+  snprintf(v[5], sizeof v[5], "%s", on ? "off (hotspot on)" : bleRadioOff ? "radio off" : (btnPaired ? "on" : "not paired"));
   int8_t lk = (int8_t)(!card ? 2 : (gpxLoggingOn() ? 1 : 0)); /* v1.0.65-M9N-35 CHANGE 1 */
   if (force || lk != logTogShown) {
     styleLogTog(lk);
@@ -5700,6 +6879,35 @@ static void gpxLockCheck() {
     lv_screen_load_anim(scr_wifi, LV_SCR_LOAD_ANIM_NONE, 0, 0, false);
     if (forgetChild(cur)) lv_obj_delete_async(cur); /* a settings screen that was open (serial H1) */
   }
+  /* v1.5.1-35-M9N BUG FIX 4 — the POWER family goes too. The block above frees only the screen that
+     was showing, and three screens can be built without showing:
+       scr_freset  since v1.3.2 open_power_cb() builds it for its confirm pop-up and nothing frees it,
+                   because nobody navigates to it any more — so after one visit to POWER it, and the
+                   pop-up it put on the top layer, stayed allocated for the whole hotspot session;
+       scr_power   stays built underneath USAGE;
+       scr_usage   new in v1.5.0.
+     From the ON tile only scr_freset can be left over (BACK has already freed the other two); the
+     serial H1 route can catch any of them. The pop-up is a child of lv_layer_top(), not of
+     scr_freset, so it is deleted by name; a running REBOOT countdown writes to its label, so the
+     countdown is stopped first. Every frPop* pointer is nulled: applyTheme() is gated on scr_freset
+     and batTouchPoll() tests frPopBackdrop. The hotspot only ends by restarting, so nothing here has
+     to be rebuilt. */
+  stopRebootCountdown();
+  {
+    lv_obj_t **fam[] = { &scr_usage, &scr_power, &scr_freset };
+    for (lv_obj_t **f : fam) {
+      if (!*f) continue; /* not built, or it was the screen showing and the block above has freed it */
+      lv_obj_t *o = *f;
+      *f = nullptr;
+      lv_obj_delete_async(o);
+    }
+    if (frPopBackdrop) {
+      lv_obj_t *o = frPopBackdrop;
+      frPopBackdrop = frPopPanel = frPopTitle = frPopMsg = nullptr;
+      frPopCancel = frPopResetConfirm = frPopRebootConfirm = nullptr;
+      lv_obj_delete_async(o);
+    }
+  }
   lv_obj_add_flag(btnWifiBack, LV_OBJ_FLAG_HIDDEN);
   if (scr_menu) {
     lv_obj_t *m = scr_menu;
@@ -5707,7 +6915,7 @@ static void gpxLockCheck() {
     lblMenuTitle = lblMenuVersion = divMenu = btnMenuBack = nullptr;
     tileGeneral = iconGeneral = capGeneral = tileGpsMenu = iconGps = capGps = nullptr;
     tileClock = iconClk = capClk = tileDisplay = iconDisplay = capDisplay = nullptr;
-    tileButton = iconButton = capButton = tileFreset = iconFreset = capFreset = nullptr;
+    tileButton = iconButton = capButton = tilePower = iconPower = capPower = nullptr;
     tileTimer = iconTimer = capTimer = tileWifi = iconWifi = capWifi = nullptr;
     lv_obj_delete_async(m);
   }
@@ -5776,15 +6984,25 @@ static void buildWifiUI() {
     wifiTog[k] = makeTog(scr_wifi, k ? 362 : 244, 66, 110, 40, MODES[k], wifi_tog_cb, (uint32_t)k);
     lv_obj_set_style_text_font(lv_obj_get_child(wifiTog[k], 0), &lv_font_montserrat_16, 0);
   }
-  static const char *const KEYS[WIFI_ROWS] = { "NAME:", "PASSWORD:", "ADDRESS:", "DEVICES:", "CARD:", "BT BUTTON:", "LOGGING:" }; /* v1.0.64-M9N-35 CHANGE 2 — LOGGING; v1.0.57-M9N-35 CHANGE 2 — CARD; v1.0.61-M9N-35 CHANGE 2 — was PHONES: / BUTTON: */
+  /* v1.1.21-M9N-35 CHANGE 1 — LOGGING gets a band row of its own, identical to HOTSPOT's: same label font,
+     same 110 x 40 pair at the same x. It was a 90 x 26 pair inline on a 23 px row, 13.9 x 4.0 mm against
+     HOTSPOT's 16.9 x 6.2 — the same control drawn two different ways, and the smallest target on the unit. */
+  lblWifiLogMode = lv_label_create(scr_wifi);
+  lv_label_set_text(lblWifiLogMode, "LOGGING");
+  lv_obj_set_pos(lblWifiLogMode, 12, 118);
+  lv_obj_set_style_text_font(lblWifiLogMode, &lv_font_montserrat_22, 0);
+  static const char *const KEYS[WIFI_ROWS] = { "NAME:", "PASSWORD:", "ADDRESS:", "DEVICES:", "CARD:", "BT BUTTON:" }; /* v1.1.21-M9N-35 CHANGE 1 — LOGGING removed; v1.0.57-M9N-35 CHANGE 2 — CARD; v1.0.61-M9N-35 CHANGE 2 — was PHONES: / BUTTON: */
   for (uint8_t i = 0; i < WIFI_ROWS; i++) {
-    int32_t y = 112 + 23 * i; /* v1.0.64-M9N-35 CHANGE 2 — 7 rows (was 116 + 24 * i for 6) */
+    /* v1.1.21-M9N-35 CHANGE 2 — 158 + 21 * i, was 112 + 23 * i. The second band row ends at 150, and the
+       old 2 px gap left the first key crowding the LOGGING buttons. 21 px is montserrat_18's exact line
+       height, so nothing clips; the six rows end at 284 and the note follows at 286. */
+    int32_t y = 158 + 21 * i;
     lblWifiKey[i] = lv_label_create(scr_wifi);
     lv_label_set_text(lblWifiKey[i], KEYS[i]);
     lv_obj_set_pos(lblWifiKey[i], 12, y);
     lv_obj_set_style_text_font(lblWifiKey[i], &lv_font_montserrat_18, 0);
     wifiCache[i][0] = '\0';
-    if (i == WIFI_ROWS - 1) { lblWifiVal[i] = nullptr; continue; } /* v1.0.65-M9N-35 CHANGE 1 — the OFF / ON pair is the value */
+    /* v1.1.21-M9N-35 CHANGE 1 — the LOGGING special case is gone with the row; every key now has a value */
     lblWifiVal[i] = lv_label_create(scr_wifi);
     lv_label_set_text(lblWifiVal[i], "---");
     lv_label_set_long_mode(lblWifiVal[i], LV_LABEL_LONG_CLIP);
@@ -5813,15 +7031,14 @@ static void buildWifiUI() {
      outlined = the one a tap selects. */
   {
     static const char *const LOGM[2] = { "OFF", "ON" };
-    int32_t ly = 112 + 23 * (WIFI_ROWS - 1) - 1;
-    for (uint8_t k = 0; k < 2; k++) {
-      logTog[k] = makeTog(scr_wifi, k ? 245 : 150, ly, 90, 26, LOGM[k], wifi_log_cb, (uint32_t)k);
+    for (uint8_t k = 0; k < 2; k++) { /* v1.1.21-M9N-35 CHANGE 1 — 110 x 40 at x 244 / 362 y 110, matching HOTSPOT exactly (was 90 x 26 at x 150 / 245 on the last row) */
+      logTog[k] = makeTog(scr_wifi, k ? 362 : 244, 110, 110, 40, LOGM[k], wifi_log_cb, (uint32_t)k);
       lv_obj_set_style_text_font(lv_obj_get_child(logTog[k], 0), &lv_font_montserrat_16, 0);
     }
   }
   lblWifiNote = lv_label_create(scr_wifi);
   lv_label_set_text(lblWifiNote, ""); /* v1.0.56-M9N-35 CHANGE 2 — set by wifiRefresh() for hotspot off / on; v1.0.53-M9N-35 CHANGE 1 — was 3 lines */
-  lv_obj_set_pos(lblWifiNote, 12, 276); /* v1.0.64-M9N-35 CHANGE 2 — was 268 (6 rows) */
+  lv_obj_set_pos(lblWifiNote, 12, 286); /* v1.1.21-M9N-35 CHANGE 2 — was 276; montserrat_14 line height 16, so two lines end at 318 */
   lv_obj_set_width(lblWifiNote, 456);
   lv_obj_set_style_text_font(lblWifiNote, &lv_font_montserrat_14, 0);
   wifiTogShown = -1;
@@ -5881,6 +7098,7 @@ static void gpxUiTheme() {
     lv_obj_set_style_bg_color(btnWifiBack, lv_color_hex(t.btn), 0);
     lv_obj_set_style_bg_color(btnWifiBack, lv_color_hex(btnPr), LV_STATE_PRESSED);
     lv_obj_set_style_text_color(lblWifiMode, lv_color_hex(t.fg), 0);
+    lv_obj_set_style_text_color(lblWifiLogMode, lv_color_hex(t.fg), 0); /* v1.1.21-M9N-35 CHANGE 1 */
     lv_obj_set_style_text_color(lblWifiNote, lv_color_hex(t.fg), 0);
     for (uint8_t i = 0; i < WIFI_ROWS; i++) {
       lv_obj_set_style_text_color(lblWifiKey[i], lv_color_hex(t.fg), 0);
@@ -6134,23 +7352,104 @@ void buildClockUI() {
     lv_obj_set_style_text_font(ld, &lv_font_montserrat_24, 0);
   }
 
-  lblClockBig = lv_label_create(scr_clock);
-  lv_label_set_text(lblClockBig, "--:--:--"); /* v1.0.61-NeoGPS — safe placeholder under any user-selected 40pt font */
-  lv_label_set_long_mode(lblClockBig, LV_LABEL_LONG_CLIP);
-  lv_obj_set_size(lblClockBig, 480, 78); /* v1.0.11-M9N-35 CHANGE 6 — was 480 x 80 at y 70 */
-  lv_obj_set_pos(lblClockBig, 0, 128);
-  lv_obj_set_style_text_font(lblClockBig, &montserrat_56, 0); /* v1.2.0-NeoGPS-35 CHANGE 1 */ /* v4.6.0: 48→36pt — segment fonts overran at 48pt */
-  lv_obj_set_style_text_color(lblClockBig, lv_color_hex(0x1A2A6C), 0);
-  lv_obj_set_style_text_align(lblClockBig, LV_TEXT_ALIGN_CENTER, 0);
+  /* v1.1.39-35-M9N CHANGE 1 — HH / MM / SS as three fixed-width centred labels, one per arrow
+     column, with the two ':' separators in the gaps. Was a single 480-wide centred label holding
+     "HH:MM:SS".
 
-  lblClockFoot = lv_label_create(scr_clock);
-  lv_label_set_text(lblClockFoot, "");
-  lv_label_set_long_mode(lblClockFoot, LV_LABEL_LONG_CLIP);
-  lv_obj_set_size(lblClockFoot, 480, 24);
-  lv_obj_set_pos(lblClockFoot, 0, 280);
-  lv_obj_set_style_text_font(lblClockFoot, &lv_font_montserrat_16, 0);
-  lv_obj_set_style_text_color(lblClockFoot, lv_color_hex(0x555577), 0);
-  lv_obj_set_style_text_align(lblClockFoot, LV_TEXT_ALIGN_CENTER, 0);
+     Why — the arrows are fixed at CX = { 45, 185, 325 }, so their centres are 100 / 240 / 380. In
+     one centred label the position of each digit pair follows the selected font's metrics, which
+     f56 lets the user change: under montserrat_56 the pairs centre near 162 / 240 / 318, so MM
+     lined up and HH and SS sat about 60 px out, and the error moved with every font. Aligning the
+     arrows to the text instead was the wrong trade: the pairs are only 78 px apart, so three
+     110 px buttons cannot centre on them without shrinking to ~76 px, and the buttons are that
+     wide to stay usable with gloves in a moving car. Moving the text to the arrows keeps the
+     touch targets and holds the alignment under every font.
+
+     Sizing is from the glyph tables of the eight selectable 56 px faces. Widest digit advance is
+     45.7 px (dseg7_56, dseg14_56), so a pair is at most 91.4 px and clears a 110 px box with 9.3 px
+     each side. Widest ':' is 30.2 px (sharetechmono_56), so the separators get 34 px. At those
+     extremes a pair reaches x 145.7 and the separator starts at 154.9 — 9.2 px apart, no collision.
+     The separator boxes overlap the segment boxes by 2 px, which is harmless: labels draw
+     transparently and the glyphs are centred well inside.
+
+     The segment labels reuse CX, the same array the arrow buttons were positioned from, so the
+     two cannot drift apart if the columns are ever moved. */
+  static const int32_t CLK_SEG_W = 110, CLK_COL_W = 34, CLK_Y = 128, CLK_H = 78;
+  for (uint8_t i = 0; i < 3; i++) {
+    lblClockSeg[i] = lv_label_create(scr_clock);
+    lv_label_set_text(lblClockSeg[i], "--"); /* v1.0.61-NeoGPS — safe placeholder under any user-selected font */
+    lv_label_set_long_mode(lblClockSeg[i], LV_LABEL_LONG_CLIP);
+    lv_obj_set_size(lblClockSeg[i], CLK_SEG_W, CLK_H);
+    lv_obj_set_pos(lblClockSeg[i], CX[i], CLK_Y);
+    lv_obj_set_style_text_font(lblClockSeg[i], &montserrat_56, 0); /* v1.2.0-NeoGPS-35 CHANGE 1 */
+    lv_obj_set_style_text_color(lblClockSeg[i], lv_color_hex(0x1A2A6C), 0);
+    lv_obj_set_style_text_align(lblClockSeg[i], LV_TEXT_ALIGN_CENTER, 0);
+    if (i >= 2) continue;
+    lblClockColon[i] = lv_label_create(scr_clock);
+    lv_label_set_text(lblClockColon[i], ":");
+    lv_label_set_long_mode(lblClockColon[i], LV_LABEL_LONG_CLIP);
+    lv_obj_set_size(lblClockColon[i], CLK_COL_W, CLK_H);
+    lv_obj_set_pos(lblClockColon[i], CX[i] + CLK_SEG_W - 2, CLK_Y);
+    lv_obj_set_style_text_font(lblClockColon[i], &montserrat_56, 0);
+    lv_obj_set_style_text_color(lblClockColon[i], lv_color_hex(0x1A2A6C), 0);
+    lv_obj_set_style_text_align(lblClockColon[i], LV_TEXT_ALIGN_CENTER, 0);
+  }
+
+/* v1.1.39-35-M9N CHANGE 2 — the footer is seven fixed-position labels, not one.
+
+     v1.1.38-35-M9N CHANGE 3 left-aligned the single label at x 92, which pinned the start of the
+     string but not the rest of it: on the bench video the "GPS UTC" prefix held still while the
+     bullet and the whole offset field still slid about once a second. lv_font_montserrat_16 is
+     proportional and its digits differ sharply — '1' advances 5.94 px against 10.69 px for '0' —
+     so the eight-character time field ranges from 42.88 px ("11:11:11") to 68.38 px, a 25 px
+     swing. Inside one label everything after the time inherits all of it.
+
+     Splitting the line fixes it at the source: the prefix is static, each GPS UTC digit pair gets
+     its own 22 px box (widest pair is "00" at 21.38 px) with the ':' separators pinned between
+     them at 6 px (':' is 3.62 px), and the offset tail is left-aligned at a fixed x. The tail's
+     own width still varies with its digits, but nothing follows it on the line, so nothing moves.
+
+     Geometry, all from the real montserrat_16 advances: "GPS UTC" is 71.75 px, so the prefix gets
+     76 px from x 77; pairs at 153 / 181 / 209 and separators at 175 / 203; the time field ends at
+     231 and the tail starts at 241. The line spans 77 to roughly 403, centred on 240 as before. */
+  static const int32_t FT_Y = 280, FT_H = 24, FT_PAIR_W = 22, FT_COL_W = 6;
+  static const int32_t FT_SEG_X[3] = { 153, 181, 209 };
+  static const int32_t FT_COL_X[2] = { 175, 203 };
+  lblClockFootPre = lv_label_create(scr_clock);
+  lv_label_set_text(lblClockFootPre, "GPS UTC");
+  lv_label_set_long_mode(lblClockFootPre, LV_LABEL_LONG_CLIP);
+  lv_obj_set_size(lblClockFootPre, 76, FT_H);
+  lv_obj_set_pos(lblClockFootPre, 77, FT_Y);
+  lv_obj_set_style_text_align(lblClockFootPre, LV_TEXT_ALIGN_LEFT, 0);
+  lblClockFootTail = lv_label_create(scr_clock);
+  lv_label_set_text(lblClockFootTail, "");
+  lv_label_set_long_mode(lblClockFootTail, LV_LABEL_LONG_CLIP);
+  lv_obj_set_size(lblClockFootTail, 239, FT_H);
+  lv_obj_set_pos(lblClockFootTail, 241, FT_Y);
+  lv_obj_set_style_text_align(lblClockFootTail, LV_TEXT_ALIGN_LEFT, 0);
+  for (uint8_t i = 0; i < 3; i++) {
+    lblClockFootSeg[i] = lv_label_create(scr_clock);
+    lv_label_set_text(lblClockFootSeg[i], "--");
+    lv_label_set_long_mode(lblClockFootSeg[i], LV_LABEL_LONG_CLIP);
+    lv_obj_set_size(lblClockFootSeg[i], FT_PAIR_W, FT_H);
+    lv_obj_set_pos(lblClockFootSeg[i], FT_SEG_X[i], FT_Y);
+    lv_obj_set_style_text_align(lblClockFootSeg[i], LV_TEXT_ALIGN_CENTER, 0);
+    if (i >= 2) continue;
+    lblClockFootCol[i] = lv_label_create(scr_clock);
+    lv_label_set_text(lblClockFootCol[i], ":");
+    lv_label_set_long_mode(lblClockFootCol[i], LV_LABEL_LONG_CLIP);
+    lv_obj_set_size(lblClockFootCol[i], FT_COL_W, FT_H);
+    lv_obj_set_pos(lblClockFootCol[i], FT_COL_X[i], FT_Y);
+    lv_obj_set_style_text_align(lblClockFootCol[i], LV_TEXT_ALIGN_CENTER, 0);
+  }
+  {
+    lv_obj_t *const ft[7] = { lblClockFootPre, lblClockFootTail, lblClockFootSeg[0], lblClockFootSeg[1],
+                              lblClockFootSeg[2], lblClockFootCol[0], lblClockFootCol[1] };
+    for (uint8_t i = 0; i < 7; i++) {
+      lv_obj_set_style_text_font(ft[i], &lv_font_montserrat_16, 0);
+      lv_obj_set_style_text_color(ft[i], lv_color_hex(0x555577), 0);
+    }
+  }
 }
 
 // --- Theme picker child screen ---
@@ -6228,8 +7527,19 @@ void buildThemeUI() {
   lv_obj_set_style_pad_all(themeList, 0, 0);
   lv_obj_clear_flag(themeList, LV_OBJ_FLAG_SCROLLABLE);
 
+  lblThemePage = makePager(scr_theme, theme_prev_cb, theme_next_cb, &btnThemePrev, &btnThemeNext);
+  themeShowPage((uint8_t)(pendingThemeIdx / 9)); /* v1.1.32-M9N-35 CHANGE 1 — builds the page's tiles; was themeShowPage(0) after the tile loop below */
+}
+
+/* v1.1.32-M9N-35 CHANGE 1 — the tiles of page p, replacing whatever page was built before.
+   Measured on the bench at v1.1.31: building all eighteen took the free internal heap from
+   49,884 to 15,052 B, the lowest point of the whole session; nine is about half of that. */
+static void themeBuildTiles(uint8_t p) {
+  lv_obj_clean(themeList); /* the previous page's tiles; safe here — the caller is the pager, never a tile */
+  const uint8_t first = (uint8_t)(p * 9);
+  const uint8_t last = (uint8_t)((first + 9u > NUM_THEMES) ? NUM_THEMES : first + 9u);
   const int32_t rowH = (PAGER_Y - 6 - 70 - 12) / 3; /* 62 */
-  for (uint8_t i = 0; i < NUM_THEMES; i++) {
+  for (uint8_t i = first; i < last; i++) {
     uint8_t k = (uint8_t)(i % 9); /* place on its page */
     lv_obj_t *tile = lv_btn_create(themeList);
     lv_obj_set_size(tile, 142, rowH);
@@ -6284,8 +7594,6 @@ void buildThemeUI() {
       },
       LV_EVENT_CLICKED, NULL);
   }
-  lblThemePage = makePager(scr_theme, theme_prev_cb, theme_next_cb, &btnThemePrev, &btnThemeNext);
-  themeShowPage(0);
 }
 
 // --- Font picker child screen ---
@@ -6502,7 +7810,9 @@ void buildFResetUI() {
   /* v1.3.9-NeoGPS-35 CHANGE 1 — confirmation pop-up. Created last so it is on
      top; hidden until F RESET or REBOOT is tapped. The backdrop covers the
      whole screen and is clickable, so it takes every tap behind the panel. */
-  frPopBackdrop = lv_obj_create(scr_freset);
+  /* v1.3.2-35-M9N CHANGE 1 — lv_layer_top(), was scr_freset, so the F RESET / REBOOT confirm can be
+     raised from the POWER screen's own tiles (CHANGE 2) and not only from scr_freset. */
+  frPopBackdrop = lv_obj_create(lv_layer_top());
   lv_obj_set_size(frPopBackdrop, 480, 320);
   lv_obj_set_pos(frPopBackdrop, 0, 0);
   lv_obj_set_style_bg_color(frPopBackdrop, lv_color_hex(0x000000), 0);
@@ -6606,6 +7916,18 @@ static int32_t speedDeadband(double mph) {
 static volatile bool gpsNew = false;
 
 void ui_update(lv_timer_t *t) {
+  /* v1.2.0-35-M9N CHANGE 2 — StageTrigger tick-timer lifecycle, owned by this thread. gpsTask
+     may have latched ARMED -> RUNNING since the last tick but cannot call lv_* itself, so the
+     100 ms timer is created and destroyed here. Worst case the first tenths repaint waits one
+     200 ms tick; no elapsed time is lost, because it is measured from stStartMs. The timer
+     exists only while RUNNING, the same way holdBlinkTimer / gpsBlinkTimer / satsBlinkTimer
+     exist only while their own state is active. */
+  if (stMode == ST_RUNNING) {
+    if (!stTickTimer) { stTickTimer = lv_timer_create(st_tick_cb, 100, NULL); stApplyPillStyle(); }
+  } else if (stTickTimer) {
+    lv_timer_del(stTickTimer);
+    stTickTimer = nullptr;
+  }
   /* Snapshot shared state under mutex. */
   xSemaphoreTake(dataMutex, portMAX_DELAY);
   double s = rally.currentSpeed;
@@ -6613,7 +7935,7 @@ void ui_update(lv_timer_t *t) {
   double iv = rally.intervalTrip; /* v1.0.8-NeoGPS CHANGE 1: natively miles — MILE_MULTIPLIER removed */
   double h = rally.hdop;
   int32_t sat = rally.satellites;
-  double alt = rally.altMeters * METERS_TO_FEET;
+  double alt = cfgDistUnit ? rally.altMeters : rally.altMeters * METERS_TO_FEET; /* v1.1.32-M9N-35 BUG FIX 3 — was always feet */
   double lat = rally.latitude;
   double lon = rally.longitude;
   uint8_t gH = rally.gpsHour;
@@ -6624,6 +7946,7 @@ void ui_update(lv_timer_t *t) {
   uint32_t rejSnap = rally.rejectedSteps;    /* v1.0.0-NeoGPS CHANGE 3 */
   uint32_t sanSnap = rally.sanityRejections; /* v1.0.0-NeoGPS CHANGE 3 */
   uint32_t llfSnap = rally.lastLocFalse;     /* v1.0.2-NeoGPS CHANGE 1 */
+  uint32_t capSnap = rally.speedBoundRejections; /* v1.1.35-M9N-35 CHANGE 1 */
   uint32_t hzSnap  = rally.observedHz;       /* v1.0.77-NeoGPS CHANGE 1 */
   /* v1.0.10-M9N-35 CHANGE 1 — GPS LIVE DATA extended fields */
   uint8_t fixTypeSnap = rally.fixType;
@@ -6635,6 +7958,7 @@ void ui_update(lv_timer_t *t) {
   uint8_t gDay = rally.gpsDay, gMon = rally.gpsMonth, gYr = rally.gpsYear;
   bool dV = rally.dateValid;
   uint8_t sGps = rally.satGps, sGal = rally.satGal, sBds = rally.satBds, sGlo = rally.satGlo;
+  uint8_t sOth = rally.satOth; /* v1.1.38-35-M9N CHANGE 4 */
   bool satCntSnap = rally.satCountValid;
   uint8_t rfState = rally.rfJamState, rfInd = rally.rfJamInd;
   uint16_t rfNoise = rally.rfNoise, rfAgc = rally.rfAgc; /* v1.1.0-M9N-35 CHANGE 1 */
@@ -6879,10 +8203,10 @@ void ui_update(lv_timer_t *t) {
   }
 
   /* Clock labels — skip update when second unchanged.
-       lblClockBig on scr_clock shows the time adjusted by pendingUtcOffset so
+       lblClockSeg[] on scr_clock shows the time adjusted by pendingUtcOffset so
        the user sees a live preview of the new offset before confirming.
        lblClock on scr_main always uses the committed utcOffset.
-       v1.0.23-NeoGPS CHANGE 3: pendingUtcOffset used for lblClockBig preview. */
+       v1.0.23-NeoGPS CHANGE 3: pendingUtcOffset used for lblClockSeg[] preview. */
   char timeBuf[12];
   bool onClockScreen = scr_clock && (lv_screen_active() == scr_clock); /* v1.0.11-M9N-35 CHANGE 9 */
   int32_t displayOff = onClockScreen ? pendingClkOff : clkOffSec; /* v1.0.11-M9N-35 CHANGE 6 — one offset in seconds */
@@ -6911,13 +8235,28 @@ void ui_update(lv_timer_t *t) {
 #endif
   if (gS != uiCacheSecond || strncmp(timeBuf, uiCacheTimeStr, sizeof(uiCacheTimeStr)) != 0) {
     /* v1.0.74-NeoGPS CHANGE 6 — lblClock (scr_main) held while HOLD active.
-         lblClockBig (scr_clock) always updates so the UTC-offset preview stays live.
+         lblClockSeg[] (scr_clock) always updates so the UTC-offset preview stays live.
          Cache variables always update so unfreezing causes an immediate refresh
          on the first tick that the time actually changes. */
-    if (!holdDisplay) {
+    /* v1.2.0-35-M9N CHANGE 2 — the pill belongs to StageTrigger whenever it is not OFF; its
+       text is written by stRenderText() and st_tick_cb() instead. HOLD still freezes the pill
+       as it always did, and the stopwatch keeps counting underneath because the elapsed is
+       derived from stStartMs rather than accumulated here. */
+    if (!holdDisplay && stMode == ST_OFF) {
       lv_label_set_text(lblClock, timeBuf);
     }
-    if (onClockScreen) lv_label_set_text(lblClockBig, timeBuf); /* v1.2.2-NeoGPS-35 CHANGE 3 — only while scr_clock is showing; open_clock_cb forces a refresh */
+    if (onClockScreen && strlen(timeBuf) == 8) { /* v1.1.39-35-M9N CHANGE 1 — timeBuf is "HH:MM:SS" from
+         both branches above (tod is reduced modulo 86400, so %02d never widens), split across the three
+         segment labels; the separators are static. The length test is belt and braces: a short buffer
+         skips the update rather than reading past it.
+         v1.2.2-NeoGPS-35 CHANGE 3 — only while scr_clock is showing; open_clock_cb forces a refresh */
+      char seg[3] = { 0, 0, 0 };
+      for (uint8_t i = 0; i < 3; i++) {
+        seg[0] = timeBuf[i * 3];
+        seg[1] = timeBuf[i * 3 + 1];
+        lv_label_set_text(lblClockSeg[i], seg);
+      }
+    }
     uiCacheSecond = gS;
     strncpy(uiCacheTimeStr, timeBuf, sizeof(uiCacheTimeStr) - 1);
   }
@@ -6926,21 +8265,37 @@ void ui_update(lv_timer_t *t) {
      and the SET button state (disabled without GPS time). Was the UTC offset
      label block. */
   if (onClockScreen) {
-    static char footCache[48] = { 0 };
-    static uint32_t clkGenSeen = 0; /* v1.0.11-M9N-35 CHANGE 9 — new footer label: write it */
-    if (clkGenSeen != clkBuildGen) { footCache[0] = '\0'; clkGenSeen = clkBuildGen; }
-    char foot[48];
-    int32_t a = (displayOff < 0) ? -displayOff : displayOff;
-    if (tV) {
-      snprintf(foot, sizeof(foot), "GPS UTC %02u:%02u:%02u  \xE2\x80\xA2  offset %c%ld:%02ld:%02ld",
-               (unsigned)gH, (unsigned)gM, (unsigned)gS, (displayOff < 0) ? '-' : '+',
-               (long)(a / 3600), (long)((a / 60) % 60), (long)(a % 60));
-    } else {
-      snprintf(foot, sizeof(foot), "GPS UTC --:--:--  \xE2\x80\xA2  offset %c%ld:%02ld:%02ld",
-               (displayOff < 0) ? '-' : '+', (long)(a / 3600), (long)((a / 60) % 60), (long)(a % 60));
+    /* v1.1.39-35-M9N CHANGE 2 — the time goes to three pinned boxes and the offset to the tail
+       label; each is written only when its own text changes, as the single label was. */
+    static char footCache[32] = { 0 };
+    static char segCache[3][3] = { { 0 }, { 0 }, { 0 } };
+    static uint32_t clkGenSeen = 0; /* v1.0.11-M9N-35 CHANGE 9 — new footer labels: write them */
+    if (clkGenSeen != clkBuildGen) {
+      footCache[0] = '\0';
+      segCache[0][0] = segCache[1][0] = segCache[2][0] = '\0';
+      clkGenSeen = clkBuildGen;
     }
+    char seg[3][3];
+    if (tV) {
+      snprintf(seg[0], sizeof(seg[0]), "%02u", (unsigned)gH);
+      snprintf(seg[1], sizeof(seg[1]), "%02u", (unsigned)gM);
+      snprintf(seg[2], sizeof(seg[2]), "%02u", (unsigned)gS);
+    } else {
+      strcpy(seg[0], "--"); strcpy(seg[1], "--"); strcpy(seg[2], "--");
+    }
+    for (uint8_t i = 0; i < 3; i++) {
+      if (strcmp(seg[i], segCache[i]) != 0) {
+        lv_label_set_text(lblClockFootSeg[i], seg[i]);
+        strcpy(segCache[i], seg[i]);
+      }
+    }
+    char foot[32];
+    int32_t a = (displayOff < 0) ? -displayOff : displayOff;
+    /* v1.1.38-35-M9N CHANGE 3 — %02ld on the offset hours (was %ld). */
+    snprintf(foot, sizeof(foot), "\xE2\x80\xA2  offset %c%02ld:%02ld:%02ld",
+             (displayOff < 0) ? '-' : '+', (long)(a / 3600), (long)((a / 60) % 60), (long)(a % 60));
     if (strcmp(foot, footCache) != 0) {
-      lv_label_set_text(lblClockFoot, foot);
+      lv_label_set_text(lblClockFootTail, foot);
       strncpy(footCache, foot, sizeof(footCache) - 1);
     }
     if (tV) lv_obj_clear_state(btnClockConfirm, LV_STATE_DISABLED);
@@ -7003,11 +8358,14 @@ void ui_update(lv_timer_t *t) {
            buffers, then written via lv_table_set_cell_value(). */
     char gpsBuf[32];
     if (locValidSnap) {
-      gpsCellFmt(GPS_ROW_SATS, "%d", sat);
+      /* v1.1.38-35-M9N CHANGE 4 — "(+n)" names the used satellites that no row below breaks out
+         (SBAS, QZSS). Suppressed at n = 0, which is the normal North American case. */
+      if (sOth) gpsCellFmt(GPS_ROW_SATS, "%d (+%u)", sat, (unsigned)sOth);
+      else      gpsCellFmt(GPS_ROW_SATS, "%d", sat);
       gpsCellSet(GPS_ROW_FIX, fixText);
       snprintf(gpsBuf, sizeof(gpsBuf), "%.1f", h);
       gpsCellSet(GPS_ROW_HDOP, gpsBuf);
-      snprintf(gpsBuf, sizeof(gpsBuf), "%.0f ft", alt);
+      snprintf(gpsBuf, sizeof(gpsBuf), "%.0f %s", alt, cfgDistUnit ? "m" : "ft"); /* v1.1.32-M9N-35 BUG FIX 3 */
       gpsCellSet(GPS_ROW_ALT, gpsBuf);
       snprintf(gpsBuf, sizeof(gpsBuf), "%.6f", lat);
       gpsCellSet(GPS_ROW_LAT, gpsBuf);
@@ -7025,7 +8383,9 @@ void ui_update(lv_timer_t *t) {
     if (accSnap) {
       snprintf(gpsBuf, sizeof(gpsBuf), "%.1f m", hAccSnap);
       gpsCellSet(GPS_ROW_HACC, gpsBuf);
-      snprintf(gpsBuf, sizeof(gpsBuf), "%.1f mph", sAccSnap);
+      /* v1.1.32-M9N-35 BUG FIX 3 — was always mph. Converted here, not in sAccSnap: the colour
+         band below judges it against thresholds in mph. */
+      snprintf(gpsBuf, sizeof(gpsBuf), "%.1f %s", cfgSpdUnit ? sAccSnap * 1.609344 : sAccSnap, cfgSpdUnit ? "km/h" : "mph");
       gpsCellSet(GPS_ROW_SACC, gpsBuf);
     } else {
       gpsCellSet(GPS_ROW_HACC, "---");
@@ -7058,9 +8418,14 @@ void ui_update(lv_timer_t *t) {
       gpsCellSet(GPS_ROW_RF, "---");
     }
     /* Rejection counters */
-    /* v1.1.0-M9N-35 CHANGE 1 — one cell: step / sanity / blackout. All three reset with the ODO. */
-    gpsCellFmt(GPS_ROW_REJECTS, "%lu/%lu/%lu", (unsigned long)rejSnap, (unsigned long)sanSnap,
-               (unsigned long)llfSnap);
+    /* v1.1.0-M9N-35 CHANGE 1 — one cell: step / sanity / blackout. All three reset with the ODO.
+       v1.1.35-M9N-35 CHANGE 1 — a fourth figure, the speed-bound count, appended rather than placed
+       beside the sanity count: step / sanity / blackout is the order printed in ARC-UM-01 and the
+       order the driver reads. The value cell is 120 px wide less 8 + 4 px of padding = 108 px of
+       Montserrat 16; "2/4/1/7" needs about 51 px, and only four-digit counts on all four figures
+       would overflow. */
+    gpsCellFmt(GPS_ROW_REJECTS, "%lu/%lu/%lu/%lu", (unsigned long)rejSnap, (unsigned long)sanSnap,
+               (unsigned long)llfSnap, (unsigned long)capSnap);
     if (rfSnap) { /* v1.1.0-M9N-35 CHANGE 1 — agcCnt reads better as a percentage than as 0..8191 */
       gpsCellFmt(GPS_ROW_AGC, "%lu%%", (unsigned long)(((uint32_t)rfAgc * 100u + 4095u) / 8191u));
       gpsCellFmt(GPS_ROW_NOISE, "%u", (unsigned)rfNoise);
@@ -7402,6 +8767,31 @@ static void headLinkSend(double deg, bool valid) {
   n += snprintf(line + n, sizeof(line) - (size_t)n, "%02X\r\n", cs);
   LINK_WRITE(line, n); /* v1.0.49-M9N-35 CHANGE 3 — was Serial.write() */
 }
+
+/* v1.5.4-35-M9N CHANGE 2 — one "$ADAT,YYYYMMDD*HH" a second: the receiver's UTC date, so the 4.3"
+   can date its own USAGE ledger. That unit has no receiver, and until now the link carried speed,
+   distance, heading and button presses but no date, which is why its USAGE screen had no "Tracking
+   since" or "Battery age" row.
+   Once a second, not once an epoch: the date changes once a day, and the four sentences above
+   already put about 1.8 kB/s on a 115200 wire (roughly 16 % of it) at 25 Hz. 17 bytes a second more
+   is nothing, and nothing on the 4.3" side waits on it.
+   Fields are fixed-width so the 4.3" can reject a short line outright. Read without the mutex, as
+   speedLinkSend() reads rally.currentSpeed: gpsTask is the only writer of these and the only caller
+   of this. */
+static void dateLinkSend(uint32_t nowMs) {
+  static uint32_t lastMs = 0;
+  if (!rally.dateValid) return;
+  if (lastMs != 0 && (uint32_t)(nowMs - lastMs) < 1000u) return; /* wrap-safe at 49 days */
+  lastMs = nowMs;
+  char line[32];
+  int n = snprintf(line, sizeof(line), "$ADAT,%04u%02u%02u*",
+                   (unsigned)(2000u + (unsigned)rally.gpsYear), (unsigned)rally.gpsMonth, (unsigned)rally.gpsDay);
+  if (n <= 0 || n > (int)sizeof(line) - 5) return;
+  uint8_t cs = 0;
+  for (int i = 1; i < n - 1; i++) cs ^= (uint8_t)line[i]; /* between '$' and '*' */
+  n += snprintf(line + n, sizeof(line) - (size_t)n, "%02X\r\n", cs);
+  LINK_WRITE(line, n);
+}
 #endif
 
 /* v1.3.5-NeoGPS-35 CHANGE 1 — ubxSniff() and GnssSniffStream removed (ANTENNA row). */
@@ -7522,7 +8912,7 @@ void gpsTask(void *arg) {
         rally.accValid = false;
         rally.headingValid = false;
         if (fix.valid.date) { rally.gpsDay = fix.dateTime.date; rally.gpsMonth = fix.dateTime.month; rally.gpsYear = fix.dateTime.year; rally.dateValid = true; }
-        if (ubxSatOk) { rally.satGps = ubxSatGps; rally.satGal = ubxSatGal; rally.satBds = ubxSatBds; rally.satGlo = ubxSatGlo; rally.satCountValid = true; }
+        if (ubxSatOk) { rally.satGps = ubxSatGps; rally.satGal = ubxSatGal; rally.satBds = ubxSatBds; rally.satGlo = ubxSatGlo; rally.satOth = ubxSatOth; /* v1.1.38-35-M9N CHANGE 4 */ rally.satCountValid = true; }
         if (ubxRfOk) { rally.rfJamState = ubxRfState; rally.rfJamInd = ubxRfInd;
                        rally.rfNoise = ubxRfNoise; rally.rfAgc = ubxRfAgc; /* v1.1.0-M9N-35 CHANGE 1 */
                        rally.rfValid = true; }
@@ -7552,6 +8942,7 @@ void gpsTask(void *arg) {
         distLinkSend();            /* v1.3.11-NeoGPS-35 CHANGE 1 — distance unchanged during the blackout */
         headLinkSend(0.0, false);  /* v1.0.9-M9N-35 CHANGE 1 — no location: $AHDG,000.00,0 */
         btnLinkSend();             /* v1.0.11-M9N-35 CHANGE 8 — $ABTN press count */
+        dateLinkSend(millis()); /* v1.5.4-35-M9N CHANGE 2 — at most one a second */
 #endif
         fixCount++; /* v1.0.77-NeoGPS CHANGE 1 — count sentence-set for observed Hz */
         gpsNew = true; /* v1.0.2-M9N-35 CHANGE 1 — update on arrival (no-location path) */
@@ -7576,15 +8967,32 @@ void gpsTask(void *arg) {
       /* v1.0.18-M9N-35 BUG FIX 1 — first located fix with a speed since boot / blackout / stall:
          take its speed as the reference instead of testing it against a stale
          one (was: always tested against prevSpeedMph, 0 at boot). */
-      if (!speedRefValid && fix.valid.speed) {
+      /* v1.1.34-M9N-35 CHANGE 1 — is this fix's speed believable on its own, before it is
+         compared with anything? Both the seeding below and the gate require it, so neither an
+         impossible speed nor one the receiver distrusts can become the reference. NaN fails the
+         comparison, so a NaN speed is untrusted too. fix.valid.location is true here (the
+         no-location path continues earlier); the test is kept so sAcc is only consulted when it
+         belongs to this fix. */
+      const bool spdTrust = (currentSpeedMph <= GPS_MAX_SPEED_MPH) &&
+                            (!fix.valid.location || ubxSAccMph <= (double)GPS_MAX_SACC_MPH);
+
+      if (!speedRefValid && fix.valid.speed && spdTrust) { /* v1.1.34-M9N-35 CHANGE 1 — spdTrust added:
+                                                              v1.1.33 would seed the reference from a
+                                                              spike, so a reseed could land on one. */
         sanityRejRun = 0; /* v1.0.20-M9N-35 BUG FIX 1 — a new reference starts a new run */
         prevSpeedMph = currentSpeedMph;
         speedRefValid = true;
       }
 
-      if (fabsf(currentSpeedMph - prevSpeedMph) < GPS_SPEED_SANITY_MPH) {
+      if (spdTrust && fabsf(currentSpeedMph - prevSpeedMph) < GPS_SPEED_SANITY_MPH) { /* v1.1.34-M9N-35 CHANGE 1 — spdTrust && added */
 
         xSemaphoreTake(dataMutex, portMAX_DELAY);
+        /* v1.1.29-M9N-35 BUG FIX 1 — this fix's hDOP before the gates below read it. The odometer step
+           gate and the catch-up confirm gate both test rally.hdop, which was only updated further down,
+           after the step had been decided: each step was judged on the previous fix's hDOP, so the first
+           good fix after a poor patch was dropped and the first poor one after a good patch was counted.
+           The later assignment is kept; it now writes the same value. */
+        if (ubxHdopValid) rally.hdop = ubxHdop;
 
         /* fix.valid.location is always true here — confirmed above.
                    Inner check retained verbatim from ciprian.ino for structural
@@ -7624,6 +9032,53 @@ void gpsTask(void *arg) {
                distance but not into moving time, or the reverse. One fix interval is numerically
                nothing, but keeping those two in step is the whole point of v1.1.6 CHANGE 3. */
             const bool held = holdDisplay;
+            /* v1.2.0-35-M9N CHANGE 3 — StageTrigger AutoStart, observed at the odometer's own
+               motion gate. Read-only with respect to the odometer: nothing below is altered.
+
+               Deliberately WITHOUT the rally.hdop term the distance gate carries. HDOP measures
+               position geometry, which a stopwatch does not use, and failing it costs the
+               odometer one 40 ms step but would cost the stopwatch the whole start — under tree
+               cover at a forest stage start the clock would simply never begin, with nothing on
+               screen to say why. Speed comes from Doppler and stays good when geometry is poor,
+               and it already has a quality gate of its own: this block only runs when spdTrust
+               held, i.e. sAcc <= GPS_MAX_SACC_MPH.
+
+               stSeenStopped is the armed-while-already-moving guard. Arming during a transit
+               would otherwise start the clock on the very next epoch, and with taps ignored in
+               ARMED the only way out would be to hold out and back in while stopped. Requiring
+               one sub-threshold epoch since arming makes ARMED mean genuinely waiting.
+
+               This is the only place gpsTask writes stMode, and only for ARMED -> RUNNING. The
+               v1.2.0 note at the declarations argued that made contention impossible, because the
+               UI never writes stMode while ARMED. That holds for a tap, which ARMED ignores, but
+               NOT for the 2 s hold: clock_pill_hold_cb() exits from any state, ARMED included. The
+               write below is therefore made under stMux — see v1.5.4 BUG FIX 2. Do not drop that
+               critical section. No lv_* call is made from here. */
+            {
+              const bool stGate = lastLocOK && (currentSpeedMph > (double)cfgMinSpdMph);
+#if defined(ALTURA_GPX_LOGGER) && !defined(ALTURA_SIM)
+              /* v1.5.5-35-M9N CHANGE 1 — the same gate, handed to the logger every epoch it is
+                 evaluated, so the GPX file records the instant the car first passed it after
+                 standing (gpx_marks.h). It is this epoch's fix the logger stamps it with:
+                 gpxLoggerFix() is called further down this same pass. Sets a flag, nothing else.
+                 Not in the simulator build, where the route task feeds the logger and makes this
+                 call itself — two tasks must not both drive the one gate history. */
+              gpxLoggerGate(stGate);
+#endif
+              /* v1.5.4-35-M9N BUG FIX 2 — read and write the mode word under stMux, so a 2 s hold
+                 landing in this instant cannot be overwritten by the latch below. */
+              portENTER_CRITICAL(&stMux);
+              if (!stGate) {
+                stSeenStopped = true;
+              } else if (stMode == ST_ARMED && stSeenStopped) {
+                stStartMs = millis();
+                stMode = ST_RUNNING;
+#if defined(ALTURA_GPX_LOGGER) && !defined(ALTURA_SIM)
+                gpxLoggerSwStart(); /* v1.5.5-35-M9N CHANGE 1 — the stopwatch started on this fix; one volatile store, safe in here */
+#endif
+              }
+              portEXIT_CRITICAL(&stMux);
+            }
 			if (lastLocOK && currentSpeedMph > (double)cfgMinSpdMph && rally.hdop < (double)GPS_MAX_HDOP_ODO) { /* v1.0.27-M9N-35 CHANGE 1 — was GPS_MIN_SPEED_MPH. v1.0.92-M9N-35 CHANGE 6 — rally.hdop here is the PREVIOUS epoch's: this epoch's NAV-DOP is written below, after the accumulation block. 40 ms stale at 25 Hz, which is why it is left as it is. */
               // ── DISTANCE ACCUMULATION ────────────────────
               //
@@ -7797,7 +9252,7 @@ void gpsTask(void *arg) {
         rally.headingDeg = ubxHeadDeg;
         rally.headingValid = (rally.currentSpeed > (double)GPS_MIN_SPEED_MPH);
         if (fix.valid.date) { rally.gpsDay = fix.dateTime.date; rally.gpsMonth = fix.dateTime.month; rally.gpsYear = fix.dateTime.year; rally.dateValid = true; }
-        if (ubxSatOk) { rally.satGps = ubxSatGps; rally.satGal = ubxSatGal; rally.satBds = ubxSatBds; rally.satGlo = ubxSatGlo; rally.satCountValid = true; }
+        if (ubxSatOk) { rally.satGps = ubxSatGps; rally.satGal = ubxSatGal; rally.satBds = ubxSatBds; rally.satGlo = ubxSatGlo; rally.satOth = ubxSatOth; /* v1.1.38-35-M9N CHANGE 4 */ rally.satCountValid = true; }
         if (ubxRfOk) { rally.rfJamState = ubxRfState; rally.rfJamInd = ubxRfInd;
                        rally.rfNoise = ubxRfNoise; rally.rfAgc = ubxRfAgc; /* v1.1.0-M9N-35 CHANGE 1 */
                        rally.rfValid = true; }
@@ -7810,7 +9265,7 @@ void gpsTask(void *arg) {
 #if defined(ALTURA_GPX_LOGGER) && !defined(ALTURA_SIM) /* v1.0.69-M9N-35 CHANGE 1 — in the sim the route task feeds the logger */
         { /* v1.0.48-M9N-35 CHANGE 1 — every accepted fix goes to the logger; it decides what becomes a track point */
           gpxLoggerFix(fix.latitudeL(), fix.longitudeL(), fix.valid.altitude ? fix.altitude() : 0.0f,
-                       currentSpeedMph * 1.609344f, (float)ubxHeadDeg, fix.satellites, ubxHdopValid ? (float)ubxHdop : 99.0f,
+                       currentSpeedMph * 1.609344f, (float)ubxHeadDeg, (float)ubxHeadAccDeg /* v1.1.14-M9N-35 CHANGE 2 */, fix.satellites, ubxHdopValid ? (float)ubxHdop : 99.0f,
                        rally.accValid ? (float)(ubxSAccMph * 1.609344) : -1.0f, /* v1.0.64-M9N-35 CHANGE 1 — NAV-PVT sAcc, km/h */
                        (fix.valid.date && fix.valid.time) ? (uint16_t)(2000u + fix.dateTime.year) : 0, fix.dateTime.month, fix.dateTime.date,
                        fix.dateTime.hours, fix.dateTime.minutes, fix.dateTime.seconds, ubxNano,
@@ -7824,8 +9279,16 @@ void gpsTask(void *arg) {
 
       } else {
         /* CHANGE 3 — sanity gate fired; count rejection under mutex. */
+        /* v1.1.35-M9N-35 CHANGE 1 — which of the two bounds fired. !spdTrust means this fix's own
+           speed was impossible or its sAcc too poor to trust; otherwise the step from the accepted
+           reference was too large. Counted apart so REJ SAN means the step test alone again, as the
+           manual has always described it, and a canopy-heavy stage with poor sAcc no longer inflates
+           it. Everything below is unchanged: the run counter, the reseed, the catch-up disarm and
+           the max-speed candidate reset treat both kinds alike, because either kind means the fix
+           was not usable. */
         xSemaphoreTake(dataMutex, portMAX_DELAY);
-        rally.sanityRejections++;
+        if (!spdTrust) rally.speedBoundRejections++;
+        else           rally.sanityRejections++;
         if (cuHaveRegain) { cuArmed = false; cuHaveRegain = false; } /* v1.0.27-M9N-35 CHANGE 2 — a rejection during the confirmation: no catch-up */
         xSemaphoreGive(dataMutex);
         /* v1.0.20-M9N-35 BUG FIX 1 — GPS_SANITY_RESEED_RUN rejections in a row: the reference is the
@@ -7854,6 +9317,7 @@ void gpsTask(void *arg) {
       distLinkSend(); /* v1.3.11-NeoGPS-35 CHANGE 1 — running distance for the 4.3" Recce mode */
       headLinkSend(ubxHeadDeg, rally.locValid && rally.currentSpeed > (double)GPS_MIN_SPEED_MPH); /* v1.0.9-M9N-35 CHANGE 1 */
       btnLinkSend(); /* v1.0.11-M9N-35 CHANGE 8 — $ABTN press count */
+      dateLinkSend(millis()); /* v1.5.4-35-M9N CHANGE 2 — at most one a second */
 #endif
       fixCount++; /* v1.0.77-NeoGPS CHANGE 1 — count sentence-set for observed Hz (valid-location path) */
       gpsNew = true; /* v1.0.2-M9N-35 CHANGE 1 — update on arrival (valid-location path) */
@@ -7894,8 +9358,16 @@ void gpsTask(void *arg) {
     /* v1.0.91-M9N-35 CHANGE 1 — module reset recovery. A stall of GPS_RECOVER_MS means the module is silent or
        talking at the wrong rate: run the boot sequence again (probe three rates, set 115200, VALSETs) with the
        watchdog fed inside its waits. lastSetMs restarts the clock, so a module that stays silent is retried every
-       GPS_RECOVER_MS; gpsStalled stays true until an epoch arrives, so nothing on the screen changes meanwhile. */
-    if (gpsStalled && (uint32_t)(millis() - lastSetMs) >= GPS_RECOVER_MS) {
+       GPS_RECOVER_MS; gpsStalled stays true until an epoch arrives, so nothing on the screen changes meanwhile.
+       v1.1.36-M9N-35 BUG FIX 1 — "|| !gpsSeen" added. gpsStalled can only become true in the block above, which
+       requires gpsSeen, and gpsSeen only becomes true when an epoch arrives. A module that has NEVER spoken
+       therefore never armed the recovery: the one probe in setup() was the only one for the whole power cycle,
+       and a receiver that boots a moment late, or a connector that seats on the second try, stayed dead until
+       someone power-cycled the unit — with nothing on screen but CFG FAIL and no R count. Both flags track
+       "the module talked", not "the module has a fix" (lastSetMs and gpsSeen are set together on every epoch,
+       before the no-location path), so a receiver that is talking while it acquires keeps lastSetMs fresh and
+       cannot trigger this. */
+    if ((gpsStalled || !gpsSeen) && (uint32_t)(millis() - lastSetMs) >= GPS_RECOVER_MS) {
       gpsRecoverN++;
       Serial.printf("[GPS] no data for %lu s: probing and configuring the module again (%lu)\n", (unsigned long)((millis() - lastSetMs) / 1000u), (unsigned long)gpsRecoverN);
       gpsFeedWdt = true;
@@ -7994,14 +9466,19 @@ static bool ubxPoll() {
         } else if (ubxCls == 0x01 && ubxId == 0x35 && ubxLen >= 8 && ubxLen <= sizeof(ubxPay) && ubxLen == 8u + 12u * (uint16_t)ubxPay[5]) {
           /* v1.0.10-M9N-35 CHANGE 1 — NAV-SAT (interface description 3.15.13): numSvs at 5, then 12 bytes
              per satellite from 8: gnssId +0, flags U4 +8 (bit 3 svUsed). Counted per
-             system; QZSS (5) and SBAS (1) are used but not listed. */
-          uint8_t g = 0, e = 0, b = 0, r = 0;
+             system. v1.1.38-35-M9N CHANGE 4 — SBAS (1) and QZSS (5) used to fall into default: and were
+             counted nowhere, so SATS USD (NAV-PVT numSV) could exceed GPS/GAL + BDS/GLO with nothing on
+             screen to explain the difference. They now go to ubxSatOth and surface as a (+n) suffix.
+             gnssId 4 is unused and 7 (NavIC) is off in CFG-SIGNAL, so both stay in default:. */
+          uint8_t g = 0, e = 0, b = 0, r = 0, x = 0;
           for (uint16_t i = 0; i < ubxPay[5]; i++) {
             const uint8_t *sv = &ubxPay[8 + 12 * i];
             if (!(sv[8] & 0x08)) continue; /* svUsed */
-            switch (sv[0]) { case 0: g++; break; case 2: e++; break; case 3: b++; break; case 6: r++; break; default: break; }
+            switch (sv[0]) { case 0: g++; break; case 2: e++; break; case 3: b++; break; case 6: r++; break;
+                             case 1: case 5: x++; break; /* v1.1.38-35-M9N CHANGE 4 — SBAS, QZSS */
+                             default: break; }
           }
-          ubxSatGps = g; ubxSatGal = e; ubxSatBds = b; ubxSatGlo = r;
+          ubxSatGps = g; ubxSatGal = e; ubxSatBds = b; ubxSatGlo = r; ubxSatOth = x; /* v1.1.38-35-M9N CHANGE 4 */
           ubxSatOk = true;
         } else if (ubxCls == 0x01 && ubxId == 0x32 && ubxLen >= 12 && ubxLen <= sizeof(ubxPay) && ubxLen == 12u + 12u * (uint16_t)ubxPay[8]) {
           /* v1.1.8-M9N-35 CHANGE 4 — NAV-SBAS (interface description 3.15.14): geo PRN at +4,
@@ -8051,6 +9528,7 @@ static void ubxFillFix() {
     /* gSpeed mm/s -> knots x 1000 (NeoGPS spd.whole / spd.frac): 1 m/s = 1.943844 kn */
     int32_t mmps = ubxI4(&p[60]);
     ubxHeadDeg = (double)ubxI4(&p[64]) * 1e-5; /* v1.0.9-M9N-35 CHANGE 1 — headMot, 1e-5 deg */
+    ubxHeadAccDeg = (double)ubxU4(&p[72]) * 1e-5; /* v1.1.14-M9N-35 CHANGE 2 — headAcc (U4, 1e-5 deg), interface description 3.15.14 */
     if (mmps < 0) mmps = 0;
     uint32_t mkn = (uint32_t)((double)mmps * 1.943844 + 0.5);
     fix.spd.whole = (int16_t)(mkn / 1000u);
@@ -8219,6 +9697,33 @@ static bool ubxValGet(uint32_t key, uint32_t *value) {
   return true;
 }
 
+/* v1.1.10-M9N-35 CHANGE 1 — VALGET for an eight-byte (X8 / U8 / I8) item. ubxValGet caps at four
+   bytes on the read side exactly as ubxValAdd did on the write side before v1.1.8 CHANGE 1, so
+   there was no way to read CFG-SBAS-PRNSCANMASK back and confirm the mask the module is actually
+   holding. An ACK only says the frame was accepted; this says what the value became.
+   Kept as a separate function rather than widening ubxValGet: that one has a uint32_t* out
+   parameter and a dozen callers, none of which want a 64-bit value.
+   The response is version + layer + position + key + value = 4 + 4 + 8 = 16 bytes, which is
+   exactly the size of the existing rsp buffer. */
+static bool ubxValGet64(uint32_t key, uint64_t *value) {
+  uint8_t req[8] = { 0x00, 0x00, 0x00, 0x00,
+                     (uint8_t)(key & 0xFF), (uint8_t)((key >> 8) & 0xFF),
+                     (uint8_t)((key >> 16) & 0xFF), (uint8_t)((key >> 24) & 0xFF) };
+  uint8_t rsp[16];
+  uint8_t id = 0;
+  uint32_t rx = 0;
+  if (((key >> 28) & 0x07) != 5) return false; /* not an eight-byte item */
+  while (GNSS.available()) GNSS.read();
+  ubxSend(0x06, 0x8B, req, sizeof(req));
+  int n = ubxReadFrame(0x06, 0x8B, rsp, sizeof(rsp), millis() + 1000, &id, &rx);
+  if (n < 16) return false;
+  if (ubxU4(&rsp[4]) != key) return false;
+  uint64_t v = 0;
+  for (uint8_t i = 0; i < 8; i++) v |= (uint64_t)rsp[8 + i] << (8 * i);
+  *value = v;
+  return true;
+}
+
 /* v1.0.0-M9N-35 CHANGE 2 — configuration keys (interface description 5.9). */
 #define K_UART1_BAUDRATE        0x40520001u
 #define K_UART1OUTPROT_UBX      0x10740001u
@@ -8229,6 +9734,7 @@ static bool ubxValGet(uint32_t key, uint32_t *value) {
 #define K_MSGOUT_NAV_SAT_UART1  0x20910016u /* v1.0.10-M9N-35 CHANGE 1 — CFG-MSGOUT-UBX_NAV_SAT_UART1 */
 #define K_MSGOUT_MON_RF_UART1   0x2091035Au /* v1.0.10-M9N-35 CHANGE 1 — CFG-MSGOUT-UBX_MON_RF_UART1 */
 #define K_ITFM_ENABLE           0x1041000Du /* v1.0.24-M9N-35 BUG FIX 1 — CFG-ITFM-ENABLE (L): interference / jamming monitor */
+#define K_ITFM_ANTSETTING       0x20410010u /* v1.1.14-M9N-35 CHANGE 1 — CFG-ITFM-ANTSETTING (E1): 0 UNKNOWN, 1 PASSIVE, 2 ACTIVE */
 #define K_RATE_MEAS             0x30210001u
 #define K_RATE_NAV              0x30210002u
 #define K_RATE_TIMEREF          0x20210003u
@@ -8344,6 +9850,7 @@ typedef struct {
   uint32_t frameT0; /* micros() at LV_EVENT_REFR_START of the refresh that drew it */
 } AlturaFlushJob;
 static volatile bool alturaDmaOn = false;     /* bands go to the flush task */
+static TaskHandle_t alturaFlushTaskH = NULL; /* v1.1.16-M9N-35 CHANGE 1 — stack gauge on the [GPX] line; NULL (printed 0) when the DMA fallback is in use */
 static bool alturaDmaReady = false;           /* alturaDmaInit() succeeded */
 static volatile uint32_t alturaDmaPending = 0; /* bands handed over and not yet sent */
 static QueueHandle_t alturaFlushQ = nullptr;
@@ -8567,7 +10074,7 @@ static bool alturaDmaInit() {
   }
   alturaFlushQ = xQueueCreate(1, sizeof(AlturaFlushJob));
   if (!alturaDmaBuf[0] || !alturaDmaBuf[1] || !alturaFlushQ ||
-      xTaskCreatePinnedToCore(alturaFlushTask, "FLUSH", 4096, NULL, 2, NULL, 1) != pdPASS) {
+      xTaskCreatePinnedToCore(alturaFlushTask, "FLUSH", 4096, NULL, 2, &alturaFlushTaskH, 1) != pdPASS) { /* v1.1.16-M9N-35 CHANGE 1 — handle kept */
     for (int k = 0; k < 2; k++) {
       if (alturaDmaBuf[k]) heap_caps_free(alturaDmaBuf[k]);
       alturaDmaBuf[k] = nullptr;
@@ -8663,16 +10170,24 @@ static void alturaFlushBenchmark(lv_display_t *d) {
    only then. gpsFeedWdt: set by the gpsTask caller so the blocking waits feed the task watchdog. */
 static void gpsConfigure(bool boot) {
   {
-    /* 38400 = SPG 4.04 power-up default; 115200 = module kept power across an
-       ESP32 reset and still holds this build's baud; 9600 = ROM image. */
-    static const uint32_t probeBauds[] = { 38400, 115200, 9600 };
+    /* 115200 = this build's baud, held in the module's BBR layer across a power
+       cycle whenever V_BCKP has backup power (the common case on every boot);
+       38400 = SPG 4.04 power-up default, reached only on a genuinely cold module
+       whose backup has drained or that has never been configured; 9600 = ROM image.
+       v1.1.37-M9N-35 CHANGE 1 — 115200 moved ahead of 38400. Measured on the bench:
+       the module was unplugged from the unit, moved to a USB adapter and still came
+       up at 115200 with MEAS 40 ms, so BBR survives power removal on this board.
+       Probing 38400 first therefore burned a full gpsProbe() timeout (700 ms) on
+       every normal boot before finding the module at 115200. Reversed, the warm
+       path hits on the first probe and the 700 ms is only spent on a cold module. */
+    static const uint32_t probeBauds[] = { 115200, 38400, 9600 };
     uint32_t foundBaud = 0;
     for (size_t i = 0; i < sizeof(probeBauds) / sizeof(probeBauds[0]) && !foundBaud; i++) {
       if (gpsProbe(probeBauds[i], 700)) foundBaud = probeBauds[i];
     }
 #ifdef ALTURA_GPS_DIAG
     if (!foundBaud) {
-      Serial.println("[GPS DIAG] nothing heard at 38400 / 115200 / 9600 — check module VCC/GND (3V3) and module TX -> IO25.");
+      Serial.println("[GPS DIAG] nothing heard at 115200 / 38400 / 9600 — check module VCC/GND (3V3) and module TX -> IO25.");
       Serial.println("[GPS DIAG] sending the 115200 baud change at all three rates anyway.");
     }
 #endif
@@ -8744,6 +10259,9 @@ static void gpsConfigure(bool boot) {
     itfmTries++;
     ubxValSetBegin();
     ubxValAdd(K_ITFM_ENABLE, 1);
+    ubxValAdd(K_ITFM_ANTSETTING, 2); /* v1.1.14-M9N-35 CHANGE 1 — ACTIVE: the fitted antenna has a 28 dB LNA. Left at the
+                                        UNKNOWN default since the monitor was enabled in v1.0.24, so it ran with less
+                                        information than it could have. Same ITFM group, same ack-checked VALSET. */
     ackItfm = ubxValSetSend(1000);
   }
   /* Constellations: read back; write only if one is off (CFG-SIGNAL writes
@@ -8825,11 +10343,33 @@ static void gpsConfigure(bool boot) {
     if (ubxValGet(K_NAVSPG_INFIL_MINELEV, &v)) Serial.printf("[GPS DIAG] readback CFG-NAVSPG-INFIL_MINELEV %ld deg\n", (long)(int8_t)v);
     if (ubxValGet(K_MOT_GNSSSPEED_THRS, &v)) Serial.printf("[GPS DIAG] readback CFG-MOT-GNSSSPEED_THRS %lu (x 0.01 m/s)\n", (unsigned long)v);
     if (ubxValGet(K_UART1OUTPROT_NMEA, &v)) Serial.printf("[GPS DIAG] readback CFG-UART1OUTPROT-NMEA %lu\n", (unsigned long)v);
+    /* v1.1.10-M9N-35 CHANGE 2 — read the SBAS PRN mask back. The ACK on the navigation VALSET says
+       the frame was accepted; this says what the module is actually holding, which is the only way
+       to confirm the eight-byte item landed as a value and not just as a well-formed frame.
+       0 is what v1.1.8 CHANGE 2 sets: scan every SBAS PRN. 0x72b88 means the write did not take
+       and the module default stands, which would leave EGNOS PRN 121 and WAAS PRN 135 unsearched.
+       Printed as two 32-bit halves: %llu on this toolchain is not worth the risk for a diagnostic. */
+    uint64_t m = 0;
+    if (ubxValGet64(K_SBAS_PRNSCANMASK, &m))
+      Serial.printf("[GPS DIAG] readback CFG-SBAS-PRNSCANMASK 0x%08lX%08lX%s\n",
+                    (unsigned long)(uint32_t)(m >> 32), (unsigned long)(uint32_t)m,
+                    m ? "  (NOT 0 — the write did not take)" : "  (0 = scan all SBAS PRNs)");
+    else Serial.println("[GPS DIAG] readback CFG-SBAS-PRNSCANMASK: no reply");
   }
   Serial.println(boot ? "[GPS DIAG] done" : "[GPS DIAG] module configured again");
 #endif
   while (GNSS.available()) GNSS.read(); /* drop whatever arrived during the readbacks; gpsTask starts clean */
   delay(100);
+}
+
+/* v1.1.18-M9N-35 CHANGE 1 — LVGL warnings and errors into Serial behind the [LVGL] prefix.
+   Registered after lv_init(), which initialises the global the callback pointer lives in.
+   The trailing newline is added only when LVGL has not already put one there. */
+static void lvglLog_cb(lv_log_level_t level, const char *buf) {
+  if (!buf) return;
+  size_t n = strlen(buf);
+  Serial.printf("[LVGL %s] %s", level >= LV_LOG_LEVEL_ERROR ? "ERR" : "WARN", buf);
+  if (n == 0 || buf[n - 1] != '\n') Serial.println();
 }
 
 void setup() {
@@ -8866,22 +10406,22 @@ void setup() {
        Negative values are impossible by construction (addedDistance ≥ 0 always).
        Any value outside [0, 999] is reset to zero and will be re-saved at the
        next ODO_SAVE_INTERVAL_MI threshold. */
-  if (rally.totalTrip < 0.0 || rally.totalTrip >= ODO_ROLLOVER_MI) { /* v1.3.2-NeoGPS-35 CHANGE 2 — was > 999.0 (wiped 999.0-999.99) */
+  if (!isfinite(rally.totalTrip) || rally.totalTrip < 0.0 || rally.totalTrip >= ODO_ROLLOVER_MI) { /* v1.1.28-M9N-35 BUG FIX 1 — isfinite: NaN failed both comparisons and was kept; v1.3.2-NeoGPS-35 CHANGE 2 — was > 999.0 (wiped 999.0-999.99) */
     rally.totalTrip = 0.0;
   }
   rally.intervalTrip = prefs.getDouble("trip", 0.0); /* v1.0.84-NeoGPS CHANGE 1 — restore TRIP odo from NVS. */
   /* v1.0.84-NeoGPS CHANGE 1 — same semantic bounds check as totalTrip above.
      intervalTrip is always non-negative and cannot physically exceed the
      totalTrip ceiling of 999 miles within a single service session. */
-  if (rally.intervalTrip < 0.0 || rally.intervalTrip >= ODO_ROLLOVER_MI) { /* v1.3.2-NeoGPS-35 CHANGE 2 — was > 999.0 */
+  if (!isfinite(rally.intervalTrip) || rally.intervalTrip < 0.0 || rally.intervalTrip >= ODO_ROLLOVER_MI) { /* v1.1.28-M9N-35 BUG FIX 1; v1.3.2-NeoGPS-35 CHANGE 2 — was > 999.0 */
     rally.intervalTrip = 0.0;
   }
   rally.avgSpeed = prefs.getDouble("avg_spd", 0.0); /* v1.0.86-NeoGPS CHANGE 1 — restore avg speed from NVS. */
-  if (rally.avgSpeed < 0.0 || rally.avgSpeed > 300.0) {
+  if (!isfinite(rally.avgSpeed) || rally.avgSpeed < 0.0 || rally.avgSpeed > 300.0) { /* v1.1.28-M9N-35 BUG FIX 1 */
     rally.avgSpeed = 0.0;
   }
   rally.maxSpeed = prefs.getDouble("max_spd", 0.0); /* v1.0.86-NeoGPS CHANGE 1 — restore max speed from NVS. */
-  if (rally.maxSpeed < 0.0 || rally.maxSpeed > 300.0) {
+  if (!isfinite(rally.maxSpeed) || rally.maxSpeed < 0.0 || rally.maxSpeed > 300.0) { /* v1.1.28-M9N-35 BUG FIX 1 */
     rally.maxSpeed = 0.0;
   }
   /* v1.2.3-NeoGPS-35 BUG FIX 1 — rebuild the avg-speed denominator.
@@ -8985,6 +10525,7 @@ void setup() {
 
   /* v1.0.11-M9N-35 CHANGE 8 — hand-button pairing */
   btnMode = (prefs.getUChar("btn_mode", 0) == 1) ? 1 : 0; /* v1.0.40-M9N-35 CHANGE 1 */
+  bleRadioOff = (prefs.getUChar("ble_off", 0) == 1);      /* v1.1.20-M9N-35 CHANGE 1 — default 0: radio on */
   if (prefs.getBytesLength("btn_mac") == 6) {
     prefs.getBytes("btn_mac", btnMac, 6);
     btnIdx = prefs.getUChar("btn_idx", 0);
@@ -8999,6 +10540,7 @@ void setup() {
     only battery keys and never touches THEMES[], so nothing could go wrong, but an unvalidated table
     index should not outlive the read that produced it. */
   batRestore(); /* v1.0.4-M9N-35 CHANGE 1 — battery estimate from NVS */
+  usageRestore(); /* v1.5.0-35-M9N CHANGE 1 — USAGE ledger from its own NVS namespace */
 
   // Restore font
   fontIdx = prefs.getUChar("font_idx", 0);
@@ -9047,6 +10589,7 @@ void setup() {
 
   GPX_TRACE("before lv_init (GPS probed)"); /* v1.0.45-M9N-35 CHANGE 1 */
   lv_init();
+  lv_log_register_print_cb(lvglLog_cb); /* v1.1.18-M9N-35 CHANGE 1 */
 
   // Allocate two DMA-capable draw buffers at runtime.
   // MALLOC_CAP_DMA ensures the SPI hardware can access them directly,
@@ -9196,12 +10739,21 @@ void setup() {
   esp_task_wdt_init(WDT_TIMEOUT_S, true);
 #endif
 
-  xTaskCreatePinnedToCore(gpsTask, "GPS", 8192, NULL, 2, NULL, 0);
+  TaskHandle_t gpsTaskH = NULL; /* v1.1.16-M9N-35 CHANGE 1 */
+  xTaskCreatePinnedToCore(gpsTask, "GPS", 8192, NULL, 2, &gpsTaskH, 0);
   GPX_TRACE("gps task started"); /* v1.0.45-M9N-35 CHANGE 1 */
+#if defined(ALTURA_GPX_LOGGER)
+  /* v1.1.16-M9N-35 CHANGE 1 — hand the stack gauges their handles; setup() runs in loopTask */
+  gpxLoggerTaskHandles(gpsTaskH, alturaFlushTaskH, xTaskGetCurrentTaskHandle());
+#endif
 
-  // v1.0.87-NeoGPS CHANGE 2 — Dual Button unit GPIO init.
-  // The module's resistor network supplies its own bias; INPUT (no MCU
-  // pull) is correct. Active-low: LOW = pressed, HIGH = released.
+  // v1.0.87-NeoGPS CHANGE 2 — Dual Button unit GPIO init. Active-low: LOW = pressed, HIGH = released.
+  // v1.1.15-M9N-35 CHANGE 1 — comment corrected; the code has been INPUT_PULLUP since v1.0.23-M9N-35
+  // BUG FIX 1. No button box is fitted to the production unit: these are the I2C header pins (21/22
+  // on the 3.5"), open, and the internal pull-up is what keeps them from floating and reading as
+  // presses. v1.0.87 said "INPUT (no MCU pull) is correct" because a fitted box supplies its own
+  // bias — when one is, its pull-up simply sits in parallel with the internal one. Both cases need
+  // INPUT_PULLUP; the one in the car today is the one that needed the fix.
   pinMode(DUAL_BTN_A_PIN, INPUT_PULLUP); /* v1.0.23-M9N-35 BUG FIX 1 — was INPUT (pin floated with no button box) */ /* Blue A — clears TOTAL */
   pinMode(DUAL_BTN_B_PIN, INPUT_PULLUP); /* v1.0.23-M9N-35 BUG FIX 1 — was INPUT */ /* Red  B — clears TRIP  */
 
@@ -9231,8 +10783,90 @@ void setup() {
   // time. Without this, lv_tick_inc(millis() - 0) on the first loop()
   // call injects the full boot duration into LVGL's tick counter, firing
   // all timers immediately on the first frame.
+#if defined(ALTURA_MEMDIAG) && defined(ALTURA_GPX_LOGGER)
+  Serial.println("[MEM] DIAGNOSTIC BUILD (-DALTURA_MEMDIAG): \"X\" runs the screen cycle. Not for the car."); /* v1.1.31-M9N-35 CHANGE 2 */
+#endif
   lastTick = millis();
 }
+
+/* v1.1.31-M9N-35 CHANGE 2 — screen-cycle memory diagnostic, diagnostic build only. "X" on the
+   serial console opens and closes every child screen MEMCYC_ROUNDS times and prints the free
+   internal heap after each round, which is what tells a leak in a build/delete path from noise.
+   One step per loop() iteration, never a blocking loop: loop() is the LVGL task and the only
+   thing feeding the watchdog on core 1, so blocking here would reset the unit. Each open and
+   each close is followed by MEMCYC_SETTLE iterations so lv_obj_delete_async() has actually run
+   before the heap is read — goBack() only queues the delete. */
+#if defined(ALTURA_MEMDIAG) && defined(ALTURA_GPX_LOGGER)
+#define MEMCYC_ROUNDS 20
+#define MEMCYC_SETTLE 20 /* loop() iterations, about 5 ms each */
+static void memCycAdjust(lv_event_t *) { openAdjust(0); } /* openAdjust takes a target, not an event */
+static const struct { const char *name; void (*open)(lv_event_t *); bool runs; } MEMCYC[] = {
+  { "GPS",     open_gps_cb,     false },
+  { "CLOCK",   open_clock_cb,   false },
+  { "DISPLAY", open_display_cb, false },
+  { "GENERAL", open_general_cb, false },
+  { "THEME",   open_theme_cb,   false },
+  { "FONT",    open_font_cb,    false },
+  { "F RESET", open_freset_cb,  false }, /* opening only; the reset needs CONFIRM */
+  { "ADJUST",  memCycAdjust,    false },
+  { "BUTTON",  open_button_cb,  false },
+  { "TIMER",   open_timer_cb,   true  }, /* also builds and deletes the LAST RUNS top-layer overlay */
+};
+#define MEMCYC_N (sizeof MEMCYC / sizeof MEMCYC[0])
+static uint8_t memCycPhase = 0, memCycIdx = 0, memCycWait = 0;
+static uint16_t memCycRound = 0;
+static uint32_t memCycBase = 0, memCycRoundStart = 0;
+static uint32_t memCycFree(void) { return (uint32_t)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT); }
+void alturaMemCycStart(void) {
+  if (memCycPhase) { Serial.println("[MEM] cycle already running"); return; }
+  if (!scr_menu) { Serial.println("[MEM] no MENU screen (hotspot lock?) — not starting"); return; }
+  memCycRound = 0; memCycIdx = 0; memCycWait = 0;
+  memCycBase = memCycRoundStart = memCycFree();
+  Serial.printf("[MEM] screen cycle: %u rounds of %u screens, free %lu B at start\n",
+                (unsigned)MEMCYC_ROUNDS, (unsigned)MEMCYC_N, (unsigned long)memCycBase);
+  memCycPhase = 1;
+}
+static void memCycStep(void) {
+  switch (memCycPhase) {
+    case 0: return;
+    case 1: /* open screen memCycIdx from MENU */
+      if (lv_screen_active() != scr_menu) lv_screen_load_anim(scr_menu, LV_SCR_LOAD_ANIM_NONE, 0, 0, false);
+      MEMCYC[memCycIdx].open(nullptr);
+      memCycWait = MEMCYC_SETTLE; memCycPhase = 2; break;
+    case 2:
+      if (memCycWait) { memCycWait--; break; }
+      if (MEMCYC[memCycIdx].runs) timer_runs_open_cb(nullptr);
+      memCycWait = MEMCYC_SETTLE; memCycPhase = 3; break;
+    case 3:
+      if (memCycWait) { memCycWait--; break; }
+      if (MEMCYC[memCycIdx].runs) timerRunsClose();
+      memCycPhase = 4; break;
+    case 4: /* leave: forgetChild() + lv_obj_delete_async() */
+      goBack(scr_menu, LV_SCR_LOAD_ANIM_NONE, 0);
+      memCycWait = MEMCYC_SETTLE; memCycPhase = 5; break;
+    case 5:
+      if (memCycWait) { memCycWait--; break; }
+      if (++memCycIdx < MEMCYC_N) { memCycPhase = 1; break; }
+      memCycIdx = 0;
+      memCycRound++;
+      {
+        uint32_t f = memCycFree();
+        Serial.printf("[MEM] round %u/%u: free %lu B, this round %+ld B, total %+ld B, min %lu B\n",
+                      (unsigned)memCycRound, (unsigned)MEMCYC_ROUNDS, (unsigned long)f,
+                      (long)f - (long)memCycRoundStart, (long)f - (long)memCycBase,
+                      (unsigned long)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+        memCycRoundStart = f;
+        if (memCycRound >= MEMCYC_ROUNDS) {
+          Serial.printf("[MEM] cycle done: %u rounds, free %lu -> %lu B (%+ld B, %+ld B per round)\n",
+                        (unsigned)MEMCYC_ROUNDS, (unsigned long)memCycBase, (unsigned long)f,
+                        (long)f - (long)memCycBase, ((long)f - (long)memCycBase) / (long)MEMCYC_ROUNDS);
+          memCycPhase = 0;
+        } else memCycPhase = 1;
+      }
+      break;
+  }
+}
+#endif /* ALTURA_MEMDIAG && ALTURA_GPX_LOGGER */
 
 // =====================
 // ====== LOOP ========
@@ -9310,8 +10944,12 @@ void loop() {
     ui_update(NULL);
     lv_refr_now(NULL);
   }
+#if defined(ALTURA_MEMDIAG) && defined(ALTURA_GPX_LOGGER)
+  memCycStep(); /* v1.1.31-M9N-35 CHANGE 2 — one step, then the handler below runs it out */
+#endif
   uint32_t now = millis();
   lv_task_handler();
+  batTouchPoll(); /* v1.4.0-35-M9N CHANGE 4 — opens the low-battery panel after a tap has been delivered */
   lv_tick_inc(now - lastTick);
   lastTick = now;
 #ifdef ALTURA_FLUSH_DIAG

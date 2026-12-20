@@ -39,6 +39,7 @@ FONT FILES (sketch root)
   fa_font_48.c
   fa_route_48.c
   fa_sliders_48.c
+  fa_stopwatch_48.c
   fa_undo_32.c
   fa_undo_48.c
   hdr28_montserrat.c

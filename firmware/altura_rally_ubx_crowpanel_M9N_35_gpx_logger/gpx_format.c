@@ -65,6 +65,17 @@ int gpx_fmt_point(char *buf, size_t n, const gpx_point_t *p) {
      negative is folded too. Integer arithmetic: gpx_format.c does not include math.h. */
   long crs = (long)(p->hdg_deg >= 0.0f ? p->hdg_deg + 0.5f : p->hdg_deg - 0.5f);
   crs %= 360; if (crs < 0) crs += 360;
+  /* v1.5.5-35-M9N CHANGE 1 — stage mark, last inside <extensions> beside the other altura fields
+     (out-of-schema content inside gpxtpx is what a validating reader rejects, v1.0.99). One element
+     for all three kinds, so the page looks up one name per point, not three. */
+  char mk[GPX_MK_MAX]; mk[0] = 0;
+  if (p->mk == GPX_MK_GO || p->mk == GPX_MK_SW0) {
+    char mts[26]; /* the timestamp is 24 characters; 26 keeps the whole field provably inside mk[] */
+    gpx_fmt_utc(mts, sizeof mts, &p->mk_t);
+    snprintf(mk, sizeof mk, "<altura:mk>%s %s</altura:mk>", p->mk == GPX_MK_GO ? "go" : "sw0", mts);
+  } else if (p->mk == GPX_MK_SW1) {
+    snprintf(mk, sizeof mk, "<altura:mk>sw1 %lu</altura:mk>", (unsigned long)p->mk_ms);
+  }
   return snprintf(buf, n,
     /* v1.0.57-M9N-35 CHANGE 4 — GPX 1.1 <sat> / <hdop> (schema order: ele, time, sat, hdop, extensions) and
        Garmin TrackPointExtension v2 speed (m/s) and course, which Strava and Garmin Connect read; was
@@ -72,11 +83,16 @@ int gpx_fmt_point(char *buf, size_t n, const gpx_point_t *p) {
     "<trkpt lat=\"%s%lu.%07lu\" lon=\"%s%lu.%07lu\"><ele>%.1f</ele><time>%s</time>%s"
     "<sat>%u</sat><hdop>%.1f</hdop>"
     "<extensions><gpxtpx:TrackPointExtension><gpxtpx:speed>%.2f</gpxtpx:speed><gpxtpx:course>%ld</gpxtpx:course></gpxtpx:TrackPointExtension>"
-    "<altura:trip_km>%.3f</altura:trip_km><altura:total_km>%.3f</altura:total_km></extensions></trkpt>\n",
+    "<altura:trip_km>%.3f</altura:trip_km><altura:total_km>%.3f</altura:total_km>"
+    /* v1.1.14-M9N-35 CHANGE 2 — NAV-PVT headAcc, so a reader can tell how far to trust gpxtpx:course: headMot is
+       a velocity-vector heading and its accuracy collapses as speed does. altura namespace, not gpxtpx: the Garmin
+       TrackPointExtension v2 schema has no accuracy element, and v1.0.99 showed a validating reader rejects
+       out-of-schema content there. */
+    "<altura:hdg_acc>%.1f</altura:hdg_acc>%s</extensions></trkpt>\n", /* v1.5.5-35-M9N CHANGE 1 — %s: the stage mark, usually empty */
     las, (unsigned long)(lau / 10000000u), (unsigned long)(lau % 10000000u),
     los, (unsigned long)(lou / 10000000u), (unsigned long)(lou % 10000000u),
     (double)p->alt_m, ts, kind, (unsigned)p->sats, (double)p->hdop, (double)p->spd_kmh / 3.6, crs,
-    p->trip_km, p->total_km);
+    p->trip_km, p->total_km, (double)p->hdgacc_deg, mk);
 }
 
 void gpx_pending_init(gpx_pending_t *p, char *buf, size_t cap) {

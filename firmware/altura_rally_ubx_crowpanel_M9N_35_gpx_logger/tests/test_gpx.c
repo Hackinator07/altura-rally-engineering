@@ -1,9 +1,11 @@
 /* tests/test_gpx.c — PC tests for gpx_decide.c and gpx_format.c (v1.0.48-M9N-35 CHANGE 1; decider tests rewritten v1.0.64-M9N-35 CHANGE 1).
    Build & run from the sketch folder:  gcc -std=c11 -DGPX_HOST_TEST -Wall -Wextra -O1 -fsanitize=address,undefined \
-     -I. tests/test_gpx.c gpx_decide.c gpx_format.c -lm -o /tmp/test_gpx && /tmp/test_gpx
+     -I. tests/test_gpx.c gpx_decide.c gpx_format.c gpx_marks.c -lm -o /tmp/test_gpx && /tmp/test_gpx
+   (v1.5.5-35-M9N CHANGE 1 — gpx_marks.c added to the line above.)
    The Arduino IDE ignores this folder (only src/ is compiled recursively). */
 #include "../gpx_decide.h"
 #include "../gpx_format.h"
+#include "../gpx_marks.h" /* v1.5.5-35-M9N CHANGE 1 */
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
@@ -141,18 +143,58 @@ static void test_stop(void) {
   CHECK(s.starts == 2 && s.segs == 1); /* the first segment only; a 15 s stop does not break it */
 }
 
-/* Stop of >= 20 s: new segment; >= 15 min: new file */
+/* Stop of >= GPX_SEG_STOP_MS: new segment; >= 15 min: new file.
+   v1.5.4-35-M9N CHANGE 3 — the threshold is 150 s, not 20 s, so the 21 s stop here no longer breaks
+   the track (it is a traffic light or a control wait); a 160 s halt still does. */
 static void test_seg_and_file(void) {
   gpx_decide_t d; gpx_decide_init(&d); sim_t s = { 0 };
   sim_wait(&d, &s, 1000);
   sim_drive(&d, &s, 20000, 60, 60); sim_drive(&d, &s, 4000, 60, 0);
   sim_wait(&d, &s, 21000);
   sim_drive(&d, &s, 10000, 0, 60);
-  CHECK(s.segs == 2 && s.files == 0);
+  CHECK(s.segs == 1 && s.files == 0);  /* 21 s: no break */
+  sim_drive(&d, &s, 4000, 60, 0);
+  sim_wait(&d, &s, 160000);
+  sim_drive(&d, &s, 10000, 0, 60);
+  CHECK(s.segs == 2 && s.files == 0);  /* 160 s: a real halt, break */
   sim_drive(&d, &s, 4000, 60, 0);
   sim_wait(&d, &s, 15u * 60u * 1000u);
   sim_drive(&d, &s, 10000, 0, 60);
   CHECK(s.segs == 2 && s.files == 1 && d.n_file == 1);
+}
+
+/* v1.5.4-35-M9N BUG FIX 4 — a gap in fixes that ends with the car standing still must not open a
+   segment on a stationary point and leave it there on its own. Reproduces segments 5 and 6 of the
+   real file 20261216_220104.gpx, which held one point and four points over no distance. */
+static void test_gap_then_stationary(void) {
+  gpx_decide_t d; gpx_decide_init(&d); sim_t s = { 0 };
+  sim_wait(&d, &s, 1000);
+  sim_drive(&d, &s, 20000, 60, 60);                 /* MOVING */
+  int writes_before = s.writes, segs_before = s.segs;
+  s.t += 9000;                                      /* 9 s with no fixes; the car stopped during it */
+  /* Fixes return with the car stationary. It is still in the MOVING state: the 3 s stop timer has
+     not elapsed, so this takes the ordinary write path, where the pending break used to be spent. */
+  sim_count(&s, gpx_decide(&d, LAT0 + (int32_t)s.lat, LON0, s.t += 100, 0.3f, 0.3f, 0.8f, 16));
+  CHECK(s.writes == writes_before);                 /* not written */
+  CHECK(s.segs == segs_before);                     /* so no one-point segment */
+  CHECK(d.seg_pending);                             /* the break is held, not spent */
+  sim_drive(&d, &s, 10000, 0, 60);                  /* drive away */
+  CHECK(s.segs == segs_before + 1);                 /* and lands on the first point that moved */
+}
+
+/* v1.5.4-35-M9N BUG FIX 5 — when the pending break is spent on the stop point, a halt past
+   GPX_SEG_STOP_MS must not then open a second segment and leave that point alone in the first. */
+static void test_lone_stop_point(void) {
+  gpx_decide_t d; gpx_decide_init(&d); sim_t s = { 0 };
+  sim_wait(&d, &s, 1000);
+  sim_drive(&d, &s, 20000, 60, 60);
+  s.t += 9000;                       /* a gap; the car stopped while the fixes were missing */
+  sim_wait(&d, &s, 3500);            /* fixes return stationary: the STOP branch spends the break */
+  int segs_after_stop = s.segs;
+  CHECK(segs_after_stop == 2);       /* the stop point opened a segment of its own */
+  sim_wait(&d, &s, 160000);          /* halt longer than GPX_SEG_STOP_MS */
+  sim_drive(&d, &s, 10000, 0, 60);
+  CHECK(s.segs == segs_after_stop);  /* the resume joins it rather than opening a third */
 }
 
 /* Position jumps: one or two are dropped; three in a row are taken as real and start a new segment */
@@ -240,8 +282,11 @@ static void test_lspr_section(void) {
   stop_for(&d, &s, 70, 20u * 60u * 1000u);                   /* regroup 20 min -> new file */
   sim_drive(&d, &s, 5000, 0, 70); sim_drive(&d, &s, 60000, 70, 70);
   CHECK(s.files == 1);
-  /* segments: first + after TC, start line, stop control, refuel, TC, stop control = 7; the regroup makes the file */
-  CHECK(s.segs == 7);
+  /* v1.5.4-35-M9N CHANGE 3 — segments: first + the two TRIP resets + the 5 min refuel = 4; the
+     regroup makes the file. The TC waits (2 min, 1.5 min), the start-line wait (1 min) and the stop
+     controls (1 min, 45 s) are all under the 150 s threshold now and no longer break the track —
+     the TRIP reset at each stage start is what carries the structure. */
+  CHECK(s.segs == 4);
   CHECK(s.trip0 == 2 && s.starts == 8 && s.stops == 7);
 }
 
@@ -250,7 +295,7 @@ static void test_format(void) {
   gpx_utc_t t = { 2026, 11, 27, 21, 57, 3, 40 };
   CHECK(gpx_fmt_utc(buf, sizeof buf, &t) == 24 && strcmp(buf, "2026-11-27T21:57:03.040Z") == 0);
   CHECK(gpx_fmt_stem(buf, sizeof buf, &t) == 15 && strcmp(buf, "20261127_215703") == 0);
-  gpx_point_t p = { LAT0, LON0, 262.4f, 98.7f, 271.0f, 0.8f, 17, 12.345, 678.901, t, GPX_KIND_NONE };
+  gpx_point_t p = { LAT0, LON0, 262.4f, 98.7f, 271.0f, 0.8f, 17, 12.345, 678.901, t, GPX_KIND_NONE, 12.34f /* v1.1.14-M9N-35 CHANGE 2 — hdgacc_deg */, GPX_MK_NONE, { 0 }, 0u /* v1.5.5-35-M9N CHANGE 1 — no stage mark */ };
   int n = gpx_fmt_point(buf, sizeof buf, &p);
   CHECK(n > 0 && n < GPX_POINT_MAX);
   CHECK(strstr(buf, "lat=\"43.0730000\"") && strstr(buf, "lon=\"-89.3840000\""));
@@ -277,11 +322,16 @@ static void test_format(void) {
     h.hdg_deg = 271.5f; gpx_fmt_point(c, sizeof c, &h); CHECK(strstr(c, "<gpxtpx:course>272</gpxtpx:course>"));
   }
   { /* the longest point still fits with the segment break in front */
-    gpx_point_t w = { -899999999, -1799999999, -1234.5f, 399.9f, 359.9f, 99.9f, 99, 99999.999, 999999.999, t, GPX_KIND_NONE };
+    gpx_point_t w = { -899999999, -1799999999, -1234.5f, 399.9f, 359.9f, 99.9f, 99, 99999.999, 999999.999, t,
+                      GPX_KIND_TRIP0, 42949.67f, GPX_MK_NONE, { 0 }, 0u /* v1.5.5-35-M9N CHANGE 1 — no stage mark */ }; /* v1.1.14-M9N-35 CHANGE 2 — with a <type>, and headAcc at U4 max x 1e-5,
+                                                      the widest the field can print: 432 B, +18 for the break = 450 */
     char big[600]; int m = gpx_fmt_point(big, sizeof big, &w);
     CHECK(m > 0 && m + (int)sizeof(GPX_SEGBREAK) - 1 < GPX_POINT_MAX);
   }
   CHECK(strstr(buf, "<altura:trip_km>12.345</altura:trip_km>") && strstr(buf, "<altura:total_km>678.901</altura:total_km>"));
+  /* v1.1.14-M9N-35 CHANGE 2 — heading accuracy in the altura namespace, after total_km, before </extensions>; never in gpxtpx */
+  CHECK(strstr(buf, "<altura:total_km>678.901</altura:total_km><altura:hdg_acc>12.3</altura:hdg_acc></extensions>"));
+  CHECK(!strstr(buf, "gpxtpx:hdg_acc") && !strstr(buf, "gpxtpx:headAcc"));
   CHECK(buf[n - 1] == '\n' && strstr(buf, "</trkpt>\n"));
   /* small negative values keep the sign and the leading zeros */
   gpx_point_t q = p; q.lat_e7 = -5; q.lon_e7 = 1234567;
@@ -344,7 +394,7 @@ static void test_utc_pvt(void) {
 static void test_kind_and_split(void) {
   char buf[GPX_POINT_MAX];
   gpx_utc_t t = { 2026, 11, 27, 21, 57, 3, 40 };
-  gpx_point_t p = { LAT0, LON0, 262.4f, 98.7f, 271.0f, 0.8f, 17, 12.345, 678.901, t, GPX_KIND_NONE };
+  gpx_point_t p = { LAT0, LON0, 262.4f, 98.7f, 271.0f, 0.8f, 17, 12.345, 678.901, t, GPX_KIND_NONE, 0.0f /* v1.1.14-M9N-35 CHANGE 2 */, GPX_MK_NONE, { 0 }, 0u /* v1.5.5-35-M9N CHANGE 1 — no stage mark */ };
   gpx_fmt_point(buf, sizeof buf, &p);
   CHECK(!strstr(buf, "<type>"));
   p.kind = GPX_KIND_STOP; gpx_fmt_point(buf, sizeof buf, &p);
@@ -363,6 +413,126 @@ static void test_kind_and_split(void) {
   CHECK(!q.has_split && q.len == 0);
 }
 
+
+/* ---- v1.5.5-35-M9N CHANGE 1 — stage marks (gpx_marks.c) and their field in the point ---- */
+static gpx_utc_t mk_utc(uint32_t ms) { gpx_utc_t t = { 2026, 12, 19, 15, (uint8_t)((ms / 60000u) % 60u), (uint8_t)((ms / 1000u) % 60u), (uint16_t)(ms % 1000u) }; return t; }
+/* the gate, evaluated at 25 Hz for dur_ms */
+static void mk_run(gpx_marks_t *m, uint32_t *now, uint32_t dur_ms, bool gate) {
+  for (uint32_t e = 0; e < dur_ms; e += 40) { *now += 40; gpx_utc_t t = mk_utc(*now); gpx_marks_gate(m, gate, *now, &t); }
+}
+static void test_marks(void) {
+  gpx_marks_t m; gpx_point_t p; memset(&p, 0, sizeof p);
+  uint32_t now = 0;
+  /* a launch from standing: the mark is the FIRST epoch the gate is true, with that epoch's UTC */
+  gpx_marks_init(&m);
+  mk_run(&m, &now, 5000, false);
+  CHECK(!m.go);
+  mk_run(&m, &now, 40, true);
+  CHECK(m.go && m.n_go == 1 && m.go_ms == 5040 && m.go_t.ss == 5 && m.go_t.ms == 40);
+  mk_run(&m, &now, 3000, true); /* still moving: no second mark, the first is untouched */
+  CHECK(m.n_go == 1 && m.go_ms == 5040);
+  CHECK(gpx_marks_peek(&m, &p, now) == GPX_MK_GO && p.mk == GPX_MK_GO && p.mk_t.ss == 5 && p.mk_t.ms == 40);
+  /* peek does not consume: a point dropped for a full buffer leaves its mark for the next one */
+  CHECK(gpx_marks_peek(&m, &p, now) == GPX_MK_GO && m.go);
+  gpx_marks_pop(&m, GPX_MK_GO);
+  CHECK(!m.go && gpx_marks_peek(&m, &p, now) == GPX_MK_NONE && p.mk == GPX_MK_NONE);
+
+  /* power-on already moving: nothing saw the car standing, so it is not a launch */
+  gpx_marks_init(&m); now = 0;
+  mk_run(&m, &now, 2000, true);
+  CHECK(!m.go && m.n_go == 0);
+  /* a dip under the gate shorter than GPX_GO_REST_MS is not a stop */
+  mk_run(&m, &now, GPX_GO_REST_MS - 200, false);
+  mk_run(&m, &now, 400, true);
+  CHECK(m.n_go == 0);
+  /* exactly at the limit it is: the gate has been false GPX_GO_REST_MS by the epoch before the rise */
+  mk_run(&m, &now, GPX_GO_REST_MS + 40, false);
+  mk_run(&m, &now, 40, true);
+  CHECK(m.n_go == 1);
+
+  /* the gate unevaluated for longer than GPX_GO_GAP_MS (no fix): a true after it is not a launch,
+     and the false time from before the gap does not count toward the next one */
+  gpx_marks_init(&m); now = 0;
+  mk_run(&m, &now, 5000, false);
+  now += GPX_GO_GAP_MS + 500;
+  mk_run(&m, &now, 400, true);
+  CHECK(m.n_go == 0);
+
+  /* a pull-forward and then the real start: the newest launch replaces the one never written */
+  gpx_marks_init(&m); now = 0;
+  mk_run(&m, &now, 5000, false);
+  mk_run(&m, &now, 3000, true);            /* creep */
+  uint32_t creep = m.go_ms;
+  mk_run(&m, &now, 20000, false);          /* on the line */
+  mk_run(&m, &now, 40, true);              /* launch */
+  CHECK(m.n_go == 2 && m.go && m.go_ms == now && m.go_ms != creep);
+
+  /* a launch mark nothing has carried for GPX_GO_STALE_MS is dropped, not written late */
+  CHECK(gpx_marks_peek(&m, &p, now + GPX_GO_STALE_MS) == GPX_MK_GO);
+  CHECK(gpx_marks_peek(&m, &p, now + GPX_GO_STALE_MS + 1) == GPX_MK_NONE && !m.go && m.n_stale == 1);
+
+  /* three pending at once leave on three points, oldest kind first */
+  gpx_marks_init(&m); now = 0;
+  mk_run(&m, &now, 2000, false);
+  mk_run(&m, &now, 40, true);
+  { gpx_utc_t t = mk_utc(now); gpx_marks_sw_start(&m, &t); }
+  gpx_marks_sw_pause(&m, 506600u);
+  CHECK(gpx_marks_peek(&m, &p, now) == GPX_MK_GO);  gpx_marks_pop(&m, GPX_MK_GO);
+  CHECK(gpx_marks_peek(&m, &p, now) == GPX_MK_SW0 && p.mk_t.ss == 2 && p.mk_t.ms == 40); gpx_marks_pop(&m, GPX_MK_SW0);
+  CHECK(gpx_marks_peek(&m, &p, now) == GPX_MK_SW1 && p.mk_ms == 506600u); gpx_marks_pop(&m, GPX_MK_SW1);
+  CHECK(gpx_marks_peek(&m, &p, now) == GPX_MK_NONE);
+
+  /* a new file drops a pending pause only: it belongs to the stage that ended. The launch and the
+     stopwatch start survive, for a TRIP reset pressed just after the car moves off. */
+  mk_run(&m, &now, 2000, false);
+  mk_run(&m, &now, 40, true);
+  { gpx_utc_t t = mk_utc(now); gpx_marks_sw_start(&m, &t); }
+  gpx_marks_sw_pause(&m, 1234u);
+  gpx_marks_newfile(&m);
+  CHECK(m.go && m.sw0 && !m.sw1);
+  /* logging stopped: nothing waits for a later session, and the gate history starts over */
+  gpx_marks_reset(&m);
+  CHECK(!m.go && !m.sw0 && !m.sw1 && !m.hist);
+  mk_run(&m, &now, 400, true);
+  CHECK(!m.go);
+}
+
+static void test_mark_format(void) {
+  char buf[GPX_POINT_MAX];
+  gpx_utc_t t = { 2026, 11, 27, 21, 57, 3, 40 };
+  gpx_point_t p = { LAT0, LON0, 262.4f, 98.7f, 271.0f, 0.8f, 17, 12.345, 678.901, t, GPX_KIND_NONE, 12.34f, GPX_MK_NONE, { 0 }, 0u };
+  CHECK(p.mk == GPX_MK_NONE);
+  gpx_fmt_point(buf, sizeof buf, &p);
+  CHECK(!strstr(buf, "altura:mk") && strstr(buf, "<altura:hdg_acc>12.3</altura:hdg_acc></extensions></trkpt>\n"));
+  gpx_utc_t g = { 2026, 11, 27, 21, 57, 1, 960 };
+  p.mk = GPX_MK_GO; p.mk_t = g; gpx_fmt_point(buf, sizeof buf, &p);
+  CHECK(strstr(buf, "<altura:hdg_acc>12.3</altura:hdg_acc><altura:mk>go 2026-11-27T21:57:01.960Z</altura:mk></extensions></trkpt>\n"));
+  p.mk = GPX_MK_SW0; gpx_fmt_point(buf, sizeof buf, &p);
+  CHECK(strstr(buf, "</altura:hdg_acc><altura:mk>sw0 2026-11-27T21:57:01.960Z</altura:mk></extensions>"));
+  p.mk = GPX_MK_SW1; p.mk_ms = 506600u; gpx_fmt_point(buf, sizeof buf, &p);
+  CHECK(strstr(buf, "</altura:hdg_acc><altura:mk>sw1 506600</altura:mk></extensions>"));
+  CHECK(strstr(buf, "<time>2026-11-27T21:57:03.040Z</time><sat>17</sat>")); /* the point's own time is not the mark's */
+  /* Sizes. The widest mark is sw0 with a full timestamp (51 B); sw1 at the stopwatch's 99:59.9
+     ceiling and at the largest uint32 are both shorter. One mark on the worst-case point still
+     fits GPX_POINT_MAX with a segment break in front — by 11 bytes, which is why there is never
+     a second mark on a point. And the launch burst (two ring fixes, the current point with its
+     <type> and a mark, the break) fits the 1536 B pending buffer of gpx_logger.cpp. */
+  gpx_point_t w = { -899999999, -1799999999, -1234.5f, 399.9f, 359.9f, 99.9f, 99, 99999.999, 999999.999, t,
+                    GPX_KIND_TRIP0, 42949.67f, GPX_MK_NONE, { 0 }, 0u };
+  char big[700];
+  int plain = gpx_fmt_point(big, sizeof big, &w);
+  CHECK(plain == 432);
+  w.mk = GPX_MK_SW0; w.mk_t = g;
+  int with = gpx_fmt_point(big, sizeof big, &w);
+  CHECK(with - plain == 51 && with - plain < GPX_MK_MAX);
+  CHECK(with + (int)sizeof(GPX_SEGBREAK) - 1 < GPX_POINT_MAX);
+  w.mk = GPX_MK_GO; CHECK(gpx_fmt_point(big, sizeof big, &w) - plain == 50);
+  w.mk = GPX_MK_SW1; w.mk_ms = 5999900u; CHECK(gpx_fmt_point(big, sizeof big, &w) - plain == 34);
+  w.mk_ms = 4294967295u; CHECK(gpx_fmt_point(big, sizeof big, &w) - plain == 37);
+  gpx_point_t r = w; r.kind = GPX_KIND_NONE; r.mk = GPX_MK_NONE;
+  int ring = gpx_fmt_point(big, sizeof big, &r);
+  CHECK(2 * ring + with + (int)sizeof(GPX_SEGBREAK) - 1 <= 1536);
+}
 
 /* v1.1.2-M9N-35 CHANGE 1 — GPX_F_GAP marks a <trkseg> break that spans movement nobody observed,
    so a reader that flattens segments can at least tell which joins are fictional. A stop does not
@@ -397,9 +567,10 @@ static void test_gap_marker(void) {
 
 int main(void) {
   test_utc_pvt(); test_dist(); test_quality(); test_garage_noise(); test_outdoor_static(); test_creep();
-  test_start_and_rate(); test_stop(); test_seg_and_file(); test_jump(); test_gap(); test_trip_mark(); test_lspr_section();
+  test_start_and_rate(); test_stop(); test_seg_and_file(); test_gap_then_stationary(); test_lone_stop_point(); test_jump(); test_gap(); test_trip_mark(); test_lspr_section();
   test_gap_marker();
   test_format(); test_pending(); test_kind_and_split();
+  test_marks(); test_mark_format(); /* v1.5.5-35-M9N CHANGE 1 */
   printf("%d checks, %d failures\n", checks, fails);
   return fails ? 1 : 0;
 }

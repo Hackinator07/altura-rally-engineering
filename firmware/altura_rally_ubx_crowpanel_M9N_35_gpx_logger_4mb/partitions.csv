@@ -1,0 +1,9 @@
+# Name,   Type, SubType, Offset,   Size,     Flags
+# altura_rally_ubx_crowpanel_M9N_35_gpx_logger_4mb: 4 MB flash, ONE 3 MB app slot (no Wi-Fi update).
+# Same as the core's huge_app layout. nvs keeps the production offset/size so ODO, TRIP and
+# settings sit where they do on an 8 MB unit.
+nvs,      data, nvs,     0x9000,   0x5000,
+otadata,  data, ota,     0xe000,   0x2000,
+app0,     app,  ota_0,   0x10000,  0x300000,
+spiffs,   data, spiffs,  0x310000, 0xE0000,
+coredump, data, coredump,0x3F0000, 0x10000,

@@ -186,11 +186,39 @@ static void test_csv(void) {
   printf("  csv: %s", l);
 }
 
+/* v1.5.5-35-M9N BUG FIX 1 — the start clamp, both ways it can go wrong.
+   A car that creeps between ACC_REST_KMH and ACC_STAND_KMH through the whole arming window never
+   writes last_rest_ms, so that alone is no bound (it is still 0 from acc_init). The run start must
+   still be bounded by the standing window. The trace below trips the trigger and then ramps very
+   slowly through the fit window, so the fitted line wants to run far back:
+     bound from stand_since_ms (correct)      t0 is 2040 ms before the trigger
+     no bound at all (last_rest_ms alone)     t0 is 6000 ms before the trigger
+     bound from the standing line (v1.1.33)   t0 is   80 ms before the trigger
+   The last of those also truncates every clean launch, which is what test_mph_run() catches.
+   Together the two tests pin the clamp from both sides. */
+static void test_creep_arm_bounded(void) {
+  acc_state_t s; acc_init(&s, &ACC_SET_MPH);
+  uint32_t t = 100000; const uint32_t P = 40;
+  for (int i = 0; i < 10; i++) { acc_set_alt(&s, 250.0f, true); acc_step(&s, t, 8.0f, true, 25.0f); t += P; }
+  uint32_t creep0 = t;
+  for (int i = 0; i < 50; i++) { acc_set_alt(&s, 250.0f, true); acc_step(&s, t, 1.5f, true, 25.0f); t += P; }
+  uint32_t trig = t;
+  float v = 3.0f;
+  for (int i = 0; i < 12; i++) { acc_set_alt(&s, 250.0f, true); acc_step(&s, t, v, true, 25.0f); t += P; v += 0.02f; }
+  for (int i = 0; i < 40; i++) { acc_set_alt(&s, 250.0f, true); if (acc_step(&s, t, v, true, 25.0f)) break; t += P; v += 0.576f; }
+  CHECK(s.fit_done);
+  CHECK(s.last_rest_ms == 0); /* never below ACC_REST_KMH: that bound really is unusable here */
+  double back = (double)trig - s.t0_ms;
+  CHECK(back > 0.0);                                              /* the run started before the trigger */
+  CHECK(back <= (double)(trig - creep0) + (double)P + 1.0);       /* but no earlier than the standing window */
+}
+
 int main(void) {
   test_csv();
   test_noise();
   test_mph_run(); test_kmh_run_low_rate(); test_lift_ends_run(); test_grade(); test_gap_aborts();
   test_bad_fix_aborts(); test_needs_stand(); test_week_rollover(); test_restart_and_set_switch();
+  test_creep_arm_bounded(); /* v1.5.5-35-M9N BUG FIX 1 */
   printf("%d checks, %d failures\n", checks, fails);
   return fails ? 1 : 0;
 }

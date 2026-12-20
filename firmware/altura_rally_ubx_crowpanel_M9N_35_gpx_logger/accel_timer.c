@@ -1,4 +1,4 @@
-/* accel_timer.c — see accel_timer.h (v1.0.49-M9N-35 CHANGE 1) */
+/* accel_timer.c — see accel_timer.h (v1.0.49-M9N-35 CHANGE 1; v1.5.5-35-M9N BUG FIX 1) */
 /* Compiled only into the GPX-logger variant (-DALTURA_GPX_LOGGER) and the PC tests (-DGPX_HOST_TEST). */
 #if defined(ALTURA_GPX_LOGGER) || defined(GPX_HOST_TEST)
 #include "accel_timer.h"
@@ -70,12 +70,34 @@ static void fit_add(acc_state_t *s, double d, double h, double w) {
   s->fn += w; s->fd += w * d; s->fh += w * h; s->fdd += w * d * d; s->fdh += w * d * h;
 }
 
+/* v1.5.5-35-M9N BUG FIX 1 — the base of the lower clamp on the start time.
+   The documented rule (see accel_timer.h) is the last sample TRULY AT REST, below ACC_REST_KMH,
+   and the header says in as many words that the standing line cannot be this bound: at 25 Hz a
+   launching car sits under ACC_STAND_KMH for about 0.15 s OF THE RUN ITSELF, so anything tracking
+   the standing line lands inside the run and truncates its start.
+   v1.1.33-M9N-35 BUG FIX 1 made it exactly that bound (the later of last_rest_ms and a new
+   stand_last_ms, written on every standing epoch) to solve a real problem: last_rest_ms is never
+   written for a car that creeps between ACC_REST_KMH and ACC_STAND_KMH through the whole arming
+   window, and is zero until the first time the car rests after a power-on or a unit change, so
+   alone it is sometimes no bound at all. The cure was worse: it cost every clean launch 0.08 s at
+   4 m/s^2 and 0.32 s at 1.5 m/s^2, always flattering, on every 0-x, 1/8 and 1/4 the unit reports.
+   So: use last_rest_ms when it belongs to the CURRENT standing window, which is the documented
+   rule and the normal case; otherwise the car never came to rest in this window and the earliest
+   time it is known to have been below the standing line is stand_since_ms, which is before the
+   run rather than inside it. A run can only begin from ACC_ARMED and ACC_ARMED is only reached
+   through the branch that sets stand_since_ms, so that fallback is always a real time.
+   Signed difference, so a GNSS week rollover between the two still compares correctly. */
+static uint32_t clamp_base(const acc_state_t *s) {
+  if ((int32_t)(s->last_rest_ms - s->stand_since_ms) >= 0) return s->last_rest_ms;
+  return s->stand_since_ms;
+}
+
 /* Where the speed left 0: line through (ta, va) and (tb, vb) back to 0, clamped to
-   [last sample at rest - one period, ta]. */
+   [last sample standing or at rest - one period, ta]. */
 static double start_ms(const acc_state_t *s, uint32_t ta, float va, uint32_t tb, float vb) {
   double t0 = ta;
   if (vb > va && tb > ta) t0 = ta - va / ((vb - va) / (double)(tb - ta));
-  double lo = (double)s->last_rest_ms - (double)(tb - ta);
+  double lo = (double)clamp_base(s) - (double)(tb - ta); /* v1.1.33-M9N-35 BUG FIX 1 — was last_rest_ms */
   if (t0 < lo) t0 = lo;
   if (t0 > ta) t0 = ta;
   return t0;
@@ -95,7 +117,7 @@ static void fit_t0_done(acc_state_t *s, uint32_t period_ms) {
   if (slope <= 0.0) return;
   double icpt = (s->fit_v - slope * s->fit_t) / n;           /* km/h at p1_ms */
   double t0 = (double)s->p1_ms - icpt / slope;
-  double lo = (double)s->last_rest_ms - (double)period_ms;
+  double lo = (double)clamp_base(s) - (double)period_ms; /* v1.1.33-M9N-35 BUG FIX 1 — was last_rest_ms */
   if (t0 < lo) t0 = lo;
   if (t0 > s->p1_ms) t0 = s->p1_ms;
   s->dist_m += s->p1_kmh / 2.0f / 3.6f * (float)((s->t0_ms - t0) / 1000.0); /* first segment starts at the new t0 */

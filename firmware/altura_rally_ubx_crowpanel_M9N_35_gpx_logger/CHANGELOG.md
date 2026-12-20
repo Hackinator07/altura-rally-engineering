@@ -2,6 +2,2460 @@
 
 Newest first. Each version block lists its CHANGE and BUG FIX entries with WAS, NOW, Scope and Revert. Up to v1.0.40-M9N-35 these blocks were the comment header of `altura_rally_ubx_crowpanel_M9N_35.ino`; they were moved here unchanged in v1.0.41-M9N-35 (2026-11-26). The change sites in the code still carry version-keyed comments.
 
+## v1.5.5-35-M9N
+
+```text
+  BUG FIX 1 — the acceleration timer's start clamp. Found by running tests/test_accel.c during the
+    pre-production audit: it was failing 8 of 64 and had been since v1.1.33-M9N-35. Nothing in that
+    version's own entry records a test run, which is how it shipped.
+    WAS — v1.1.33-M9N-35 BUG FIX 1 changed the lower bound on the extrapolated run start from
+      last_rest_ms (last epoch below ACC_REST_KMH, 0.5 km/h) to clamp_base() = the later of that and
+      a new stand_last_ms, written on EVERY standing epoch (below ACC_STAND_KMH, 2.0 km/h).
+      A launching car is below 2.0 km/h for the first part of its own run — about 139 ms at
+      4 m/s^2 — and those epochs are still ARMED, so stand_last_ms tracked forward INTO the run and
+      the clamp then truncated its start. accel_timer.h says this in as many words on its own line
+      7-8: the bound is the last sample truly at rest, and "the standing line itself cannot be that
+      bound". v1.1.33 made it exactly that bound, against the file's own documentation.
+      Cost, measured on the constant-acceleration test at 25 Hz — every from-zero split short, so
+      every time the unit reported was FLATTERING, and worse the slower the launch:
+        4.0 m/s^2  t0 clamped to  80 ms  0-60 read 6.643 s against a true 6.706 s
+        3.0 m/s^2  t0 clamped to 120 ms
+        2.0 m/s^2  t0 clamped to 200 ms
+        1.5 m/s^2  t0 clamped to 320 ms
+      0-30, 0-60, 0-100, 1/8 and 1/4 all carry it; the rolling 60-100 split does not, because both
+      of its crossings are inside the run. At 1 Hz the bound goes negative and never binds, which is
+      why the low-rate path was clean and only 8 of the 64 checks failed.
+    NOW — clamp_base() uses last_rest_ms when it belongs to the CURRENT standing window
+      (last_rest_ms >= stand_since_ms, signed, so a week rollover still compares correctly), which
+      is the documented rule and the normal case. Otherwise the car never came to rest in this
+      window — the real problem v1.1.33 was solving — and the bound falls back to stand_since_ms,
+      which is before the run rather than inside it. A run can only begin from ACC_ARMED, and
+      ACC_ARMED is only reached through the branch that sets stand_since_ms, so the fallback is
+      always a real time and never zero.
+      stand_last_ms is REMOVED, field and assignment. It existed only to serve the broken bound,
+      and leaving it would invite the same wiring back. accel_timer.h carries a note not to add a
+      tracker of the standing line in its place.
+    REJECTED — snapshotting the clamp base at begin_run(). Proposed first and wrong: stand_last_ms
+      stops updating the moment the run starts, so the damage is already done by the pre-trigger
+      epochs between 0.5 and 2.0 km/h. A snapshot would have captured the same bad value.
+    ALSO REJECTED — a plain revert to last_rest_ms alone. It passes the existing 64 checks but
+      restores the v1.1.33 defect, and the new test below fails it.
+    Scope — clamp_base() in accel_timer.c, the struct field in accel_timer.h, one added test.
+      No thresholds, no targets, no CSV format, nothing else in the timer. Both 3.5" folders.
+    Revert — restore clamp_base() and the stand_last_ms field and assignment, and accept that every
+      standing-start time the unit reports is optimistic.
+
+  TEST — tests/test_accel.c: test_creep_arm_bounded(), + 4 checks, 68 total, 0 failures under
+    -Wall -Wextra and ASan/UBSan. The clamp is now pinned from BOTH sides, which is the point:
+      the fix                              68 checks, 0 failures
+      last_rest_ms alone (no bound)        68 checks, 1 failure  (t0 ran 6000 ms back)
+      v1.1.33 standing-line bound          68 checks, 8 failures (t0 only 80 ms back)
+    A car creeps at 1.5 km/h through the whole arming window, never below ACC_REST_KMH, then trips
+    the trigger and ramps slowly through the fit window so the fitted line wants to run far back.
+    Correct behaviour puts t0 at the standing window plus one period, 2040 ms before the trigger.
+
+  ---- added to v1.5.5 on 2026-12-19, WITHOUT a version bump, at Jason's direction (the manual
+       names v1.5.5). A unit flashed with v1.5.5 before this date does not have what follows, and
+       nothing on its screen says so: the RIDES tab shows no "Stage" line on such a unit. ----
+
+  CHANGE 1 — stage marks in the GPX file (gpx_marks.c / .h, new).
+    WAS — a ride held the track, the TRIP-reset point (<type>trip0</type>) and every stop, and
+      nothing else about a stage. Two instants a stage needs were not in it:
+        the launch. A file opens only once the car has held GPX_MOVE_KMH for 2 s, and the launch
+          ring keeps one fix a second, so the first recorded speed of a launch is already well up.
+          Measured in real file 20261216_220104.gpx, three launches: 5.5, 3.6 and 8.0 mph.
+        the flying finish. GPS cannot see the board; only the co-driver's tap on the stopwatch can.
+    NOW — three marks, each ONE extra field on a point that is being written anyway:
+        <altura:mk>go UTC</altura:mk>   the fix on which the car first passed the MIN SPEED gate
+                                        after the gate had been false for 1 s. It is the gate
+                                        StageTrigger starts on and the odometer counts from, so a
+                                        stage can start where the stopwatch would have, armed or not.
+        <altura:mk>sw0 UTC</altura:mk>  StageTrigger went ARMED -> RUNNING, with that fix's UTC.
+        <altura:mk>sw1 MS</altura:mk>   StageTrigger was paused; MS is the elapsed time frozen on
+                                        the pill, so the page can show the co-driver's own figure.
+      Each carries an absolute value, so it may be written late without losing anything.
+    Why a field and not a point — the pending buffer holds three worst-case points and a launch
+      already writes three (two ring fixes and the current one). A fourth would be dropped, and a
+      point stamped earlier than the ring fixes in front of it would run time backwards.
+    Why one per point — a worst-case point is 432 B against GPX_POINT_MAX 512. One mark (51 B at
+      most) leaves 11 B with a segment break in front; two do not fit, and gpxLoggerFix() drops an
+      oversized point silently. Several pending marks leave on successive points, oldest first.
+    Rules that came out of auditing the plan, each pinned by a test:
+      a mark is consumed only once its point is in the pending buffer, so a point dropped for a
+        full buffer cannot take its mark with it;
+      a newer launch replaces one not yet written (a creep the decider never logged), and a launch
+        mark nothing has carried for 60 s is dropped, not written late;
+      a new file (TRIP / TOTAL / factory reset) drops a pending PAUSE only. The launch and the
+        stopwatch start are kept: a reset pressed in the 2 s after the car moves off must not cost
+        the new stage its start;
+      logging off, no card, no UTC or a firmware upload clears everything pending;
+      if a mark ever made a point too long, the mark is dropped and the point is written.
+    Threading — gpxMarks belongs to the task that calls gpxLoggerFix(). gpxLoggerGate(),
+      gpxLoggerSwStart() and gpxLoggerSwPause() only raise a volatile request, consumed at the top
+      of that call, the pattern v1.5.4 BUG FIX 3 set for the TRIP mark. The gate and the start are
+      raised by gpsTask earlier in the same epoch, so the logger stamps them with that epoch's fix;
+      the pause comes from the UI task.
+    Sketch — three call sites, all inside #if defined(ALTURA_GPX_LOGGER) && !defined(ALTURA_SIM):
+      the StageTrigger motion gate (gpxLoggerGate, and gpxLoggerSwStart at the latch) and
+      clock_pill_tap_cb (gpxLoggerSwPause, on RUNNING -> PAUSED only). The master build, without
+      the logger, compiles none of it. Nothing in the gate, the latch or the stopwatch changed.
+    Simulator — sim_route.cpp makes the gate call itself, since its task feeds the logger. Also
+      brought into line with the unit: a TRIP reset now starts a new file there too (the unit has
+      since v1.3.1; the simulator was still only marking the point), and the points carry running
+      TRIP / TOTAL figures (were a constant 0.0), starting part way through a day (41.7 / 163.4 km)
+      so the opening transit does not read as a ride begun at a TRIP reset. STAGE 1 is scripted
+      with the stopwatch; a second stage with a pull-forward and no stopwatch is appended. The run
+      is about 3 minutes longer.
+      A "[GPX] mark go|sw0|sw1 written" serial line, simulator build only.
+    Host renderer — tools/screens/render.cpp gains stubs for the three new calls.
+    Scope — gpx_marks.c/.h (new), gpx_format.c/.h (the field, three mk members at the END of
+      gpx_point_t), gpx_logger.cpp/.h, the three sketch sites, sim_route.cpp, render.cpp. No change
+      to the decider, to what becomes a point, to file or segment boundaries, or to any existing
+      field. A reader that does not know <altura:mk> ignores it, as it does the other altura fields.
+    Cost — at most 51 B on three points a stage. No RAM beyond one small struct.
+    Revert — remove the three sketch call sites, the %s and mk[] in gpx_fmt_point(), the mk members,
+      and the marks code in gpx_logger.cpp; delete gpx_marks.c/.h. Rides already written keep
+      their marks, which nothing but the page reads.
+
+  BUG FIX 2 — the star on a leg that starts with a TRIP reset never showed on a standing start.
+    WAS — web/index.html starred a leg when its FIRST point carried <type>trip0</type>. The mark
+      sits on the point written when the decider confirms the car is moving, and the launch-ring
+      fixes are written in front of it, so on a standing start it is the second or third point.
+      In 20261216_220104.gpx all three TRIP marks are the third point of their leg. The star, the
+      "most likely a stage" note and the _stage suffix on a leg's download therefore appeared only
+      for a reset pressed while already moving — the opposite of the intent. Present since the
+      Legs table and the launch ring arrived together in v1.0.64. The files were always correct.
+    NOW — legTrip0(): the mark anywhere in the first four points of the leg; and the star, like the
+      stage finder, goes by legStage() (CHANGE 2), which also accepts a leg whose TRIP figure starts
+      from zero. The Legs table appears for a one-leg ride on the same test.
+    Scope — the star test in showLegs(). Revert — put g[0].k=="trip0" back in showLegs().
+
+  CHANGE 2 — RIDES: a stage line on each ride, and a stage block in an opened ride.
+    A ride that begins with a TRIP reset is a stage and the transit after it (one ride per TRIP
+    reset since v1.3.1). The page now works out the stage inside it:
+      which    legStage(): a leg that carries <type>trip0</type> in its first four points, OR whose
+               TRIP figure is back at zero — the ride's first leg starting within 50 m of zero, or
+               a later leg whose figure fell from the leg before. The figure is the sturdier sign
+               and was added after the bench run below showed the mark is not always there: it
+               rides on one point, and a reset pressed while the logger still counts the car as
+               moving (rolling, or in the 3 s after it stops) puts that point at the END of the
+               ride being closed (the writer changes file on its next pass, 250-440 ms later), or
+               spends the mark on the stop point, whose <type> is "stop". THAT IS HOW THE UNIT HAS
+               BEHAVED SINCE v1.3.1 AND IT IS NOT CHANGED HERE; the page no longer depends on it.
+               The few points such a reset leaves at the end of the closed ride are not reported
+               as a stage of it.
+      start    the launch mark; of two launches inside the first 300 m, the later one wins if the
+               car stood 10 s before it (a pull-forward to the line). A TRIP reset pressed while
+               moving has no standing start and is labelled so, unless there is a launch within
+               300 m (the unit only marks one after the car has stood). A ride without marks
+               starts at its first point, up to 2 s late, and says "start estimated".
+      finish   the stopwatch's pause when its start is this launch: its own elapsed figure is
+               shown unchanged, cut to tenths as the pill cuts it. A stopwatch started earlier (on
+               the pull-forward) still gives the finish instant, timed from the real launch. One
+               started after the stage start timed something else and is ignored.
+               Otherwise ESTIMATED: the first time the car is under 5 km/h for 10 s, more than
+               300 m in; back to the last point at 60 % of the stage's average speed; then back up
+               the braking while the car was more than 1 km/h faster a second earlier. That is
+               where the driver lifted, not the flying finish, and the block says so.
+      distance the unit's own TRIP figure, carried on every point, so it is what the co-driver
+               read; the track length when a ride has no usable TRIP.
+    In the list: "Stage 8:26.6 · 7.50 mi · 96 max mph", with a leading "≈" unless both ends are
+    exact, "Stage: no finish found" when the ride ends without a stop, and "(+n more)" for an older
+    ride holding several TRIP resets. In an opened ride: time, distance, average, max, the two
+    instants, and a tag — from stopwatch / finish from stopwatch / finish estimated / start and
+    finish estimated / start estimated / TRIP reset while moving / no finish found.
+    The list's cache key changes from "st:" to "s2:" and every "st:" entry is removed: a ride
+    cached by the older page had no stage figures and would never have got any.
+    Not proven — the 10 s, 300 m, 60 % and 1 km/h thresholds are reasoned, not measured. There is
+      no ride yet with an official time to check them against.
+    Limits — the stage has no name and no number. A ride split by a restart mid-stage shows "no
+      finish found". A stop of 10 s or more on the stage (a puncture) ends the estimate there.
+    Scope — web/index.html (parseGpx reads altura:trip_km and altura:mk; stageOf, stagesOf,
+      legStage and helpers; loadFiles, listStats, view1, showLegs; CSS), web_index.h regenerated:
+      45,462 -> 57,110 B of HTML, 17,863 -> 22,273 B gzipped in flash. No change to any route or to
+      the unit's handlers.
+    Revert — restore web/index.html and run tools/make_web.py.
+
+  TEST — tests/test_gpx.c: test_marks(), test_mark_format(), + 33 checks, 134 total, 0 failures,
+      no warnings under -Wall -Wextra with ASan/UBSan. gpx_marks.c is added to its build line.
+      Sizes are pinned: point 432 B, + sw0 51, + go 50, + sw1 34; launch burst within 1536 B.
+    tests/stage_gpx.c (new) writes 20 scripted rides through the real decider, mark logic and
+      formatter; tests/test_stage.js (new) lifts the real functions out of web/index.html and runs
+      them on those rides: 243 checks, 0 failures. The same 243 pass with jsdom's XML parser in
+      place of the test's stand-in. Scenarios: clean with and without the stopwatch, brake then
+      roll, a corner before the finish, pull-forward, a spin, no finish, stopwatch started on the
+      creep, TRIP reset while moving (with and without the writer's lag), the same then a wait on
+      the line, creeping to the line across a reset, a reset pressed 1 s after stopping, a ride
+      without marks (and one with a pull-forward), a stall off the line, a reset pressed 1 s after
+      the launch, a stopwatch armed only at the stop control, 30 % of points dropped (with and
+      without the stopwatch), and a launch mark missing from the file.
+      Start: 0 ms from the true gate fix wherever a mark exists. Estimated finish: within 160 ms
+      of the braking on these scripted ramps — a real driver will not be that tidy.
+    Thirteen deliberate breakages of the page each fail the suite (the old star test, marks
+      ignored, no pull-forward rule, no walk up the braking, a late stopwatch accepted, the
+      stopwatch time recomputed, the finish taken at the stop, the near-line guard off, a 4 s rest,
+      a rolling reset that never becomes a start, the no-mark wait ignored, the TRIP-zero rule off,
+      the closed ride's tail reported).
+    What lg_fix() in stage_gpx.c is NOT: gpxLoggerFix() itself. That function needs the SD card and
+      FreeRTOS, so its point assembly is repeated there by hand. It was checked against the unit:
+      fed the simulator's own script it opens its rides on the same fixes the unit did (below).
+    The page in Chrome at 390 px, light and dark, served a mock of the unit's API with those rides:
+      the stage line, the stage block and the starred leg draw as intended, no script errors.
+    tools/screens/render.sh builds and renders all screens with the three new stubs.
+    tests/test_accel.c 68 checks, 0 failures. tests/test_battery.py unchanged and passing.
+    Arduino IDE 2.3.11, core esp32 4.0.0, the FQBN in sketch.yaml:
+      logger build   2,713,257 B (81 % of 3,342,336), globals 86,792 B — the final source
+      simulator      2,715,729 B (81 %), globals 86,792 B — the final source
+      master build   2,010,975 B (60 %), globals 58,816 B — compiled before the last page changes
+                     and not again: it carries none of the logger code or the page
+    The simulator build on the bench (2,715,440 B) was one page revision and the TRIP starting
+      figure behind the final source. The firmware side of the marks has not changed since.
+
+  BENCH — simulator build flashed to a 3.5" unit (COM3, SanDisk card), 2026-12-19, 14 legs, 27 min.
+    The unit's own write path carried every mark: serial showed "[GPX] mark go written" five times
+    (one per launch), sw0 once and sw1 once, in the right places, with the ride files changing at
+    both TRIP resets. No restart, 0 write errors.
+      SIM_20261129_083202.gpx  2061 points   opening transit
+      SIM_20261129_084322.gpx  1825 points   STAGE 1 with the stopwatch, then service
+      SIM_20261129_091152.gpx   798 points   transit; its last points are the creep's reset
+      SIM_20261129_091811.gpx  1101 points   pull-forward wait and STAGE 2
+    What the run found:
+      the reset before the pull-forward landed its marked point in the ride being closed ("mark go
+        written" came BEFORE "...091152.gpx closed"), so the stage-2 ride has no trip0 point. The
+        page as first written showed no stage for it. legStage() above is the answer.
+      the pause mark was written on a later point than the one it was raised on: the point it
+        first rode on was dropped. That is the consume-only-when-queued rule working.
+      28 % of points dropped (2,207 of 7,986). Not new and not from this change: at 2x the script
+        feeds 10 points a second, and the writer managed 3 points a flush at 2.3 flushes a second,
+        about 6.8. sim_route.cpp's note that 2x "comes out whole" dates from before the point grew
+        to ~396 B (v1.1.14), when four fitted the buffer. A car writes at most 5 a second; the
+        real ride 20261216_220104.gpx peaks at 4.6.
+      GPX writer task stack: 1,492 B free before the first write, 704 B after it, 688 B by the
+        end, of 4,096. Measured, not changed by this entry (the writer is untouched). It is thin.
+      gpsTask stack 6,260 B free of 8,192; heap low-water 36,116 B.
+    NOT done on the bench: the ride files were not read back from the card (that needs a device on
+      the unit's hotspot), so the page has not been seen on the unit's own files. The PC copy of
+      the script, with the writer's lag and 28 % drops modelled, gives for those four rides:
+      no stage, "Stage 7:59.8 · 7.46 mi · 57 max mph" (from stopwatch), no stage, and
+      "Stage ≈4:59.8 · 4.14 mi · 51 max mph" (start exact at the second launch, finish estimated).
+      (The first ride was logged before sim_route.cpp started its TRIP above zero, so on the unit
+      it will also show a stage line, "Stage ≈9:59.8".)
+
+  ALSO added to v1.5.5 on 2026-12-19, WITHOUT a version bump (owner's decision, as above):
+
+  CHANGE 3 — FIRMWARE tab on a unit with no spare app slot (4 MB flash); new variant _gpx_logger_4mb
+    FOUND — a 3.5" unit whose ESP32-WROVER-B module carries 4 MB of flash, not 8 (same board;
+      esptool: manufacturer 46, device 4016, "Detected flash size: 4MB"; MAC 20:50:0d:a3:f6:a0).
+      The 8 MB image was flashed to it and boot-looped: "spi_flash: Detected size(4096k) smaller
+      than the size in the binary image header(8192k). Probe failed". Built by hand for 4 MB with
+      the core's huge_app layout it booted and ran.
+    WAS — nothing in the firmware or the page knew whether a second app slot existed. The page
+      always offered the upload; the handler always called Update.begin(). On a layout with ONE
+      OTA slot esp_ota_get_next_update_partition() does not return NULL: it wraps round to the
+      slot that is running, and the Update library writes to whatever it is given. Read from the
+      library source, NOT tried on a unit: an upload on such a unit would have erased the running
+      firmware and left it needing USB.
+    NOW — gpxOtaAvail(): a next update slot exists AND is not the running one.
+      /api/status carries "ota":true|false.
+      POST /update on a unit without a spare slot is refused before Update.begin(), 409, "this
+        unit has one firmware slot and cannot be updated over Wi-Fi: update it by USB. Nothing
+        installed"; serial "[GPX] firmware upload refused: no spare app slot on this unit".
+      The page, when "ota" is false, hides the help text, the file picker and UPLOAD and shows
+        "This unit has one firmware slot, so it cannot be updated over Wi-Fi. Update it by USB."
+        Running version and slot stay. A status without the field (older firmware) is treated
+        as true.
+      On an 8 MB unit nothing changes to look at.
+    NEW FOLDER — altura_rally_ubx_crowpanel_M9N_35_gpx_logger_4mb: the logger build for 4 MB
+      units. Same source and build_opt.h (-O2 -DALTURA_GPX_LOGGER) as _gpx_logger. It differs in
+      three files, not two:
+        the .ino name
+        partitions.csv   nvs 0x9000/0x5000 and otadata as on 8 MB (ODO, TRIP and settings sit in
+                         the same place), ONE app slot app0 0x10000/0x300000, spiffs
+                         0x310000/0xE0000 (unused), coredump 0x3F0000/0x10000 — the core's
+                         huge_app layout, the one the bench unit booted from
+        sketch.yaml      FlashSize=4M, PartitionScheme=huge_app
+      The app slot is the same 3 MB, so the image limit is 3,145,728 B.
+      A 4 MB unit: USB only. The 8 MB image must never go on it (boot loop, harmless, USB to
+      recover). The 4 MB image on an 8 MB unit is expected to run, without Wi-Fi update; not
+      tried.
+    Scope — gpx_logger.cpp (gpxOtaAvail, gpxHandleStatus, gpxHandleUpdateDone,
+      gpxHandleUpdateChunk), web/index.html (#fwHelp, #fwUsb, #fwGoP, loadStatus), web_index.h
+      regenerated: 57,110 -> 57,608 B of HTML, 22,273 -> 22,444 B gzipped.
+    Revert — remove gpxOtaAvail() and its three uses; remove the "ota" block from loadStatus()
+      and the #fwUsb paragraph; run tools/make_web.py.
+    TEST — the page under jsdom with a mocked unit: "ota":false hides the upload and shows the
+      USB line; "ota":true and no field leave it as it was; 3 of 3, and the page before this
+      change fails it. tests/test_stage.js 243 / 0 and tests/test_gpx.c 134 / 0 unchanged.
+    FLASHED — _gpx_logger_4mb, Arduino IDE 2.3.11 with Flash Size 4MB and Huge APP set BY HAND
+      in the Tools menu (the IDE did not take them from sketch.yaml; they were put back to 8MB /
+      8M with spiffs afterwards), to the 4 MB bench unit on COM3: 2,713,984 B written, hash
+      verified, the unit runs and sends link data. The FIRMWARE tab has not been looked at on it.
+      _gpx_logger (Flash Size 8MB, 8M with spiffs) to an 8 MB unit on COM7: 2,713,984 B written,
+      hash verified, the unit runs and sends link data.
+```
+
+## v1.5.4-35-M9N
+
+```text
+  The three faults from the 2026-12-17 audit, plus two small additions.
+
+  BUG FIX 1 — HOLD now freezes a running stopwatch pill.
+    WAS — v1.2.0 CHANGE 2 decided the pill freezes with the rest of the display while the stopwatch
+      keeps counting underneath, and the changelog said so, but st_tick_cb() repainted the pill every
+      100 ms without consulting holdDisplay. A running stopwatch was the one field HOLD did not
+      freeze. The elapsed time was always correct; only the freeze was missing.
+    NOW — the 100 ms tick skips the repaint while HOLD is on, and hold_cb() repaints once on release
+      so the pill is live again immediately rather than up to 100 ms later. Taps on the pill during
+      HOLD still show their new state: those are deliberate acts, not display updates. The paused
+      flash still runs under HOLD, as v1.2.0 intended — it is a state indicator, not data.
+    Revert — restore the unconditional repaint and drop the call in hold_cb().
+
+  BUG FIX 2 — leaving StageTrigger can no longer lose to an autostart.
+    WAS — the v1.2.0 threading note argued that gpsTask's ARMED -> RUNNING latch could not contend
+      with the UI because the UI never writes stMode while ARMED. That holds for a tap, which is
+      ignored in ARMED, but not for the 2 s hold: clock_pill_hold_cb() takes its exit branch from
+      any state. Read-decide-write on each side could interleave so the latch landed after the UI
+      had set ST_OFF, leaving a stopwatch running on a pill the user had just returned to the clock.
+      It needs the car to cross the speed gate in the same instant as the release — rare, but a
+      stage start is exactly where both happen at once. Another 2 s hold cleared it.
+    NOW — stMux, a portMUX spinlock, covers the mode word and its stSeenStopped guard on both sides.
+      It is a handful of instructions and holds no lv_* call; gpsTask takes it once per epoch.
+    Revert — remove stMux and the two critical sections.
+
+  BUG FIX 3 — a TRIP reset can no longer lose its GPX stage marker.
+    WAS — clearInt_cb() called gpx_decide_mark_trip() straight from the UI task, setting
+      trip_pending / seg_pending while gpsTask was inside gpx_decide() reading and clearing those
+      same flags. A reset landing in that window had its mark dropped, so the first point of the new
+      stage lost its TRIP0 type. The odometer, the new file and the track were never affected.
+    NOW — gpxLoggerTripMark() sets gpxTripMarkReq and gpsTask consumes it at the top of
+      gpxLoggerFix(), where nothing else is touching gpxDec. Always consumed, so a reset made while
+      logging was off cannot mark a later session; applied only when there is a session to mark.
+    Revert — restore the direct call and remove the flag.
+
+  CHANGE 1 — "Modelled use" shows whole mAh below 1 Ah.
+    WAS — one decimal of an amp-hour is a 100 mAh step, which this unit takes about 20 minutes to
+      draw, so a new ledger read "0.0 Ah" for the first third of an hour on battery and looked
+      broken. Seen on the 4.3" during bench testing on 2026-12-17.
+    NOW — under 1000 mAh it reads "10 mAh"; at or above, "3.1 Ah" as before.
+
+  CHANGE 2 — the link carries the UTC date: "$ADAT,YYYYMMDD*HH", once a second.
+    WHY — the 4.3" has no receiver and no battery-backed clock, so its USAGE ledger had no
+      "Tracking since" or "Battery age" row. The link carried speed, distance, heading and button
+      presses but no date.
+    Rate — once a second, not once an epoch. The date changes once a day, and the four existing
+      sentences already put about 1.8 kB/s on a 115200 wire (roughly 16 % of it) at 25 Hz. This adds
+      17 bytes a second. Sent only while rally.dateValid, from gpsTask, beside the other senders.
+    No effect on an older 4.3" — its parser returns silently on any sentence it does not recognise
+      and does not count it as bad, so a mixed pair is safe in either direction.
+    Revert — remove dateLinkSend() and its two call sites.
+
+  CHANGE 3 — the track breaks at a halt of 150 s, not 20 s.
+    WAS — GPX_SEG_STOP_MS 20000u, chosen from the LSPR 2024 itinerary to catch the shortest control
+      wait (30 s). That intent is deliberately reversed here.
+    WHY — measured on a real file, 20261216_220104.gpx: 7.18 mi and 38.6 min came out as 13 segments.
+      Of the 12 boundaries, 10 were stop-driven, and 8 of those were 24-119 s — traffic lights. The
+      web page's leg table was unreadable, listing legs of 0.00 mi and 0:01.
+      A control wait is 30-60 s (crew report, 2026-12-17: hand card, record, receive, go), which is
+      the same duration as a traffic light. No threshold can separate them, so the stop rule cannot
+      carry rally structure; it was only chopping up the track.
+      The TRIP reset does carry it — the co-driver clears TRIP at the start line — and it forces its
+      own break regardless of this constant. That also matches the field: Gaia GPS has no stop
+      detection at all and reports stopped time as a statistic instead; onX Offroad and the rally
+      tripmaster apps pause on a button press. Breaks there are a deliberate act, which is what the
+      TRIP reset is here.
+    NOW — 150000u. It clears the longest light measured (119 s) by half a minute and still breaks at
+      the 175 s and 382 s halts in that file, which takes it from 13 segments to about 3. Every stop
+      is still in the file either way, written as <type>stop</type> — 14 of them in that file.
+    Unchanged — the break on a gap in fixes (GPX_SEG_GAP_MS, the GPX standard's own case), the break
+      on a TRIP reset, and the 15 min file split.
+    Also — the "Legs" wording on the FIRMWARE page, in web/index.html and web/preview.html, with
+      web_index.h regenerated.
+    Revert — GPX_SEG_STOP_MS 20000u and the old wording.
+
+  BUG FIX 4 — a gap in fixes no longer opens a segment on a stationary point.
+    WAS — the rate and distance gates in the MOVING path were skipped whenever a segment break was
+      pending, so the first fix after a gap was written whatever it was. With the car standing still
+      that opened a new segment on a stationary point and left it there alone. The real file above
+      carried two such segments, of one point and of four, covering no distance. A one-point segment
+      has zero duration, which is what trips a reader that averages per segment.
+    NOW — the gates always apply, so a pending break survives until the first point that has actually
+      moved and is spent there. The jump test stays behind the pending flag: after a gap or a jump
+      run the speed reference is stale and testing against it would re-arm the break every fix.
+    Known remaining case — a gap during a halt longer than 150 s can still leave the stop point alone
+      in its segment. Narrow, and the alternative (letting the stop point join the pre-gap segment)
+      would draw a false line across a gap, which is worse.
+    Revert — restore the `if (!d->seg_pending)` guard around all three gates.
+
+  CHANGE 4 — the wired battery readout says "USB" again.
+    WAS — blank. v1.3.4 CHANGE 1 emptied it while renaming the power state to WIRED everywhere: the
+      readout still printed the retired name, "WIRED" did not fit the slot, so the text was dropped.
+      Its stated reason was that the slot carries a quantity and a wired unit has none.
+    WHY — the slot is not free to be empty. batTxt is at screen x 356 and "HDOP:" is at x 356;
+      batIcon centres on x 427 and ledHdop centres on x 427. The two rows are a pixel-aligned column,
+      so blanking one cell reads as a missing value under its label.
+      The width objection also never applied to this word. Measured against lv_font_montserrat_16:
+      "WIRED" 58.50 px against 56 px available, but "USB" 34.69 px — narrower than "1h45" at
+      36.69 px, which the slot displays routinely. Only "WIRED" ever failed to fit.
+      The 4.3" pill already prints "USB" beside the same glyph while its own buttons say WIRED, so
+      the 3.5" was the odd one out of the pair.
+    NOW — snprintf(buf, sizeof(buf), "USB") in the wired branch of batRefresh(). One line; nothing
+      else moves. batTxtCache is char[12] and txCol is already the theme foreground when wired, so
+      the word takes the same colour as the glyph beside it.
+    NOT changed — every control that names the state in words still says WIRED (the POWER tile, the
+      source pop-up's middle button, the low-battery panel's button). WIRED stays correct for a
+      hardwired 12 V feed, where "USB" would not be; this is the readout, not a control.
+    Revert — buf[0] = '\0';
+
+  BUG FIX 5 — a long halt no longer strands the stop point in a segment of its own.
+    WAS — BUG FIX 4 made a pending break survive until the car had actually moved, but the STOP
+      branch still spent it unconditionally. A gap that ended with the car stationary therefore put
+      the break on the stop point, and if the halt then ran past GPX_SEG_STOP_MS the resume opened a
+      second segment immediately after — leaving that stop point alone in its own, zero duration
+      over zero distance. The same artefact BUG FIX 4 removed, reached by the other path.
+    NOW — gpx_decide_t carries pts_in_seg, incremented in take() (the only write) and zeroed at each
+      of the four NEWSEG sites. The START path's long-stop test now reads
+      (stopped >= GPX_SEG_STOP_MS && d->pts_in_seg > 1), so the resume joins the stop point instead.
+      An ordinary segment holds hundreds of points by the time the car stops, so the new term is
+      only ever false in the degenerate case and ordinary breaking is untouched.
+    Reproduced before fixing — drive, a 9 s gap, a stop, a 160 s halt, then away: 3 segments with the
+      middle one holding a single point. After: 2 segments, 41 points in the second.
+    Cost — two bytes in the decider struct and one increment per written point.
+    Note — the field is uint16_t. It saturates only past 65535 points in one segment, about 2 hours
+      of unbroken movement at the 10 Hz write rate, and a wrap there would read as > 1 regardless.
+    Revert — drop pts_in_seg and restore `stopped >= GPX_SEG_STOP_MS || d->seg_pending`.
+
+  COMMENTS — three notes corrected, no behaviour change.
+    gpsTask's StageTrigger block still asserted the two writers "cannot contend", the claim BUG FIX 2
+      exists to refute, sitting directly above the spinlock that handles the race. It now states the
+      hold case and says not to drop the critical section.
+    The BUG FIX 2 note said "the v1.2.0 note below" when that note is above it.
+    clearInt_cb() said gpx_decide_mark_trip() "has already set trip_pending and seg_pending above".
+      After BUG FIX 3 it runs on gpsTask at the next fix instead, so the mark now lands after the
+      new-file request; the conclusion is unchanged, because the request never touches gpxDec.
+
+  Checked off the device: tests/test_battery.py still passes 29 of 29. tests/test_gpx.c is 101 checks,
+  0 failures, including test_gap_then_stationary(), which reproduces segments 5 and 6 of the real
+  file, and test_lone_stop_point() for BUG FIX 5. Built against the decider as it stood before each
+  fix, those two fail on their own assertions and pass after, so both are real regression tests.
+```
+
+## v1.5.3-35-M9N
+
+```text
+  No change to what a production build does. Two additions for testing.
+
+  CHANGE 1 — ALTURA_BAT_TEST, a bench build for looking at the low-battery badge and panel.
+    WAS — the only way to see the badge or the panel on glass was to run a pack down, or to edit
+      BAT_CAPACITY_MAH by hand and remember to put it back.
+    NOW — adding -DALTURA_BAT_TEST to build_opt.h gives a build that starts on BATTERY with the
+      estimate at ALTURA_BAT_TEST_PCT (4 %), waits 20 s instead of 5 min for "confirmed still", and
+      writes nothing about the battery or the usage ledger to NVS. The version reads
+      "v1.5.3-35-M9N-GPX-BATTEST". Reaching zero from 4 % takes about 25 minutes at full backlight;
+      set -DALTURA_BAT_TEST_PCT=0.5f to see EMPTY sooner. CHARGED clears the badge until the next
+      restart, which puts the test figure back.
+    Without the flag every added line compiles away: the tag is an empty string, BAT_STILL_MS is
+      300000, and the NVS writes are as before.
+    To leave it — remove the flag from build_opt.h, CHANGE THE TEXT OF THE SKETCH (the "Flag last
+      toggled" date in the comment will do) and flash. The IDE does not recompile the sketch when
+      only build_opt.h changes: on 2026-12-16 the first attempt to return to production uploaded the
+      cached test build again ("No changed sectors found"). Confirm the version on MENU has no
+      -BATTEST. The unit's stored state was never touched, so it comes back as it was.
+    Scope — the tag and its use in FIRMWARE_VERSION (GPX branch), BAT_STILL_MS, batSave(),
+      batRestore(), usageSave(), the CHARGED handler's ledger write.
+    Revert — remove the #ifdef blocks.
+
+  CHANGE 2 — tests/test_battery.py: the warning logic run off the device.
+    NOW — python3 tests/test_battery.py lifts the battery block out of the sketch as it stands,
+      compiles it with g++ against stub headers, and drives it with a fake clock, fake GPS and fake
+      touches: 29 checks covering WIRED, the badge tiers, the 5-minute rule, motion, a GPS blackout,
+      DISMISS, the tap that answers the warning, the POWER pop-up, CHARGED, the three save rates and
+      the 49-day millis() wrap. It tests the logic, not the drawing. It names the pop-up buttons by
+      the order batBuildUI() creates them, so a change to that order needs the test updated.
+```
+
+## v1.5.2-35-M9N
+
+```text
+  CHANGE 1 — the FIRMWARE page names the variant in the current field order.
+    WAS — "Choose an Altura firmware file (.bin) for this unit — an M9N-35-GPX build, matching the
+      one shown above." The version shown above has read vX.Y.Z-35-M9N-GPX since the scheme became
+      v[VERSION]-[DISPLAY]-[GPS], so the sentence asked for a match and spelled it differently.
+    NOW — "a 35-M9N-GPX build". web/preview.html carries the same sentence and gets the same words.
+    Scope — one phrase in web/index.html, web_index.h regenerated by tools/make_web.py, and the
+      same phrase in web/preview.html. No behaviour changes; /update checks nothing about the name.
+    Revert — restore "an M9N-35-GPX build" in both pages and run tools/make_web.py.
+
+  BUG FIX 1 — a unit that boots WIRED showed "--" beside the USB glyph.
+    WAS — batTxt is created with the text "--" while batTxtCache starts empty. v1.3.4 CHANGE 1 made
+      the wired state write an empty string, so at the first batRefresh() of a unit booting WIRED
+      the new text ("") matched the cache ("") and the label was never written. "--" stayed until
+      the source was changed. v1.4.0 made WIRED the default, so this is the first thing a new unit
+      shows. Present in v1.5.1 as flashed 2026-12-16. Found while porting the battery code to the
+      4.3", which had the same fault and was fixed before its first build.
+    NOW — batBuildUI() sets the cache to "--" when it sets the label, so the first refresh sees a
+      difference and clears it.
+    Scope — one line. Nothing else in the estimate, the warning or USAGE changes.
+    Revert — remove the strncpy().
+```
+
+## v1.5.1-35-M9N
+
+```text
+  CHANGE 1 — the cell is modelled as 4000 mAh, was 5000.
+    WAS — BAT_CELL_NAMEPLATE_MAH 5000, so BAT_CAPACITY_MAH (nameplate x BAT_USABLE_FRAC 0.80) was
+      4000 mAh usable.
+    NOW — nameplate 4000, usable 3200. Some cells sold as 706090 deliver what a 606090 does, and with
+      no sense line the model cannot find that out. Reading low costs an early warning; reading high
+      lets a pack go flat while the readout still shows time.
+    Effect — every figure derived from BAT_CAPACITY_MAH moves: time remaining is 20 % shorter from
+      full, the red time (15 %) starts at 480 mAh left (was 600) and the badge (5 %) at 160 mAh left
+      (was 200).
+    On a unit already counting — bat_used in NVS is mAh used, not a percentage, so the stored figure
+      is now measured against the smaller pack and the readout drops at the first boot. A unit that
+      had used 3000 mAh read 25 % and will read 6 %. Press CHARGED after the next full charge to
+      start clean.
+    Not changed — BAT_USABLE_FRAC, the BAT_I_* draw constants, the USAGE ledger (it counts mAh, not
+      a fraction of capacity).
+    Scope — one constant and its comment.
+    Revert — BAT_CELL_NAMEPLATE_MAH 5000.0f.
+
+  Two faults in v1.4.0 / v1.5.0, found in audit before the first compile and fixed here.
+
+  BUG FIX 1 — the panel could open straight after the tap that answered it.
+    WAS — batBackstop() arms the panel once a second, so batPanelArmed was stale for up to a second
+      after a tap. With the warning due and the unit parked, tapping the POWER source tile to WIRED
+      (or WIRED / CHARGED in the pop-up) removed the cause, and batTouchPoll() then opened the panel
+      on the release of that same tap; it stayed until the next tick hid it. Separately, a hold on
+      the battery readout opened the POWER pop-up and the panel then landed on top of it, so WIRED
+      could be pressed on the panel while the pop-up underneath kept a middle button labelled for
+      the old state.
+    NOW — batTouchPoll() re-reads the condition itself (same terms as warnDue) and disarms if it is
+      no longer due, and it does not open while the POWER pop-up or the F RESET / REBOOT / REPLACE
+      confirm is showing. It stays armed and opens once that pop-up has been closed.
+    Revert — remove the due test and the two lv_obj_has_flag() tests.
+
+  BUG FIX 2 — the POWER source tile went stale when the source was changed from a pop-up.
+    WAS — both pop-ups show over any screen since v1.3.2, and POWER's CHARGED tile opens one of them.
+      Its middle button, and the panel's WIRED button, changed batUsb without calling powerRefresh(),
+      so the tile kept the old caption and glyph until POWER was left and re-entered. Present since
+      v1.3.2; touch-to-open makes it likelier.
+    NOW — both handlers call powerRefresh() when scr_power exists.
+    Revert — remove the two calls and the forward declaration.
+
+  BUG FIX 3 — "Modelled use" would drift low and eventually stop counting.
+    WAS — useMah, one float, with about 0.08 mAh added every second. A float carries 24 bits, so
+      each addition is rounded more coarsely as the total grows: 0.4 % low after 600 Ah in a
+      simulation at 300 mA, tens of per cent past about 1000 Ah, and past about 2000 Ah the addition
+      rounds to nothing and the counter stops.
+    NOW — useMahWhole (uint32, saved as NVS "mah") holds whole mAh and useMahFrac holds the part of
+      a mAh not yet carried. The same simulation reads 599,999 of 600,000. The fraction is not
+      saved: under 1 mAh is lost per power cycle. No migration is needed; v1.5.0 was never flashed.
+    Found in the second audit, before the first compile.
+    Revert — restore the float, putFloat / getFloat and the "%.1f Ah" format.
+
+  BUG FIX 4 — hotspot ON now frees the POWER family of screens.
+    WAS — gpxLockCheck() frees the screen that was showing and deletes MENU. Since v1.3.2
+      open_power_cb() builds scr_freset for its confirm pop-up and nothing frees it, so after one
+      visit to POWER that screen and its top-layer pop-up stayed allocated through the whole hotspot
+      session — the mode where RAM is shortest. Over the serial H1 route scr_power (built under
+      USAGE) could be left as well.
+    NOW — the lock also deletes scr_usage, scr_power and scr_freset when built, deletes the confirm
+      pop-up by name (it is a child of lv_layer_top(), not of scr_freset) and nulls every frPop*
+      pointer, after stopping any REBOOT countdown that would write to it. The hotspot only ends by
+      restarting, so none of it has to be rebuilt.
+    Not changed — the battery pop-up and the low-battery panel, which are built once with MAIN and
+      were already present in hotspot mode; and a parent screen left under another child on the
+      serial route (DISPLAY under THEME), which is older behaviour.
+    Found in the third audit, before the first compile.
+    Revert — remove the block from gpxLockCheck().
+
+  Checked off the device: the battery block, the pop-up modes, POWER and USAGE were built against
+  stub headers with g++ -Wall -Wextra and compile clean; usageDayNo() gives 0 for 1970-01-01, 349
+  from 1 Jan to 16 Dec 2026, and 2 across 29 Feb 2028. That checks syntax and types, not LVGL
+  behaviour or the Arduino build.
+```
+
+## v1.5.0-35-M9N
+
+```text
+  CHANGE 1 — USAGE: a battery ledger under POWER.
+    WAS — nothing recorded how long a pack had been in service. The only battery figures were the
+      estimate itself and "On since last reset" in the pop-up, and CHARGED zeroes both.
+    NOW — POWER has a fifth tile, USAGE, at row 2 slot 1 (PX0, PY1 = 188), the slot v1.3.2 CHANGE 4
+      left for it. It opens a screen of six rows:
+        Tracking since   first valid GPS date the ledger saw (UTC), e.g. 16 Dec 2026
+        Battery age      days from that date to today's GPS date; "--" without a date
+        Powered on       hours and minutes powered, WIRED or BATTERY
+        On battery       hours and minutes in BATTERY mode
+        Charges          CHARGED presses
+        Modelled use     Ah the model has counted in BATTERY mode
+      A fielded unit has no history to recover, so its ledger starts at the first boot of this
+      build and "Tracking since" says so.
+    Why no health percentage — there is no sense line, so the firmware cannot observe capacity. Any
+      health or cycle figure would be the model's own constants shown back as a measurement. Every
+      row is something the unit observed or was told.
+    Survives F RESET — the ledger is in its own NVS namespace, "usage" (keys since, on, bat, chg,
+      mah). F RESET is prefs.clear() on "rally" and cannot reach it. It describes the pack, not the
+      settings.
+    Cadence — usageTick() runs from batTick_cb() once a second in both power modes and saves every
+      USE_SAVE_MS (60 s). The power button gives no notice, so up to a minute of the hour counters
+      is lost per session. NVS skips a key whose value is unchanged, so on WIRED only "on" is
+      rewritten. "chg" is written at the press.
+    Also — ALT_SCR_NAMES gains "POWER" (id 15, was reported as "?") and "USAGE" (id 16) for the
+      restart log and the status page.
+    Scope — new: scr_usage and its handles, usagePrefs, the use* counters, usageSave / usageRestore /
+      usageTick / usageReplace / usageDayNo / usageRefresh, buildUsageUI, open_usage_cb,
+      back_to_power_cb. Touched: altScrId, applyTheme, forgetChild, batTick_cb (dMah named and passed
+      on), the CHARGED handler (count), setup (restore), buildPowerUI (tile). No change to the
+      estimate, the warning or the GPS path.
+    Revert — remove the items above; the "usage" namespace is then simply never opened.
+
+  CHANGE 2 — REPLACE BATTERY, on the USAGE screen.
+    NOW — a red button under the six rows opens the existing confirm pop-up in a third mode,
+      POP_REPLACE ("Clears the usage history kept for the old battery. Cannot be undone."). CONFIRM
+      clears the "usage" namespace and zeroes the counters; the start date is taken again from the
+      next GPS date. Nothing in "rally" is touched, and neither is the estimate or the power source:
+      those remain CHARGED and BATTERY / WIRED.
+    Why here and not a POWER tile — it is rare and destructive, and on the POWER row it would sit one
+      tile from CHARGED, which is pressed routinely.
+    How — frPopMode records which question the pop-up is asking; the red CONFIRM is shared with
+      F RESET and confirm_freset_cb() returns early for POP_REPLACE before any reset code runs.
+    Revert — remove POP_REPLACE, frPopMode, the early return and the button.
+
+  Not compiled here. Check on the bench: the tile and screen in each theme; F RESET leaves the rows
+  unchanged; REPLACE BATTERY > CANCEL changes nothing; CONFIRM zeroes them; F RESET still resets.
+```
+
+## v1.4.0-35-M9N
+
+```text
+  The low-battery warning reworked: it informs, it never decides. Follows v1.3.0 (no shutdown).
+
+  CHANGE 1 — the power source defaults to WIRED.
+    WAS — prefs.getBool("bat_usb", false): a unit that had never been told ran as BATTERY and counted
+      an estimate down from first power-on. On vehicle power that is the 2026-12-14 state.
+    NOW — default true. WIRED counts nothing and warns about nothing. A unit with a stored choice
+      keeps it. There is no first-run prompt: a unit moves between pack and vehicle power in service,
+      so one answer at first boot is no more reliable than the default.
+    Cost — a crew running on the pack must select BATTERY once (POWER > WIRED tile, or hold the
+      battery readout) to get an estimate at all.
+    Note — F RESET clears the stored key but not the value in RAM; the next save writes the current
+      choice back. Unchanged by this build.
+    Revert — restore the false default.
+
+  CHANGE 2 — "still" must be confirmed by the receiver.
+    WAS — moving = (rally.currentSpeed >= BAT_MOVING_MPH). The stall block zeroes rally.currentSpeed
+      after GPS_STALL_MS with no epoch, so a tunnel, a canyon or an antenna fault made a moving car
+      read as parked, and the panel could then open over the odometer at speed.
+    NOW — in batBackstop(), under the mutex it already took:
+        loc    = rally.locValid
+        moving = loc && speed >= BAT_MOVING_MPH
+        still  = loc && !moving
+        confirmedStill = still for BAT_STILL_MS (5 min) without interruption
+      Moving OR unknown restarts the clock. The panel arms only on confirmedStill and an open panel
+      is hidden as soon as still is false. gpsTask is not touched.
+    Basis — the unit's own accel timer (acc_step drops ARMED to IDLE on an invalid fix), the GPX
+      decider (a stop is measured across fixes), cyd-gps (fix flag needs location.age() < 3000),
+      ArduPilot AP_GPS (state wiped after GPS_TIMEOUT_MS) and gpsd's loggers all treat no data as
+      unknown, never as stopped.
+    Consequence — a unit with no fix (indoors, bench) never opens the panel. It still shows the badge.
+    Revert — restore the one-line moving test and (!warnDue || moving).
+
+  CHANGE 3 — LOW / EMPTY badge in the battery readout.
+    WAS — at <= BAT_SHUTDOWN_PCT (5 %) the readout looked the same as at <= BAT_LOW_PCT (15 %): red
+      glyph, red time. The only stronger signal was the panel.
+    NOW — a solid red box, white montserrat_14 on two lines, replaces the glyph and the time:
+        <= 5 %          LOW   / PLUG IN
+        estimate at 0   EMPTY / PLUG IN
+      Steady, not flashing. Independent of motion, touch and DISMISS. The red time at <= 15 % is
+      unchanged, and the readout is still time only — there is no percentage on this screen.
+    Geometry — 108 x 36 at screen x 369-476, y 80-115, not the box's full 126 px. In COLUMNS with the
+      speed hidden TOTAL is centred in x 100-380; its widest value reaches about x 365 with its top
+      near y 108, which a box from x 352 would clip. From x 369 it clears all four layouts. The
+      digit-top figure is from font metrics, not measured on glass — check 100.00+ in COLUMNS with
+      SHOW SPEED = NO.
+    Revert — remove batBadge / batBadgeLbl / batBadgeCache and the block at the end of batRefresh().
+
+  CHANGE 4 — the panel opens on a touch, never on absence.
+    WAS — batWarnShow() after BAT_IDLE_MS (60 s) stationary AND untouched: evidence that nobody was
+      there, which is when the 2026-12-14 countdown ran to an empty room.
+    NOW — while the warning is due and the unit is confirmedStill, the panel is armed; batTouchPoll(),
+      called from loop() after lv_task_handler(), opens it once a press that began after arming has
+      been released. The tap does what it was for first; the panel lands on top of the result.
+      DISMISS holds it off for BAT_POSTPONE_MS (15 min), then the next touch opens it again. WIRED
+      answers it for good. BAT_IDLE_MS is removed.
+    Also — the panel's first line follows the tier: "Estimated charge is low." at <= 5 %, "empty"
+      only at zero (was "empty" at both).
+    Revert — restore BAT_IDLE_MS and the idle test; remove batPanelArmed, batArmTouchMs,
+      batTouchPoll() and its call in loop().
+
+  CHANGE 5 — the estimate is saved every 15 s at the badge tier.
+    WAS — 60 s at <= 15 %, 5 min above.
+    NOW — BAT_SAVE_CRIT_MS 15000 at <= 5 %. Nothing shuts the unit down, so the pack's protection can
+      cut power at any moment there. TOTAL / TRIP are saved by distance and are not affected.
+    Revert — remove BAT_SAVE_CRIT_MS and the crit term.
+
+  Not compiled here. Check on the bench: BATTERY + CHARGED, then run the estimate down (or lower
+  BAT_CAPACITY_MAH for the test) to see the badge at 5 % and 0 %, the panel on the first touch after
+  5 minutes parked with a fix, and no panel with the antenna unplugged.
+```
+
+## v1.3.4-35-M9N
+
+```text
+  BUG FIX 1 — CHARGED no longer changes the power source.
+    WAS — the pop-up's CHARGED handler set the estimate full, set batKnown, AND set batUsb = false
+      ("charged: back on battery"). Found on the bench 2026-12-16: BATTERY -> CHARGED -> the middle
+      button then offered WIRED, i.e. the user had to undo a side effect CHARGED had applied.
+    The worse direction — on WIRED, topping up the pack and pressing CHARGED silently switched the
+      unit to BATTERY and started counting down while still on mains. That is the exact state behind
+      the 2026-12-14 incident. v1.3.0 removed the shutdown, so the consequence is now a wrong estimate
+      rather than a dark screen, but the button was still re-arming the state the rework removes.
+    Cause — CHARGED folded two independent facts together: "the pack is full" (the battery) and "I am
+      running on battery" (the power source). Each already has its own control.
+    NOW — CHARGED sets the estimate full and batKnown, and leaves batUsb alone. On BATTERY it counts on
+      from full, as before; on WIRED it counts nothing, and the estimate starts from full whenever the
+      user switches to BATTERY. Both pop-up message branches now read "CHARGED: set the estimate to
+      full", because that is now the whole of what it does.
+    Scope — one assignment removed, two message strings. No change to the estimate model.
+    Revert — restore batUsb = false in the CHARGED handler and the old message text.
+
+  CHANGE 1 — the WIRED unification, finished.
+    WAS — v1.3.3 CHANGE 1 renamed the state at four sites and missed two: the scr_main battery
+      readout still printed "USB", and the pop-up's middle button was created with "USB" before
+      batShowPopup() overwrote it.
+    NOW — the pop-up button is created as "WIRED". The scr_main readout shows NO text when wired,
+      only the USB glyph.
+    Why the readout shows no word — that slot always carries a quantity (remaining time, or "--" when
+      unknown) and the glyph beside it carries the mode. Wired has no quantity and the glyph already
+      states the mode. "WIRED" would also not fit: 58.5 px in montserrat_16 against the 56 px between
+      the text origin (x 4) and the glyph column (x 60), which is pinned to the HDOP LED column above.
+      Every control that names the state in words says WIRED.
+    Revert — restore snprintf(buf, sizeof(buf), "USB") and the "USB" initial label.
+```
+
+## v1.3.3-35-M9N
+
+```text
+  CHANGE 1 — the mains state is called WIRED, everywhere.
+    WAS — one flag, batUsb, named three different ways: "HARDWIRED" on the POWER tile, "USB" on the
+      scr_main pop-up's middle button, and "ON POWER" on the low-battery panel's button, with the
+      panel text saying "already hardwired". "HARDWIRED" also overran its tile: the POWER grid moved
+      to 102 px in v1.3.2 CHANGE 4, and nine characters do not fit where "CHARGED" at seven does.
+    NOW — "WIRED" at all four sites, and the panel line reads "WIRED: already on mains."
+    Why WIRED and not USB — the glyph already says USB, and in a car the unit is wired to vehicle
+      power through an adapter rather than to a USB host, so WIRED describes the installation while
+      USB describes only the connector. Five characters also clears the tile.
+    Scope — four strings. No change to batUsb, to what any control does, or to the estimate.
+    Revert — restore "HARDWIRED", "USB", "ON POWER" and the old panel line.
+```
+
+## v1.3.2-35-M9N
+
+```text
+  POWER screen corrections from the first run on hardware.
+
+  BUG FIX 1 — the pop-ups open over whatever screen is showing.
+    WAS — batPopBackdrop was created as a child of scr_main. A backdrop parented to a screen can
+      only be drawn over THAT screen, so CHARGED on the POWER screen unhid a panel on a screen that
+      was not showing: nothing appeared, and the pop-up was waiting on scr_main after BACK. Caught
+      on video 2026-12-16. frPopBackdrop had the same parenting to scr_freset.
+    NOW — both are children of lv_layer_top(), as the low-battery panel already was since
+      v1.1.30-M9N-35 BUG FIX 3, and both keep their move_to_index(-1) so a later overlay on that
+      layer cannot cover them.
+    Scope — two lv_obj_create() parents and two comments. Nothing about when either pop-up is
+      raised, what it says, or what its buttons do.
+    Revert — parent batPopBackdrop to scr_main and frPopBackdrop to scr_freset.
+
+  CHANGE 2 — F RESET and REBOOT are separate tiles on POWER.
+    WAS — one F RST/RBT tile opening scr_freset, where the two actions were chosen. v1.3.0 inherited
+      that tile wholesale from the menu.
+    NOW — two tiles on row 2, each raising its own confirm directly: F RESET (ask_freset_cb, red, as
+      its CONFIRM button) and REBOOT (reboot_freset_cb, amber, as its CONFIRM button). Only possible
+      because BUG FIX 1 moved that pop-up to the top layer.
+    Why — they are different actions with different consequences and one is irreversible; a shared
+      tile made the caller choose twice, and it left row 2 holding a single tile off to the left
+      while row 1 held two. Two tiles balance the row and name what each does.
+    scr_freset is now built but never navigated to: open_power_cb calls childReady() on it so the
+      confirm objects that buildFResetUI() creates exist. Retiring that screen is a separate job;
+      leaving it costs nothing and keeps this revertible.
+    Revert — restore the single ask-free tile pointing at open_freset_cb and drop the childReady().
+
+  CHANGE 3 — POWER SOURCE reads BATTERY and carries a glyph that tracks the state.
+    WAS — caption "HARDWIRED" / "ON BATTERY" with a fixed LV_SYMBOL_CHARGE bolt.
+    NOW — "HARDWIRED" / "BATTERY", with LV_SYMBOL_USB on mains and LV_SYMBOL_BATTERY_2 on battery.
+      The icon handle is kept in iconPwrSrc so powerRefresh() swaps both together.
+    Why — the tile names a state, so it should read as one; "ON BATTERY" reads like an activity. The
+      bolt is the PWR/RST menu tile's mark and said nothing about which source was set, and a full
+      cell would have collided with the CHARGED tile beside it, so the part-filled cell is used.
+    Revert — restore the two strings and the fixed bolt.
+
+  CHANGE 4 — POWER uses the house 4-across tile grid.
+    WAS — a tile size of its own: two 132 px tiles per row, centred at x 102 / 246, over two rows.
+    NOW — 102 x 107 at HGAP 10 from x 21 (4*102 + 3*10 = 438, 21 px margins), one row of four:
+      POWER SOURCE, CHARGED, F RESET, REBOOT.
+    Why — MENU and DISPLAY both already use that grid, and the 4.3" DISPLAY was given the same shape
+      in v1.0.33-DD43-M9N, so POWER was the only screen with its own metric. It also puts every
+      POWER action at the tap size the crew already use on MENU.
+    SERVICE LIFE takes the first slot of row 2 in a later revision, which is how MENU fills its own
+      second row; nothing has to move when it lands.
+    Scope — the geometry block and the x of two tiles. No change to what any tile does.
+    Revert — restore TW 132 with PX0 102 / PX1 246 and put F RESET and REBOOT back on PY1.
+```
+
+## v1.3.1-35-M9N
+
+```text
+  The rides list stops claiming a file is recording after LOGGING has been switched off.
+
+  BUG FIX 1 — /api/files reports logon, and the RIDES tab reads it.
+    WAS — the payload began {"rec":"<path>","files":[ , built from gpxFileOpen alone. gpxLoggingSet()
+      clears gpxLogWanted and gpxLogOn but deliberately does NOT close the open file, so gpxFileOpen
+      stayed true and the web UI went on showing the REC tag and the word "recording" after LOGGING
+      had been switched off on the unit. The GPX LOG screen itself was right the whole time — it
+      renders gpxLogOn ? "REC %lu" : "LOG OFF" — so the screen read LOG OFF while the phone read
+      recording. Two sources, one of which did not know about the flag.
+    Nothing was ever written in that state: gpxLoggerFix() returns early while gpxLogOn is false. The
+      fault was purely in what the page was told, but it misled in the dangerous direction — a user
+      would reasonably believe the ride was still being captured.
+    NOW — the payload is {"rec":"<path>","logon":<bool>,"files":[ . The rides list badges REC and
+      "recording" only when logon is true, and PAUSED / "logging off" when it is false.
+    Why logon was added rather than gating "rec" on it — "rec" also tells the page which file is
+      open, and that is what disables its DEL button. Suppressing it would have offered a delete on
+      the file in use. The server-side guard would still have refused, but the UI should not ask.
+    Note — /api/status already carried logon and the STATUS tab already read it correctly
+      ("Logging: off"). Adding it to /api/files as well means the rides list does not depend on a
+      status poll having landed first.
+    Scope — one snprintf in gpxHandleFiles(), three expressions in web/index.html, and web_index.h
+      regenerated by tools/make_web.py (45,252 bytes of HTML, 17,758 gzipped; was 45,187 / 17,722).
+      No change to when a file opens or closes, to the logging flag, or to the delete guard.
+    Revert — restore the two-field snprintf and the three plain expressions, then re-run make_web.py.
+
+  CHANGE 2 — StageTrigger: ARMED shows 00:00.0 and IDLE shows --:--.- (they were the other way round).
+    WAS — v1.2.0 CHANGE 2 put "--:--.-" on ARMED and "00:00.0" on IDLE, following the brief's
+      suggestion that a placeholder separates an armed stopwatch from a running one.
+    NOW — swapped. Every dedicated rally timer checked sits at ZERO while armed and auto-starts from
+      there. Brantz is explicit that Auto Start happens "only if the stopwatch is at zero", so on
+      that unit zero IS the armed state and there is no placeholder at all; Monit's Special Stage
+      Recorder clears the counters and arms in one act.
+    Why not simply adopt zero for both — Altura has a state those units do not. IDLE exists so that
+      leaving a finish control does not re-arm and time the transit out (Brantz by contrast
+      deliberately re-zeroes and restarts to time the next section). With two non-running states,
+      only one should look ready: zero now means ready to count, and the placeholder moves to IDLE
+      where "nothing staged" is what it means.
+    Unchanged — entry still arms immediately on the 2 s hold, which is what all three do; only the
+      two strings moved. No change to the state machine, the trigger, or the timer lifecycle.
+    Revert — put "00:00.0" back on ST_IDLE and "--:--.-" back on ST_ARMED.
+
+  CHANGE 3 — a TRIP reset starts a new GPX file too (TOTAL already did).
+    WAS — only clearOdo_cb (TOTAL) and F RESET called gpxLoggerNewFile(), from v1.0.48-M9N-35
+      CHANGE 1. clearInt_cb (TRIP) called gpxLoggerTripMark() alone, which breaks the track into a
+      new <trkseg> and marks the next written point GPX_F_TRIP0, but left the file open.
+    NOW — clearInt_cb requests a new file as well, immediately after the mark.
+    Why — in stage rally TOTAL accumulates across a leg of several stages, and TRIP is zeroed at each
+      stage start line to measure that stage. So TRIP is the per-stage boundary and TOTAL the
+      per-leg one, and both are genuine file boundaries. cyd-gps, which shares this lazy-open
+      design, wires its only gpx_log_new_track() call to on_reset_trip for the same reason, and its
+      delete guard even reads "file is being written (reset the trip to close it first)".
+    The TRIP0 mark is kept, not replaced — gpx_decide_mark_trip() sets trip_pending and seg_pending
+      on gpxDec, and the gpxNewFileReq path touches only the pending buffers and gpxStemSet, never
+      gpxDec. The flags outlive the file change, so the first point of the NEW file still carries
+      GPX_F_TRIP0 and opens its first segment.
+    Both at once is harmless — gpxNewFileReq is a latch, not a queue. Two calls before the writer
+      services it collapse into one; two with a service pass between close a file that lazy-open
+      never created. No empty files either way.
+    Context — general-purpose loggers pair an automatic gap split with an explicit manual one
+      (gpsd's gpxlogger and gpxloggerd both start a new track after a fix-gap timeout; Garmin
+      exposes a manual Split). Altura's long-stop split is the automatic half and the resets are
+      now the manual half on both counters.
+    Scope — one call in clearInt_cb. No change to the mark, the decider, the writer or the odometer.
+    Revert — delete the gpxLoggerNewFile() call from clearInt_cb.
+
+  For reference, what actually ends a GPX file — unchanged by this fix: a TOTAL reset (or F RESET)
+    via gpxLoggerNewFile(); a long stop, where the decider's MOVING -> STOPPED marks a split and the
+    file ends inside that buffer; or card full, card removed, or a write error. Switching LOGGING
+    off is not one of them, which is why the file stays open and why this fix was needed.
+```
+
+## v1.3.0-35-M9N
+
+```text
+  The battery estimate can no longer switch the unit off, and POWER becomes a screen.
+  Step 1 of the power-mode rework recorded in PLAN.md and in the battery design doc.
+
+  CHANGE 1 — automatic shutdown retired; the low-battery panel warns and nothing more.
+    WAS — batBackstop() armed on !batUsb && batKnown && !batHold && SoC <= BAT_SHUTDOWN_PCT, showed
+      a BAT_WARN_SEC (30 s) countdown once the unit had been stationary and untouched for
+      BAT_IDLE_MS, then called batShutdown(): save, bat_bs breadcrumb, TFT_BL low and pin-held, GPS
+      to backup, esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL), esp_deep_sleep_start().
+      Deliberately unwakeable, recoverable only by cycling power.
+    Incident — 2026-12-14, a bench unit on USB power left in BATTERY mode ran the modelled estimate
+      down overnight, counted down to an empty room and slept. It was indistinguishable from dead.
+    Cause — the estimate is an open-loop integrator over fixed BAT_I_* constants. There is no ADC
+      and no sense line in either sketch, and the 4.3" schematic shows VBUS, BAT+, VIN and VIN2
+      reach no GPIO, so USB cannot be detected and the integrator can never be contradicted. It
+      only ever falls. A guess must not be allowed to terminate anything.
+    NOW — warnDue replaces armed, the countdown branch is gone and batShutdown() is deleted
+      outright rather than left dormant. The panel appears on the same condition as before, is
+      static, and is cleared by DISMISS (BAT_POSTPONE_MS) or ON POWER (sets batUsb).
+    Why no replacement SHUT DOWN control — the unit has a physical power button. Deep sleep was
+      only ever the firmware impersonating a button the user had not pressed, in a state they had
+      no reason to suspect. Both former justifications are also gone: over-discharge is handled by
+      the pack's own protection PCB, which is hardware where this is a guess, and state is covered
+      by the periodic saves.
+    Guards kept unchanged because they were already right — batKnown means a unit never told it was
+      CHARGED has no baseline and so warns about nothing, and the moving test hides the panel
+      rather than raising it at speed.
+    Clear-on-resolve — CHARGED resets batUsedMah and ON POWER sets batUsb; either makes warnDue
+      false on the next tick, which lands in the hide branch. POWER SOURCE additionally calls
+      batWarnHide() directly so it does not wait out the postpone.
+    Wording — "Shutting down in %lu s / CANCEL: 15 more minutes / USB: running hardwired" became
+      "Estimated charge is empty. / Connect power to this unit. / ON POWER: already hardwired.",
+      and the buttons are DISMISS and ON POWER. The old text named internal mode flags and left the
+      reader to translate them, which is useless for a decision taken in seconds.
+    Also removed — BAT_WARN_SEC and batWarnEndMs, both unused once nothing expires. The boot-time
+      read of bat_bs is deliberately KEPT: a fielded unit may carry the flag from an earlier build,
+      and that path reports it once and clears it.
+    Scope — batBackstop(), batWarnText(), batWarnShow() and the two panel buttons. No change to the
+      estimate itself, the indicator, the scr_main pop-up, the save cadence, GPS, odometer or GPX.
+    Revert — restore batShutdown() and the countdown branch from v1.2.0.
+
+  CHANGE 2 — POWER screen; F RESET and REBOOT move inside it.
+    WAS — the menu grid was full at eight tiles (GENERAL, GPS, CLOCK, TIMER / DISPLAY, BUTTON,
+      GPX LOG, F RST/RBT), and there was no POWER screen at all: the battery controls were only the
+      scr_main pop-up. The in-code comment describing the grid as 3 x 2 was already stale.
+    NOW — the F RST/RBT slot carries PWR/RST, keeping its red styling and taking LV_SYMBOL_CHARGE
+      (FontAwesome's bolt, already in LVGL's built-in symbol set, so no new font file). It opens
+      scr_power: POWER SOURCE and CHARGED on row 1, F RST/RBT on row 2, both rows centred at
+      x 102 / 246. Row 1 takes a third tile (SERVICE LIFE) in a later revision; centring now means
+      no empty slot sits there in the meantime.
+    POWER SOURCE writes the same batUsb flag the scr_main pop-up writes, so the two mirror with no
+      second piece of state, and its caption reads the current value (HARDWIRED / ON BATTERY).
+      CHARGED opens that same pop-up rather than duplicating its confirm.
+    No SHUT DOWN tile — see CHANGE 1.
+    Scope — new screen, altScrId id 15, applyTheme block, and the child-rebuild list so a theme or
+      font change rebuilds it with the rest. The menu tile handles were renamed tileFreset ->
+      tilePower (and icon/cap likewise); they are the same objects with a new destination.
+      scr_freset itself is untouched and still owns its own confirm pop-up.
+    Revert — point the tile back at open_freset_cb, restore LV_SYMBOL_WARNING and "F RST/RBT", and
+      drop scr_power with its four registrations.
+
+  NOT DONE HERE — banner tiers, touch-to-open panel, sticky motion and the first-run POWER SOURCE
+    prompt are step 2 and stay batched into one later revision, since each pulls a manual rebuild.
+    Battery service life is step 3. The 4.3" needs all of this mirrored; see PLAN.md.
+```
+
+## v1.2.0-35-M9N
+
+```text
+  StageTrigger: the clock pill becomes a stage stopwatch with GPS AutoStart.
+  Minor version bump, not a patch — this is a new operating mode, not a fix.
+
+  CHANGE 1 — StageTrigger state, and the HOLD flash constants it shares.
+    NEW — StMode { ST_OFF, ST_IDLE, ST_ARMED, ST_RUNNING, ST_PAUSED }, plus stStartMs,
+      stElapsedMs and stSeenStopped, all volatile because gpsTask (core 0) and the LVGL task
+      (core 1) both touch them. Each is a naturally aligned 8- or 32-bit scalar so access is
+      atomic on this part; there is no composite needing a mutex. gpsTask writes stMode in
+      exactly one place (ARMED -> RUNNING) and the UI never writes it while ARMED, because a
+      tap there is ignored — so the two writers cannot contend.
+    ALSO — the HOLD flash period and red are now BLINK_PERIOD_MS (500) and BLINK_RED
+      (0xFF2200), replacing literals at the two hold_blink sites. StageTrigger's paused flash
+      uses the same two constants, so it is the same behaviour rather than a second one.
+    Revert — remove the state block and put the literals back.
+
+  CHANGE 2 — the pill becomes interactive, and renders StageTrigger.
+    WAS — lblClock was a plain lv_label: no LV_OBJ_FLAG_CLICKABLE, no callbacks. It could not
+      receive touch at all, so there is no prior behaviour to preserve.
+    NOW — CLICKABLE, with LV_EVENT_SHORT_CLICKED and LV_EVENT_LONG_PRESSED. SHORT_CLICKED and
+      not CLICKED: CLICKED also fires on release after a long press, so entering or leaving
+      StageTrigger would be followed immediately by a phantom tap. The 2 s hold is the existing
+      global lv_indev_set_long_press_time(indev, 2000) that the TRIP/TOTAL adjust controls
+      already use; no new constant, and TRIP/TOTAL are untouched.
+    State machine — OFF +hold -> ARMED; ARMED tap ignored, motion gate -> RUNNING; RUNNING tap
+      -> PAUSED; PAUSED tap -> IDLE; IDLE tap -> ARMED; any StageTrigger state +hold -> OFF.
+    Why IDLE exists — the brief had the reset tap re-arm. Every dedicated rally timer surveyed
+      resets to a stopped, disarmed watch and treats arming as a deliberate act at the start
+      line: Brantz Rally Timer V2 (RESET returns the top display to current time and the
+      stopwatch to 00.00), Monit G-Series+ (a switch input clears the trips and arms at the
+      start line, then AutoStart fires on motion), Terratrip (auto-restart exists only as a
+      distinct regularity mode). Re-arming on reset would quietly time the transit out of the
+      finish control, so the pill would read transit time at the next start line.
+    Display — MM:SS.S, clamped at 99:59.9 rather than rolled over, since a wrapped stage time
+      reading 00:0x is worse than one that visibly pegs. "--:--.-" armed, "00:00.0" idle.
+      FONT_SEGMENT7_32 covers ASCII 32-127, so the decimal point needs no font work, and its
+      digits are monospaced, so the elapsed figure cannot jitter.
+    Indicator — the pill carried border_width 0, so the border is free and costs no layout:
+      2 px t.btn idle, 3 px t.gps armed, 3 px t.fg running, 3 px flashing BLINK_RED paused.
+      All theme-derived, so contrast holds across every theme; applyTheme() now calls
+      stApplyPillStyle() so a theme change re-derives the border with everything else.
+    Tenths — a 100 ms lv_timer created on RUNNING and deleted on leaving it, the same
+      conditional-timer pattern holdBlinkTimer / gpsBlinkTimer / satsBlinkTimer already use.
+      ui_update() runs at 200 ms, which would visibly skip tenths; raising it globally would
+      tax every screen for one field.
+    Threading — gpsTask never calls an lv_* function. It latches the state only; ui_update()
+      notices and creates or deletes the tick timer on its own thread. Worst case the first
+      tenths repaint waits one 200 ms tick, and no elapsed time is lost because the elapsed is
+      measured from stStartMs rather than accumulated.
+    HOLD — the pill freezes with the rest of the display, and the stopwatch keeps counting
+      underneath for the same reason. Exiting StageTrigger during HOLD forces one pill repaint,
+      because ui_update() skips lblClock entirely while holdDisplay is set and the stopwatch
+      value would otherwise stay frozen on the pill after the mode had gone. A paused flash
+      keeps running under HOLD: it is a state indicator, not data.
+    Revert — drop the CLICKABLE flag, the two callbacks, the stApplyPillStyle() call in
+      applyTheme(), the lifecycle block in ui_update(), and restore the unconditional
+      if (!holdDisplay) lv_label_set_text(lblClock, timeBuf).
+
+  CHANGE 3 — AutoStart, observed at the odometer's own motion gate.
+    NEW — at the gate in gpsTask: stGate = lastLocOK && currentSpeedMph > cfgMinSpdMph. When it
+      is false, stSeenStopped is set; when it is true and the mode is ARMED and stSeenStopped,
+      stStartMs is latched and the mode becomes RUNNING.
+    Read-only — nothing in the distance path is altered. No new motion algorithm, no duplicated
+      speed test: the same comparison, at the same place, on the same variables.
+    Deliberately WITHOUT the rally.hdop < GPS_MAX_HDOP_ODO term the distance gate carries. HDOP
+      describes position geometry, which a stopwatch does not use. Failing it costs the
+      odometer one 40 ms step; it would cost the stopwatch the entire start. Under tree cover
+      at a forest stage start, HDOP above 3.5 is ordinary, and the clock would simply never
+      begin with nothing on screen to explain it. Speed comes from Doppler and holds up when
+      geometry does not, and it already has its own quality gate: this block only runs when
+      spdTrust held, i.e. sAcc <= GPS_MAX_SACC_MPH.
+    stSeenStopped — the armed-while-already-moving guard. Without it, arming during a transit
+      starts the clock on the next epoch, and since taps are ignored in ARMED the only way out
+      would be to hold out and back in while stopped. One sub-threshold epoch since arming is
+      required, which makes ARMED mean genuinely waiting.
+    Known characteristics, documented rather than fixed:
+      - the start threshold is cfgMinSpdMph, the user-configurable MIN SPEED (0.5-5.0 mph). A
+        high setting delays the stage start by roughly the time taken to reach it. Keep it low.
+      - the clock starts when the threshold is EXCEEDED, not when the car first moves, so there
+        is a consistent late bias of the 0-to-threshold acceleration time plus one epoch. It is
+        consistent rather than random, so stage-to-stage comparisons stay fair.
+    Revert — delete the braced stGate block. Nothing else depends on it.
+```
+
+## v1.1.39-35-M9N
+
+```text
+  The clock adjustment arrows now line up with the time segments they control, under every font.
+  Brief item 6, held back from v1.1.38 so it can be reverted on its own.
+
+  CHANGE 1 — scr_clock: the time is three fixed-width labels, not one centred label.
+    WAS — lblClockBig, a single 480 x 78 label at x 0 holding "HH:MM:SS" with LV_TEXT_ALIGN_CENTER.
+      The arrow columns are fixed at CX = { 45, 185, 325 }, i.e. centres of 100 / 240 / 380, but the
+      position of each digit pair inside a centred string follows the selected font's metrics, and
+      f56 is user-selectable. Under montserrat_56 the pairs centre near 162 / 240 / 318: MM lined up
+      and HH and SS sat roughly 60 px out, and the error changed with every font choice.
+    NOW — lblClockSeg[3] (110 x 78, centred, one per arrow column at CX[i]) and lblClockColon[2]
+      (34 x 78 at CX[i] + 110 - 2). Each pair is centred in its own fixed box, so alignment holds for
+      every font and every theme.
+    Why the text moved and not the arrows — the digit pairs are only 78 px apart, so three arrow
+      buttons could only centre on them by shrinking from 110 px to about 76 px. They are 110 px to
+      stay usable with gloves in a moving car, so that was the wrong side to give way on.
+    Sizing — from the glyph tables of the eight selectable 56 px faces. Widest digit advance is
+      45.7 px (dseg7_56, dseg14_56), so a pair is at most 91.4 px inside a 110 px box, clearing
+      9.3 px each side. Widest ':' is 30.2 px (sharetechmono_56), hence 34 px separators. At those
+      extremes a pair ends at x 145.7 and its separator starts at 154.9, 9.2 px clear. The separator
+      boxes overlap the segment boxes by 2 px, which is harmless — labels draw transparently and the
+      glyphs sit well inside.
+    Coupling — the segment labels are positioned from CX, the same array the arrow buttons use, so
+      moving a column moves both. Nothing can drift.
+    Scope — five sites: the declaration, the theme colour applier, the font applier, buildClockUI()
+      and the per-tick text update, which now splits timeBuf across the three labels. Both branches
+      that build timeBuf produce exactly 8 characters (tod is reduced modulo 86400, so %02d never
+      widens), and the update is guarded by a strlen check that skips rather than over-reads. The
+      footCache / clkBuildGen footer path, the arrows, hold-repeat, pendingClkOff preview,
+      btnClockConfirm and the offset logic are all untouched. Comments naming lblClockBig were
+      updated to lblClockSeg[].
+    Revert — restore the single lblClockBig at 480 x 78, x 0, LV_TEXT_ALIGN_CENTER, the four
+      collapsed call sites and lv_label_set_text(lblClockBig, timeBuf).
+
+  CHANGE 2 — scr_clock footer: seven fixed-position labels, not one. Finishes v1.1.38 CHANGE 3.
+    WAS — one label, left-aligned at x 92 since v1.1.38 CHANGE 3. That pinned the start of the
+      string and nothing else. Confirmed on the bench video of 2026-12-16: "GPS UTC" held still
+      while the bullet and the whole offset field slid about once a second.
+    Cause — lv_font_montserrat_16 is proportional, and its digits differ far more than expected:
+      '1' advances 5.94 px against 10.69 px for '0' (':' is 3.62 px). The eight-character time
+      field therefore ranges from 42.88 px for "11:11:11" to 68.38 px, a 25 px swing, and inside a
+      single label every glyph after the time inherits all of it. No format string could fix that;
+      v1.1.38 CHANGE 3 removed the symptom at the left edge only.
+    NOW — lblClockFootPre (static "GPS UTC", 76 px at x 77), lblClockFootSeg[3] (22 px centred
+      boxes at 153 / 181 / 209, widest pair "00" is 21.38 px), lblClockFootCol[2] (6 px at
+      175 / 203), and lblClockFootTail ("bullet  offset +-hh:mm:ss", left-aligned at x 241, width
+      239). Every glyph position on the line is now fixed. The tail's own width still varies with
+      its digits, but nothing follows it, so nothing moves.
+    Geometry — all from the real montserrat_16 advances, not estimates. The line spans x 77 to
+      about 403, centred on 240 as the original centred label was.
+    Scope — the footer only: declaration, theme colour applier, buildClockUI() and the footer
+      branch of the tick. Each field is still written only when its own text changes, as the single
+      label was, and the clkBuildGen invalidation now clears both caches. Text content, the
+      btnClockConfirm enable/disable and the offset logic are unchanged.
+    Revert — restore the single lblClockFoot per v1.1.38 CHANGE 3 and the combined snprintf.
+
+  CHANGE 3 — the menu version line drops the "Altura " prefix and the EXPERIMENTAL marker.
+    WAS — "Altura " FIRMWARE_VERSION, and "Altura " FIRMWARE_VERSION " EXPERIMENTAL" on the GPX
+      logger build, so the menu read "Altura v1.1.38-35-M9N-GPX EXPERIMENTAL".
+    NOW — FIRMWARE_VERSION on both, so the menu reads "v1.1.39-35-M9N-GPX". The prefix goes to
+      match the 4.3" from v1.0.38-43-M9N CHANGE 4; EXPERIMENTAL goes because the logger build is
+      no longer experimental. The -GPX suffix on FIRMWARE_VERSION still identifies the build.
+    Note — with EXPERIMENTAL gone, the ALTURA_GPX_LOGGER branch and the #else branch now define
+      MENU_VERSION_TEXT identically. Left in place rather than collapsed, so the logger build keeps
+      somewhere to diverge.
+    Scope — the two non-Argonaut branches of the #ifdef. ALTURA_ARGONAUT still defines
+      "Argonaut " FIRMWARE_VERSION_BASE and is untouched. The RICHO build takes the #else branch
+      and so also loses the prefix, keeping its -RICHO suffix from FIRMWARE_VERSION.
+    Revert — restore "Altura " in front of FIRMWARE_VERSION in both branches.
+```
+
+## v1.1.38-35-M9N
+
+```text
+  Four menu / screen refinements from the 3.5" adjustments brief, plus the new version scheme.
+  Items 2 and 3 of that brief produced no code change; see the notes at the end.
+
+  CHANGE 1 — GENERAL row 4 is labelled TOTAL PRESS TIME.
+    WAS — ROWS[4] = "TOTAL HOLD".   NOW — "TOTAL PRESS TIME".
+    Scope — label text only. cfgHoldTot / pendHoldTot, genHoldLabel(), genTotMinus / genTotPlus and the
+      clear-fill timing are untouched. The label is at x 15 with a 260 px width; 16 characters need
+      roughly 145 px, so nothing wraps.
+    Revert — restore "TOTAL HOLD".
+
+  CHANGE 2 — GENERAL row 5 is labelled TRIP PRESS TIME.
+    WAS — ROWS[5] = "TRIP HOLD".   NOW — "TRIP PRESS TIME".
+    Scope / Revert — as CHANGE 1, for cfgHoldTrip and clrIntFillTicks.
+
+  CHANGE 3 — scr_clock footer no longer jitters.
+    WAS — lblClockFoot was 480 wide at x 0 with LV_TEXT_ALIGN_CENTER, and the offset hours were
+      printed with %ld. Centring re-positions the whole string whenever its rendered width changes,
+      so both ends moved. Two things changed that width: the offset hour field between one and two
+      digits, and — the cause of the once-a-second jitter actually reported — the time digits
+      themselves. lv_font_montserrat_16 does not render digits at a uniform advance, so a fully
+      %02u zero-padded clock still changes width as it ticks.
+    NOW — the offset hours print as %02ld, making the string a constant 37 characters, and the label
+      is LV_TEXT_ALIGN_LEFT at x 92 with a width of 388. Pinning the start of the string means no
+      rendered-width change can move it, whatever the font metrics do.
+    Scope — geometry and alignment of lblClockFoot plus one printf width. Text content, the footCache
+      comparison, clkBuildGen invalidation and the btnClockConfirm enable/disable are unchanged.
+    Note — x 92 was chosen so the constant-length string sits where centring used to place it. If it
+      reads off-centre on the panel, move x; nothing else depends on the value.
+    Revert — 480 wide at x 0, LV_TEXT_ALIGN_CENTER, and %ld on the offset hours.
+
+  CHANGE 4 — SATS USD shows a (+n) suffix for SBAS and QZSS.
+    WAS — the NAV-SAT switch counted gnssId 0 / 2 / 3 / 6 and dropped everything else into default:.
+      SBAS (1) and QZSS (5) are enabled in CFG-SIGNAL and are used in the solution, so they were
+      included in NAV-PVT numSV — the SATS USD figure — but appeared in no row. SATS USD could
+      therefore exceed GPS/GAL + BDS/GLO with nothing on screen to account for the difference. The
+      existing code comment already recorded the gap.
+    NOW — gnssId 1 and 5 accumulate into ubxSatOth, propagated to rally.satOth at both snapshot sites
+      and rendered as "14 (+2)". At n = 0 the suffix is suppressed, so the normal North American
+      display is unchanged.
+    Why this and not a new row — scr_gps is full: GPS_NUM_FIELDS 20 over GPS_NUM_ROWS 10 in two
+      columns is exactly 20 slots. The suffix costs no slot.
+    Scope — one counter, one switch arm, two snapshot assignments, one cell format. No change to
+      navigation, odometer accumulation, the GPX writer or any CFG key. gnssId 4 is unused and 7
+      (NavIC) is disabled in CFG-SIGNAL, so both remain in default:.
+    Revert — drop ubxSatOth / rally.satOth and restore the single gpsCellFmt(GPS_ROW_SATS, "%d", sat).
+
+  CHANGE 5 — version scheme v[VERSION]-[DISPLAY]-[GPS].
+    WAS — v1.1.37-M9N-35.   NOW — v1.1.38-35-M9N, matching the 4.3" from v1.0.38-43-M9N.
+    Scope — the header line and FIRMWARE_VERSION_BASE. The -RICHO / -ARGONAUT suffixes and
+      MENU_VERSION_TEXT are unchanged on this build. Earlier changelog headings keep their names.
+    Follow-up — the manual generator hardcodes FW_35 in content.py and still reads v1.1.35-M9N-35-GPX.
+    Revert — restore "v1.1.37-M9N-35" in both places.
+
+  NOT CHANGED — brief item 2, MIN GPS SPEED unit awareness.
+    Already implemented. genRefresh() sets lblGenRow[6] from pendSpdUnit, and genMinSpdTenths() /
+    genMinSpdSet() convert through genSpdFac(). The SPEED UNITS toggle sets pendSpdUnit and falls
+    through to genRefresh(), so label and value both already follow the setting. The literal in
+    ROWS[6] is only the build-time placeholder. No edit made.
+
+  NOT CHANGED — brief item 3, PDOP / VDOP / QZSS rows on scr_gps.
+    Recommendation was to add none. pDOP (+6) and vDOP (+10) are free to read from the NAV-DOP frame
+    already parsed for hDOP (+12), but H ACC already gives a direct accuracy figure in metres rather
+    than a geometry proxy, VDOP describes an axis this product does not use, and a QZSS row reads
+    zero in North America. The grid is also exactly full. CHANGE 4 addresses the real diagnostic gap
+    the item was pointing at.
+
+  DEFERRED — brief item 6, scr_clock arrow alignment. Its own revision; see v1.1.39.
+```
+
+## v1.1.37-M9N-35
+
+```text
+  Warm boots stop wasting a probe timeout on a baud the module is not using.
+
+  CHANGE 1 — baud probe order reversed: 115200 is tried before 38400.
+    WAS — probeBauds[] = { 38400, 115200, 9600 }, probed in order at 700 ms each. The ordering dated
+      from before v1.0.91-M9N-35, when VALSETs were written to the RAM layer only and the module
+      genuinely did return to its 38400 power-up default on every power cycle.
+    NOW — probeBauds[] = { 115200, 38400, 9600 }. Since v1.0.91-M9N-35 the VALSETs go to RAM + BBR, so
+      a module whose V_BCKP has backup power retains 115200 across a power cycle. Confirmed on the
+      bench 2026-12-15: the module was unplugged from the unit, moved to a USB adapter and came up in
+      u-center at 115200 with CFG-RATE MEAS 40 ms — factory defaults are 38400 and 1000 ms, so BBR
+      survived full power removal on this board. Under the old order every normal boot therefore spent
+      a full 700 ms gpsProbe() timeout failing at 38400 before finding the module at 115200.
+    Scope — gpsConfigure() only, which is the boot probe and the GPS_RECOVER_MS re-probe. No change to
+      what is configured, to any CFG key, to the message set or rates, to the link sentences, to the
+      GPX format or to the serial command set. The 115200 CFG-UART1-BAUDRATE write still goes out at
+      whichever rate was found, and still at all three rates when none was. The ALTURA_GPS_DIAG text
+      was reordered to match the new probe order; it is diagnostic output only.
+    Effect — roughly 700 ms off the GPS acquisition path on a warm boot, and the same 700 ms off each
+      recovery re-probe. A genuinely cold module (backup drained, or never configured) now pays the
+      700 ms it used to save, which is the rarer case.
+    Revert — restore probeBauds[] to { 38400, 115200, 9600 } and the diag string to "38400 / 115200 /
+      9600". Nothing else depends on the order.
+```
+
+## v1.1.36-M9N-35
+
+```text
+  A receiver that never speaks is no longer dead for the whole power cycle.
+
+  Found on 2026-12-13/14 while debugging a NEO-M9N that was silent on IO25. The module turned out to be
+  the fault, but the hunt exposed a firmware hole that would have hidden a working module behind a late
+  boot.
+
+  BUG FIX 1 — the GPS recovery re-probe can arm before the first epoch.
+    WAS — the recovery ran only `if (gpsStalled && ...)`. gpsStalled is set in one place, and that block
+      requires gpsSeen; gpsSeen only becomes true when an epoch arrives. So for a module that had NEVER
+      spoken, gpsSeen stayed false, gpsStalled never became true, and the GPS_RECOVER_MS re-probe never
+      ran. The single gpsConfigure(true) in setup() — three rates x 700 ms, a window of roughly t=0.3 s
+      to t=2.4 s after power-on — was the only probe for the entire power cycle. A receiver that boots a
+      moment later than the ESP32, or a connector that seats on the second try, was dead until someone
+      power-cycled the unit, with nothing on screen but CFG FAIL and no R count to say it had tried again.
+      Confirmed in the field logs of 2026-12-13: two boots, "nothing heard at 38400 / 115200 / 9600",
+      and not one "[GPS] no data for N s" line afterwards.
+    NOW — the condition is `if ((gpsStalled || !gpsSeen) && ...)`. A unit that has heard nothing since
+      boot re-probes every GPS_RECOVER_MS (10 s) until something answers, exactly as a unit that has lost
+      a module it previously had.
+    Why this cannot fire on a receiver that is merely acquiring — lastSetMs and gpsSeen are both set on
+      EVERY epoch, together, before the no-location path. They track "the module talked", not "the module
+      has a fix". A module that is streaming while it cold-starts keeps lastSetMs fresh, so the elapsed
+      test never reaches GPS_RECOVER_MS. Verified on the bench at 25 Hz with no fix: epochs arriving,
+      gpsSeen true, zero recoveries.
+    Deliberately unchanged — the stall block above still requires gpsSeen. That block clears the speed,
+      satellites, hDOP, fix type and clock so the screen stops showing stale values, and there is nothing
+      stale to clear before the first epoch. Only the re-probe arms early; the display path is untouched.
+    Known consequence — a unit with no receiver attached at all now re-probes every 10 s for as long as
+      it is on, instead of giving up after boot. On a build with ALTURA_GPS_DIAG that is a block of
+      diagnostic text down UART0 each time, which the 4.3" link shares. The existing post-fix recovery
+      already behaved this way; this only widens when it applies.
+    Scope — one condition, one comment.
+    Revert — drop "|| !gpsSeen" from the recovery condition.
+```
+
+## v1.1.35-M9N-35
+
+```text
+  The REJECTS cell gains a fourth figure so the two bounds added in v1.1.34 can be told apart
+  from the step test they were folded into.
+
+  CHANGE 1 — split the speed-bound rejections out of REJ SAN into their own counter.
+    WAS — a rejection by GPS_MAX_SPEED_MPH or GPS_MAX_SACC_MPH incremented
+      rally.sanityRejections, the same counter as a rejection by GPS_SPEED_SANITY_MPH. The GPS
+      screen showed step / sanity / blackout, so a climbing second figure could mean the step
+      from the reference was too large, the speed was over 200 mph, or sAcc was over 10 mph —
+      three different faults, one number. ARC-UM-01 called the second figure "sanity", which had
+      been accurate until v1.1.34 widened what it counted.
+    NOW — rally.speedBoundRejections counts the two new bounds; rally.sanityRejections counts the
+      step test alone, as it did up to v1.1.33. The cell reads step / sanity / blackout /
+      speed-bound. The split is decided by !spdTrust, which is already in scope at the rejection
+      branch and is exactly the condition that distinguishes them.
+    Why appended and not placed beside the sanity count — step / sanity / blackout is the order
+      printed in ARC-UM-01 and the order the driver has learned. Appending leaves the first three
+      positions where they are.
+    Why one counter for two bounds and not two — both mean "this fix's own speed is not
+      trustworthy", and S ACC sits four rows up in the same column, so the cause is one glance
+      away. A fifth figure would buy nothing the screen does not already show.
+    Fit — the value cell is 120 px with pad_left 8 and pad_right 4, leaving 108 px of
+      Montserrat 16. "0/0/0" is about 37 px, "0/0/0/0" about 51 px, "99/99/99/99" about 87 px.
+      Only four-digit counts on all four figures would overflow.
+    Deliberately unchanged — the amber and red bands on the row still come from the step and
+      sanity counts only (the worse of the two, v1.1.0 CHANGE 1). A speed-bound rejection is
+      information, not a fault: on a clean receiver the fourth figure can climb under canopy
+      without the row claiming something is wrong. The run counter, the GPS_SANITY_RESEED_RUN
+      reseed, the catch-up disarm and the max-speed candidate reset also treat both kinds alike,
+      because either kind means the fix was not usable.
+    Side effect — REJ SAN counts read on a v1.1.34 unit are not comparable with v1.1.35 counts
+      from the same conditions: v1.1.34 totals include speed-bound rejections, v1.1.35 does not.
+    Scope — one uint32_t in the rally struct, two reset sites, one snapshot, a two-line if/else
+      at the rejection branch, and one more %lu in the REJECTS cell. Manual: two passages in
+      content.py.
+    Revert — delete the field, the two resets, the snapshot and the if/else (restoring the bare
+      rally.sanityRejections++), and drop the fourth %lu and its argument.
+```
+
+## v1.1.34-M9N-35
+
+```text
+  The sanity gate judges a fix on its own terms as well as against the last accepted one. From a
+  review of what ArduPilot, PX4 and u-blox do that this firmware did not; the rest of that review
+  came back already covered (gnssFixOK, fixType, flags3 invalidLlh, hAcc, sAcc, MON-RF jamming,
+  diffSoln, dynamic model with ACK and readback, VALSET to RAM + BBR, stall detection, the
+  GPS_RECOVER_MS re-probe, the step cap, the hDOP gate, the three-fix max-speed confirmation and
+  a 4 kB RX buffer).
+
+  CHANGE 1 — an absolute speed ceiling and a speed-accuracy bound.
+    WAS — GPS_SPEED_SANITY_MPH asks only how far this fix is from the last ACCEPTED one. Nothing
+      asked whether the speed was possible at all, and nothing read sAcc, the receiver's own
+      estimate of how wrong its speed may be, even though the GPS screen has displayed it with
+      colour bands since v1.0.10. v1.0.20's reseed stopped the gate latching, but a run of spikes
+      that each clear the 25 mph step still walks prevSpeedMph up with them, and v1.0.18's seeding
+      would take its reference from whatever the first fix after a reseed happened to be —
+      including a spike.
+    NOW — spdTrust is computed before the reference is consulted:
+        currentSpeedMph <= GPS_MAX_SPEED_MPH (200) and, when the fix has a location,
+        ubxSAccMph <= GPS_MAX_SACC_MPH (10).
+      It is required both to seed the reference and to accept a fix, so neither an impossible
+      speed nor one the receiver distrusts can become the reference. The ratchet is closed, not
+      just the latch.
+    Why 200 mph — with CFG-NAVSPG-DYNMODEL = 4 (automotive) the M9N applies its own "altitude and
+      velocity" sanity check at 100 m/s = 223.7 mph, so this sits just under the receiver's own
+      bound. It covers the window where that bound is not in force: the power-up default is
+      Portable, whose limit is 310 m/s = 694 mph and would pass a 300 mph multipath spike. The
+      window is bounded — VALSETs go to RAM + BBR (v1.0.91 CHANGE 1) and gpsConfigure() re-runs
+      after GPS_RECOVER_MS of silence — but it is not zero, and it is the window the M8 field
+      failure of 2026-12-12 fell into: that firmware wrote CFG-NAV5 to RAM only, so a module
+      brownout reverted it to Portable and made the reported 300+ mph readings possible.
+    Why 10 mph of sAcc — deliberately loose: twice the GPS screen's red band and about nine times
+      the 0.5 m/s PX4 requires before it will fly on a fix. It cannot fire on a usable fix, so it
+      cannot stop the odometer under tree cover, where GPS_MAX_HDOP_ODO (3.5) already governs
+      accumulation. Tighten it only with field data from a real event.
+    Side effect, deliberate — NaN fails both comparisons, so a NaN speed can no longer be
+      accepted or seeded. Before, it failed the relative test and was rejected, which gave the
+      same outcome by accident.
+    Scope — two #defines beside GPS_SPEED_SANITY_MPH, one const bool, and spdTrust added to the
+      seeding condition and the gate condition.
+    Revert — remove the two #defines, the spdTrust line, and the two uses of it.
+
+  Logic audit of the result, by state:
+    - normal driving, trusted fix: unchanged, accepted.
+    - first fix after boot, trusted: seeds, then passes trivially. Unchanged.
+    - first fix after boot is a spike: no longer seeds (v1.1.33 did), rejected; the next trusted
+      fix seeds and is accepted.
+    - 60 mph then a 300 mph spike: rejected on the ceiling, reference stays 60, the next real fix
+      is accepted and clears the run. No ratchet.
+    - five spikes in a row: the reseed fires, and because seeding now needs spdTrust the sixth
+      spike cannot become the new reference. v1.1.33 would have seeded from it and then rejected
+      every real fix until the next reseed — a thrash rather than a latch, but wrong.
+    - sustained sAcc of 6 mph (tree cover): under the bound, normal operation, no regression.
+    - sustained sAcc above 10 mph: every fix rejected and the odometer holds, which is what
+      GPS_MAX_HDOP_ODO already does in the same conditions; on recovery the reseed re-anchors
+      without charging the gap as distance.
+    - fix.valid.location false: cannot reach the gate (the no-location path continues earlier);
+      the guard keeps sAcc from being read when it does not belong to this fix.
+    Checked clean — fixCount++ sits outside the accept branch, so observed Hz still counts epochs
+      and not acceptances: a rejection run still reads as healthy HZ with REJ SAN climbing and LLF
+      static, which is the signature that separates a firmware-side discard from a receiver-side
+      loss of fix. gpsNew is likewise still set on a rejected fix, so the screen keeps refreshing.
+    Known gap, not addressed — a ceiling or sAcc rejection is counted in rally.sanityRejections
+      alongside a step rejection, so REJ SAN does not say which bound fired. A separate counter
+      would need a RallyData field and a GPS screen row.
+```
+
+## v1.1.33-M9N-35
+
+```text
+  Audit findings 16 and 17, from the read of accel_timer.c, gpx_decide.c, gpx_format.c and the
+  hotspot page. That read completed the code base: every source file in the sketch has now been
+  read, and altqr.c / altqr.h were instead verified byte-identical to LVGL 9.6's copy of Project
+  Nayuki's encoder by diff, their only differences being the include prelude and the header
+  comment. gpx_decide.c and gpx_format.c came back clean.
+
+  BUG FIX 1 — the acceleration timer's start-time clamp always has a valid base.
+    WAS — start_ms() and fit_t0_done() clamp the extrapolated start of a run to no earlier than
+      last_rest_ms minus one sample period. last_rest_ms is only written when speed falls below
+      ACC_REST_KMH (0.5 km/h), but arming only needs it below ACC_STAND_KMH (2.0 km/h) for
+      ACC_STAND_MS. A car creeping between the two for the whole arming window never updates it,
+      and it is zero until the first time the car is at rest after a power-on or a unit change
+      (acc_init memsets the state), so the clamp was stale or absent altogether.
+      The .ino's multipath rule (v1.0.64 CHANGE 7) forces a noisy low speed to exactly zero and so
+      updates last_rest_ms, but only when sAcc is large; a genuine slow creep with a good fix is
+      not caught by it.
+      The back-extrapolation in start_ms() is self-limiting — the trigger is 3.0 km/h and the last
+      standing sample at most 2.0, so the slope cannot be tiny and the shift is about one sample
+      period. fit_t0_done() is where the clamp earns its keep: its slope comes from a least-squares
+      fit over the first 400 ms of moving samples, and a noisy fit can give a small positive slope
+      with a large negative intercept, which puts t0 far in the past with nothing to stop it.
+    NOW — stand_last_ms records every standing epoch, and clamp_base() returns the later of it and
+      last_rest_ms by signed difference, so a GNSS week rollover between the two still picks the
+      later. last_rest_ms keeps its meaning and its setter.
+    Effect — only where the old clamp did not bind and the new one does, which is a start time that
+      was not physically defensible. Times there get shorter, so a best time recorded before this
+      from a bad fit was pessimistic rather than flattering.
+    Not reproducible on the bench M8N, which never gets a fix.
+    Scope — one struct field, one helper, two clamp lines, one setter line.
+
+  BUG FIX 2 — MAP on a ride with no points no longer breaks the viewer.
+    WAS — view1() assigns track = segs before it tests all.length and returns, so a .gpx with no
+      track points, or one parseGpx() could not repair, left track as an empty array. The MAP
+      button guards on (!track) only, and an empty array is truthy, so mapBuild() ran: all[0] is
+      undefined and L.polyline([]).getBounds() is invalid, so the handler threw after mapShow(true)
+      had already hidden the track drawing. "Loading the map..." stayed on screen, the drawing was
+      gone and the button read TRACK. Pressing TRACK recovered it.
+      Reachable without a corrupt card: a TOTAL reset while parked opens a new file with a header
+      and tail and no track point, so viewing that ride and pressing MAP did it.
+    NOW — the guard tests for an actual point, not for track being non-null.
+    Scope — one line of web/index.html; web_index.h regenerated (45,187 B of HTML, 17,722 gzipped).
+```
+
+## v1.1.32-M9N-35
+
+```text
+  The four items the v1.1.31 bench run and the code audit left actionable. Audit findings 3, 7
+  and 8 are deliberately not here: all three are in the GPS path and none can be exercised on the
+  bench M8N, which never gets a fix. They wait for an M9N.
+
+  CHANGE 1 — THEME builds one page of tiles, not all of them.
+    WAS — buildThemeUI() created a tile for every one of NUM_THEMES, each being a button, a name
+      label, three colour chips and a check mark, and themeShowPage() hid the ones off the page.
+      Measured on the bench at v1.1.31: opening THEME took the free internal heap from 49,884 to
+      15,052 B, the deepest point of the whole session, against 4-13 kB for most screens and
+      about 21 kB for GENERAL and BUTTON.
+    NOW — themeBuildTiles(p) builds the nine tiles of page p and deletes the page before it;
+      themeShowPage() calls it when the page changes or the list is empty, so a page flip costs a
+      rebuild of nine tiles and an open costs one page. buildThemeUI() opens straight on the page
+      of the current theme rather than page 0.
+    Measured on the unit at v1.1.32 — DISPLAY alone left 79,676 B free, DISPLAY with THEME open
+      60,832 B: THEME costs 18,844 B, against 34,832 B at v1.1.31. A 46 % cut, not the full half,
+      because the title, divider, themeList and pager are built either way and only the tiles
+      halved. A second open came out 56 B from the first, so the rebuild path does not leak.
+      Cross-check on the method: DISPLAY itself measures 6,832 B here against 7,300 B in the
+      v1.1.31 cycle.
+    Consequence — picker_highlight_row() matched the tile by child index, which was the theme
+      index while all tiles existed. It now reads the index the tile already carried in its
+      user_data, which is right either way.
+    Not a leak — two consecutive 20-round screen cycles at v1.1.31 came out at -36,412 B and
+      then -116 B (-5 B a round, against +-356 B of round-to-round noise), so the build and
+      delete paths are clean. This is headroom, not a fix.
+    Scope — themeShowPage(), the tile loop moved into themeBuildTiles(), two lines of
+      buildThemeUI(), one line of picker_highlight_row(), two forward declarations.
+
+  BUG FIX 2 — the BRIGHT tile writes NVS once, on release.
+    WAS — blStep() runs through hold_repeat_cb, which repeats every HOLD_REPEAT_MS (150 ms)
+      while the tile is held, and each step called prefs.putUChar("brightness", blPct): about a
+      hundred synchronous flash writes on the LVGL task over a fifteen-second hold, when only the
+      value left on screen matters. Every other hold-repeat action (clock, GENERAL, ADJUST) only
+      stages a value and commits on CONFIRM; BRIGHT was the one that wrote per step.
+    NOW — blStep() sets blNvsDirty and blCommit() does the write, called from hold_repeat_cb on
+      RELEASED and PRESS_LOST and from goBack() in case the screen is left mid-press. A single
+      tap still commits: PRESSED runs the action, RELEASED commits.
+    Not about flash wear, which was never close — about a flash write per 150 ms on the task that
+      draws the screen.
+    Scope — blNvsDirty and blCommit() beside blStep(), one line in hold_repeat_cb, one in
+      goBack(), one forward declaration.
+
+  BUG FIX 3 — the GPS screen honours the unit settings.
+    WAS — ALT always read in feet and S ACC always in mph, whatever SPEED UNITS and DISTANCE
+      UNITS were set to, on a screen where every other row follows them.
+    NOW — ALT is metres under DISTANCE UNITS = KM and S ACC is km/h under SPEED UNITS = KM/H.
+      The conversion for S ACC is done in the snprintf and not in sAccSnap, because the colour
+      band below it judges the value against thresholds in mph.
+    Scope — the alt local, its snprintf, and the S ACC snprintf.
+
+  BUG FIX 4 — the pairing countdown no longer writes to a deleted screen.
+    WAS — switching the hotspot on during BUTTON pairing runs gpxLockCheck(), which deletes
+      scr_button and its pop-up labels but leaves btnLearning set, so bleTick_cb() went on
+      writing btnPopMsg and btnPopCount once a second for up to the rest of the learn window.
+      Only the serial "H1" command reaches this: from the touch screen the hotspot is switched on
+      from GPX LOG, which is not reachable while the BUTTON screen is up.
+    NOW — bleTick_cb() returns after the countdown check when scr_button is gone. The countdown
+      itself still runs, so the learn ends on time, and btnLearnFinish() already checked
+      scr_button.
+    Scope — one guard in bleTick_cb().
+```
+
+## v1.1.31-M9N-35
+
+```text
+  Memory diagnostic. Nothing in this version is compiled into a production build: every change is
+  inside #if defined(ALTURA_MEMDIAG) && defined(ALTURA_GPX_LOGGER), and no build_opt.h in the
+  repository defines ALTURA_MEMDIAG. Built by adding -DALTURA_MEMDIAG to build_opt.h by hand,
+  flashing, taking the numbers, then putting build_opt.h back and reflashing the production build.
+
+  Why a diagnostic build at all — lv_conf.h sets LV_USE_STDLIB_MALLOC to LV_STDLIB_CLIB, so LVGL
+  allocates from the system heap and every LVGL object is already inside the
+  heap_caps_get_free_size() figures the 10 s status line prints. What was missing was not a
+  counter but a way to drive the build/delete paths repeatably: screens are opened and closed by
+  touch, and a leak of a few hundred bytes a visit is invisible by hand.
+
+  CHANGE 1 — MEMDIAG is defined.
+    WAS — childReady() has called MEMDIAG("child-pre") and MEMDIAG("child-post") inside
+      #ifdef MEMDIAG since v1.0.11-M9N-35 CHANGE 9, and MEMDIAG was never defined anywhere in the
+      sketch. Both hooks were dead code and had never run.
+    NOW — the diagnostic build defines MEMDIAG(tag) as gpxHeapTrace(tag), so a child screen's
+      build prints the heap either side of it.
+    Scope — one macro beside the existing GPX_TRACE definition.
+    Revert — remove the macro; the hooks go back to being dead.
+
+  CHANGE 2 — "X" cycles every child screen and reports the heap.
+    WAS — the serial commands (L, S, H0/H1, M0/M1, R, B, A) could drive the hotspot and a
+      restart but nothing in the UI, so the screen build/delete paths — ten screens through
+      childReady / forgetChild / goBack, plus the LAST RUNS top-layer overlay — could only be
+      exercised by hand.
+    NOW — "X" runs MEMCYC_ROUNDS (20) rounds. Each round opens and closes GPS, CLOCK, DISPLAY,
+      GENERAL, THEME, FONT, F RESET, ADJUST, BUTTON and TIMER once, and the TIMER entry also
+      builds and deletes the LAST RUNS overlay. After each round it prints free internal heap,
+      the round's delta, the running total and the all-time minimum; at the end, bytes per round.
+      F RESET is opened only — the reset itself needs CONFIRM, which the cycle never taps.
+    Structure — a state machine advanced one step per loop() iteration, not a loop of its own.
+      loop() is the LVGL task and the only thing feeding the watchdog on core 1, so a blocking
+      cycle would reset the unit. Each open and each close is followed by MEMCYC_SETTLE (20)
+      iterations, about 100 ms, because goBack() only queues the delete through
+      lv_obj_delete_async(): reading the heap before the handler has run would measure nothing.
+    Scope — the state machine and its table before loop(), one memCycStep() call inside loop(),
+      one boot line naming the build, the "X" branch in gpxLoggerLoop()'s command parser, and the
+      alturaMemCycStart() declaration in gpx_logger.h.
+    Revert — delete the four #if blocks and the declaration.
+```
+
+## v1.1.30-M9N-35
+
+```text
+  Audit findings 9, 10 and 11, all three user-facing.
+
+  BUG FIX 1 — F RESET puts the acceleration timer back on the default speed unit.
+    WAS — confirm_freset_cb() reset SPEED UNITS to CFG_SPD_UNIT_DEF (mph on this build, km/h on
+      RICHO) but never told the timer, so after an F RESET taken while in km/h the TIMER screen kept
+      its km/h target set and the hotspot STATUS page kept reporting kmh until the next boot. A
+      GENERAL save (confirm_general_cb) and boot both call gpxAccelSetUnit(); F RESET was the one
+      path that did not.
+    NOW — the same guarded gpxAccelSetUnit(cfgSpdUnit != 0) call runs here, right after the default
+      is applied. v1.1.27 BUG FIX 2 means gpxAccelView() reports the pending set at once, so the
+      screen reads correctly before the next epoch lands.
+    Scope — one call in confirm_freset_cb(), inside #ifdef ALTURA_GPX_LOGGER.
+    Revert — remove that #ifdef block.
+
+  BUG FIX 2 — F RESET erases the timer best times.
+    WAS — the pop-up says all saved data will be erased and cannot be undone, but prefs.clear()
+      only empties the sketch's own NVS namespace. The six best times per unit set are kept in
+      namespace "acc" (keys m0..m5, k0..k5), so they survived an F RESET on screen and in NVS. The
+      TIMER screen's CLR BEST was the only way to erase them.
+    NOW — confirm_freset_cb() calls gpxAccelClearBest(), the same request CLR BEST uses: the flag
+      is honoured on the next epoch fed to gpxAccelFeed(), which zeroes both sets and marks them
+      dirty so the writer task rewrites namespace "acc".
+    Known limit, unchanged from CLR BEST — the clear is applied by the feed, so with no epochs
+      arriving at all (no receiver attached) it stays pending and NVS keeps the old times until
+      epochs resume. Epochs do arrive without a fix, so the bench M8N applies it.
+    Scope — one call in the existing #ifdef ALTURA_GPX_LOGGER block at the top of
+      confirm_freset_cb().
+    Revert — remove that line.
+
+  BUG FIX 3 — the low-battery warning is drawn above the LAST RUNS overlay.
+    WAS — batWarnBackdrop is built on lv_layer_top() at boot; the LAST RUNS overlay
+      (timerRunsPanel) is built on the same layer when RUNS is tapped, so it became the later child
+      and drew over the warning. Parked on a nearly flat battery with LAST RUNS left open, the
+      30-second countdown and its CANCEL and USB buttons were both hidden and unreachable, and the
+      unit went to sleep with no visible warning. The warning still took no touches of its own
+      because the overlay is clickable.
+    NOW — batWarnShow() moves batWarnBackdrop to the last index of lv_layer_top() as it unhides
+      it, the same idiom as the F RESET and battery pop-up backdrops. Nothing else lives on that
+      layer except the restart shield, which is painted immediately before ESP.restart().
+    Scope — one line in batWarnShow().
+    Revert — remove that line.
+```
+
+## v1.1.29-M9N-35
+
+```text
+  Audit finding 6: the odometer's accuracy gate judged each step on the previous fix's hDOP.
+
+  BUG FIX 1 — rally.hdop is updated before the gates that read it.
+    WAS — gpsTask() decided each odometer step with rally.hdop < GPS_MAX_HDOP_ODO, but stored the new
+      fix's hDOP in rally.hdop only after that decision. Every step was gated on the previous fix:
+      the first good fix after a poor patch was dropped and the first poor fix after a good patch was
+      counted. The lost-fix catch-up confirm count (CATCHUP_CONFIRM_FIXES) had the same one-fix lag.
+    NOW — the fix's hDOP is stored first, under the same mutex, so both gates see the fix they judge.
+      The later assignment stays and writes the same value. A fix with no NAV-DOP this epoch keeps
+      the last hDOP, as before.
+    Effect — about one fix's distance at each transition across GPS_MAX_HDOP_ODO; at 25 Hz and
+      100 km/h that is about 1 m.
+    Not testable on the bench unit — its M8N gives no fix.
+    Scope — one line at the top of the accepted-fix block in gpsTask().
+    Revert — remove that line.
+```
+
+## v1.1.28-M9N-35
+
+```text
+  Three fixes from the code audit of v1.1.27.
+
+  BUG FIX 1 — a non-number saved odometer value is reset at boot.
+    WAS — setup() reset TOTAL, TRIP, average and max speed read from NVS when they were negative or
+      too large. A NaN fails both comparisons, so it was kept: the odometer would read "nan" on every
+      boot until F RESET. The RTC restore beside it already tested isfinite().
+    NOW — isfinite() first in all four checks, as the RTC path does.
+    Not seen on a unit — a latent risk; no path that writes NaN is known.
+    Scope — the four NVS restore checks in setup().
+
+  BUG FIX 2 — one unlistable file name no longer empties RIDES and RUNS.
+    WAS — /api/files wrote each name from /ALTURA into the JSON raw, in a 112-byte line. A name with a
+      quote, backslash or control character, or longer than about 80 characters, made the list
+      unparseable and both tabs showed nothing. Only files copied onto the card by hand can do this.
+    NOW — such names are left out, with a serial line. /dl and /api/del already accept only short
+      plain names (gpxNameOk), so a left-out file could not be downloaded or deleted from the page
+      before either. Paging counts listed and left-out entries alike, so none is met twice. The
+      72-character limit keeps a batch of 8 inside gpxListBuf, so nothing is sent with the card
+      locked (v1.0.74 BUG FIX 1 unchanged).
+    Scope — gpxHandleFiles() in gpx_logger.cpp.
+
+  BUG FIX 3 — the button advert queue drops the oldest when full.
+    WAS — 8 entries, emptied every 20 ms by bleTick_cb. If the LVGL task was held up for more than
+      about 0.6 s with one button in range, the scan callback wrote over entries not yet read and
+      the reader, more than a ring behind, walked them out of order: a press could be missed.
+    NOW — 16 entries (+224 B RAM), and a full queue drops its oldest entry under the same lock.
+      The newest adverts, which carry the press, are kept and stay in order.
+    Not measured — how long the LVGL task stalls in normal use.
+    Scope — BTN_RING and BtnAdvCb::onResult() in the sketch.
+
+  Not in this version — audit findings 3 (a run trace start can be lost when a run with no target
+    reached is followed at once by another) and 6 (the odometer's HDOP gate uses the previous fix's
+    HDOP).
+  Revert — restore the four checks, BTN_RING 8 and the old write in onResult(), and the old
+    gpxHandleFiles() loop.
+```
+
+## v1.1.27-M9N-35
+
+```text
+  The TIMER screen's LAST RUNS list is rebuilt to be readable, a units change shows on the TIMER
+  screen without waiting for the GPS, and the TIMER tile gets a stopwatch icon.
+
+  CHANGE 1 — LAST RUNS is a list and a detail card.
+    WAS — one table on a full-screen overlay: eight 58 px columns (UTC, six targets, MAX) by up to
+      eight rows, headers at 14 px and values at 16 px. One 16 px title line carried the name,
+      "since power-on", the units and "tap to close"; a tap anywhere left the screen. With no runs
+      it was one 18 px line on an empty panel.
+    NOW — the header every other screen has: LAST RUNS at 22 px, the 150 x 48 BACK button, the 2 px
+      divider. Under it, the five newest runs are listed on the left (142 x 40 px rows: end time
+      at 22 px, top speed at 16 px, or "abort" in red). The selected run's results are on a card
+      on the right: end time with seconds and MAX with its unit at 18 px, then the six targets in
+      two columns, label at 16 px and time at 32 px. The newest run is selected on opening; a tap
+      on a row selects it. With no runs: NO RUNS YET at 32 px, "Stand still, then drive off." at
+      22 px, "Shows runs since power-on." at 16 px.
+    A run keeps the labels and the speed unit of the target set it was timed with, through the new
+      gpxAccelLabel(mph, i). Before, a run from the other set was only dimmed under the current
+      set's column headers.
+    Five runs, not eight — the session buffer still holds eight (GPX_RECENT_N); the screen lists
+      the five newest. The full history is on the phone page as before.
+    Leaving — BACK only. The overlay still takes every touch, so nothing underneath is pressed.
+    Colours — from the theme: bg, fg, btn for BACK and the selected row, gps for the secondary
+      text and the hairlines. The card is the background mixed towards white (59 % on a light
+      theme, 8 % on a dark one).
+    Scope — timer_runs_open_cb() and its helpers in the sketch; gpxAccelLabel() in gpx_logger.
+
+  CHANGE 2 — a units change shows on the TIMER screen at once.
+    WAS — gpxAccelSetUnit() left a request that gpxAccelFeed() applied on the next GPS epoch, and
+      gpxAccelView() reported the set the timer was still on. A receiver that sends no epochs (the
+      bench unit's M8N) left the TIMER screen on mph rows for good after SPEED was set to km/h,
+      while the hotspot's STATUS page already said km/h.
+    NOW — gpxAccelView() reports the set that was asked for while the request is pending: its
+      labels, its unit and its bests, with the last run blanked because it belongs to the other
+      set. The timer itself is still switched by the feed, under its own lock, as before.
+    Scope — gpxAccelView() in gpx_logger.cpp. TIMER follows SPEED units only; DISTANCE units do not
+      affect it, unchanged.
+
+  CHANGE 3 — TIMER tile icon is a stopwatch.
+    WAS — LV_SYMBOL_CHARGE (a lightning bolt) in lv_font_montserrat_48.
+    NOW — Font Awesome 5 Free Solid "stopwatch" (U+F2F2) at 48 px, 2 bpp, in the new
+      fa_stopwatch_48.c, generated the same way as fa_route_48.c (lv_font_conv 1.5.3 from
+      @fortawesome/fontawesome-free 5.15.4, fa-solid-900.woff). Listed in FONTS.md with the other
+      fa_*.c files.
+
+  Not tested on the bench — LAST RUNS with runs in it. The bench unit's receiver gives no fix, so
+    the timer cannot produce a run there; the list and card need a unit with a working M9N.
+  Revert — restore the three blocks from v1.1.26 (the LAST RUNS block in the sketch, gpxAccelView()
+    and gpxAccelLabel() in gpx_logger, the two iconTimer lines) and remove fa_stopwatch_48.c and
+    its FONTS.md line.
+```
+
+## v1.1.26-M9N-35
+
+```text
+  The FIRMWARE tab's message after an upload told the user to rejoin a hotspot that is no longer
+  there. Firmware code is untouched: only web/index.html and the web_index.h generated from it
+  changed.
+
+  CHANGE 1 — the "Installed" message says the hotspot has to be switched back on.
+    WAS — "Installed. The unit is restarting; join the hotspot again in about 20 s and check the
+      version." The unit restarts with the hotspot off (nothing brings it back after a restart),
+      so waiting 20 s and looking for the network finds nothing.
+    NOW — "Installed. The unit is restarting with its hotspot off; switch the hotspot on from the
+      unit's MENU, join it again and check the version."
+    Found — testing an upload from the Altura app v2.1.8 over its own connection to the unit: the
+      upload took (Slot app0 -> app1), and the hotspot had to be switched on by hand afterwards.
+    Size — index.html 44,940 -> 45,012 B; gzipped in flash 17,623 -> 17,652 (+29) B.
+    Scope — web/index.html (one string), web_index.h (regenerated by tools/make_web.py), the
+      version strings.
+    Revert — restore the old string in web/index.html and rerun tools/make_web.py.
+```
+
+## v1.1.25-M9N-35
+
+```text
+  The hotspot page gets a dark theme, so it stops flipping the screen from dark to light when it is
+  opened inside the Altura app. Firmware code is untouched: only web/index.html and the web_index.h
+  generated from it changed.
+
+  CHANGE 1 — dark theme for the hotspot page, chosen before first paint.
+    WAS — one palette, ten custom properties on :root, light only. Inside the Altura app (dark by
+      default) every visit to the page was a white screen between two dark ones.
+    NOW — a second palette under :root[data-theme=dark]. A six-line script in <head> sets
+      data-theme before the stylesheet is applied: "?theme=dark" or "?theme=light" in the address
+      wins (the app passes its own Auto / Dark / Light choice that way from v2.1.6), otherwise the
+      device's prefers-color-scheme decides. There is no switch on the page itself, on purpose: the
+      app already has one, and a second control for the same setting would only let them disagree.
+    Palette — the dark values are the app's own dark palette (surface 0B1020, card 161D38, ink
+      E3E7F7, secondary 9AA7CF, line 262E52, accent 9FAEE8 with 10194A on it), so the page and the
+      app are the same colours rather than similar ones.
+    --navy was doing two jobs — header background and ink. The header keeps 1A2A6C in both themes
+      through a new --hdr, because the app paints its bar that navy above the page and the two are
+      meant to read as one surface; --navy is now the ink and turns light in the dark theme.
+    Three literals became properties — --onacc (text on buttons and tags, was #fff), --pan (chart
+      and stat panels, was #eef1f8 in four places) and --ul (footer link underline, was #b9c2dd).
+      Their light values are the old literals, so the light page is unchanged pixel for pixel.
+    Charts — SVG presentation attributes cannot take var(), so the script reads the resolved ink,
+      secondary, line and card colours once and the track, scale bar, axes and run chart use those
+      instead of five hex literals. The Leaflet map markers keep their fixed navy and white: map
+      tiles are light in both themes. The speed-band ramp is unchanged.
+    color-scheme is set with the palette, so the file chooser, checkboxes and progress bar on the
+      FIRMWARE and RUNS tabs follow the theme instead of staying light.
+    Older firmware ignores ?theme and stays light, and an older app that does not send it gets the
+      phone's own setting; neither combination breaks.
+    Checked — both script blocks parse under node; rendered in Chromium at 390 px in both themes
+      on STATUS, FIRMWARE and RUNS with no page errors.
+    Size — index.html 43,555 -> 44,940 B; gzipped in flash 17,050 -> 17,623 B (+573).
+    Scope — web/index.html, web_index.h (regenerated by tools/make_web.py), the version strings.
+    Revert — restore web/index.html from v1.1.24 and rerun tools/make_web.py.
+```
+
+## v1.1.24-M9N-35
+
+```text
+  CHANGE 1 — LOON_TRAVEL_MS 1200 -> 2500.
+    WAS — 589 px of travel in 1200 ms: 491 px/s, 76 mm/s on the glass, on screen for one second.
+    NOW — 2500 ms: 236 px/s, 36 mm/s, on screen for about two seconds.
+    Why — at 1200 ms the crossing read as a flash rather than a wait. The time is added to every
+      restart on purpose; it is the only part of the wait that shows the unit is alive rather than
+      hung. 3500 (matching SPLASH_DURATION_MS, so both waiting screens share a rhythm) was the
+      other candidate and was not taken: on a healthy M9N it would be most of the restart.
+    Scope — one define. Revert — 1200u.
+
+  CHANGE 2 — the crossing reports its own frame rate.
+    NOW — "[SHIELD] loon N frames in M ms = F fps, P px/frame" on Serial, flushed before the
+      caller restarts.
+    Why — x is stepped from millis(), so the crossing always takes LOON_TRAVEL_MS whatever the
+      panel manages; what that does not say is whether it looks smooth. Under roughly 20 fps the
+      loon jumps more than 12 px a frame and lengthening the crossing will not help — the answer
+      then is fewer invalidated pixels (smaller bitmap, no alpha, narrower travel band), not a
+      slower one. This measures which problem we have before anyone changes anything else.
+    Scope — a counter and one printf at the end of altRestartShield().
+    Revert — drop both.
+```
+
+## v1.1.23-M9N-35
+
+```text
+  The loon crosses the RESTARTING shield before the unit restarts.
+
+  CHANGE 1 — altRestartShield() animates the loon left to right, once, then restarts.
+    WAS — the shield was painted once with lv_refr_now() and ESP.restart() followed immediately.
+    NOW — the splash's loon bitmap is added at y 226 off the left edge and stepped across to off
+      the right edge over LOON_TRAVEL_MS (1200), then the restart follows.
+    It has to finish — ESP.restart() freezes whatever is on the glass for the whole of boot, so a
+      loon stopped in mid-flight would read as a hang, which is worse than the still screen v1.1.22
+      introduced. It exits the right edge and comes to rest off-screen, so the frozen frame is the
+      clean shield again and the motion is over before the wait starts.
+    lv_refr_now(), not lv_anim — this runs inside an LVGL timer callback (reboot_tick_cb), where
+      re-entering lv_timer_handler() is not safe. lv_refr_now() is what the rest of the file already
+      calls from callbacks, and since the position is set by hand there is nothing for the animation
+      timer to do. x is computed from millis() rather than counted per frame, so the crossing takes
+      1200 ms whatever redraw rate the panel turns out to give.
+    Cost — 1.2 s added to every restart, on both paths, deliberately. Against the boot that follows
+      it is noise, and it answers the question the still screen could not: whether the unit is alive
+      or hung. Flash is the animation code only; the bitmap is the splash's, 109 x 37 ARGB8888,
+      16,132 B, already linked. Drawn at native size: the splash scales it 1.5x, which would make
+      every frame's invalidated area 2.25x larger for nothing.
+    Include moved — loon_argb8888.h is now included at the top of the file as well. altRestartShield()
+      is defined about 3,500 lines above the splash section where it used to be included first. The
+      header is #pragma once, so the splash's include is now a no-op and was left where it was.
+    Scope — the tail of altRestartShield(), three defines, one include line.
+    Revert — drop the loon block and the trailing lv_refr_now(), restore the single flush.
+
+  NOT DONE — the same motion on the splash, and funding it from the hotspot path's existing card
+    flush, were both offered and declined in favour of this. The splash remains static.
+```
+
+## v1.1.22-M9N-35
+
+```text
+  The screen stops lying while the unit restarts, and the two confirm buttons stop looking alike.
+
+  Found by filming the unit on 2026-12-11. Turning the hotspot off, and REBOOT, both left a frozen
+  screen for about 26 seconds: the countdown stuck on "REBOOTING IN 1", the GPX LOG screen stuck on
+  "Restarting to turn the hotspot off...". Neither was a stuck timer. The ILI9488 holds the last
+  image written to it and nothing refreshes it from the MCU, so once ESP.restart() fires the glass
+  keeps showing whatever was there until buildSplashUI() runs.
+
+  CHANGE 1 — altRestartShield(), painted before every ESP.restart().
+    WAS — nothing. Whatever was on screen stayed on screen for the whole of boot.
+    NOW — a full-screen panel on lv_layer_top() reading RESTARTING, with a subtitle, flushed with
+      lv_refr_now() immediately before the restart. Both paths use it: reboot_tick_cb() at zero, and
+      gpxRestartHotspotOff() via the gpxRestartShield() wrapper, declared in gpx_logger.h beside
+      gpxBleOff(). In the hotspot case the call is first in the function, so the shield also covers
+      the card flush and the mutex wait, not only the boot.
+    Why lv_layer_top — it covers whatever screen is loaded without touching it, and needs no
+      knowledge of which screen that is. The GPX LOG path is called from gpx_logger.cpp, which has
+      no handle on the screens at all.
+    Scope — one function, one wrapper, one header line, one call site in gpx_logger.cpp.
+    Revert — delete altRestartShield(), gpxRestartShield(), the header line and the two calls.
+
+  CHANGE 2 — reboot_tick_cb() writes the countdown before restarting, not after.
+    WAS — "rebootCountdown--; if (rebootCountdown <= 0) ESP.restart(); lv_label_set_text_fmt(...)".
+      At zero the restart ran before the label was written, so the last text ever drawn was the
+      previous tick's "REBOOTING IN 1". The countdown looked broken; it had simply stopped.
+    NOW — while it is still counting it writes the text and returns; at zero it paints the shield
+      and restarts. Nothing ever displays a count it is not about to honour.
+    Scope — one function body.
+    Revert — restore the old three lines.
+
+  CHANGE 3 — the REBOOT confirm is amber, not the plain theme button colour.
+    WAS — frPopRebootConfirm took t.btn, the same grey as CANCEL beside it, while frPopResetConfirm
+      took 0x8B0000.
+    NOW — 0xB36B00, pressed 0x8A5200, white text.
+    Why not red — red is carrying "this cannot be undone", and only F RESET qualifies: a reboot
+      costs nothing. The two confirms occupy the same place in the same panel, so they should not
+      read alike, but they should not read the same either. Amber says the middle thing.
+    Scope — three lines in applyTheme().
+    Revert — restore t.btn / btnPr and drop the text colour.
+
+  NOT CHANGED, and why — the proposal that opened this revision had a fourth item, moving lv_init()
+    and buildSplashUI() ahead of gpsConfigure(true) so the splash appears two seconds into boot
+    instead of twenty-six. The boot trace killed it for now. Every UBX exchange on the bench unit is
+    timing out:
+      [GPS DIAG]  38400 baud: 501 bytes, 0 '$', 0 UBX syncs -> garbled / wrong baud
+      [GPS DIAG]   9600 baud: 112 bytes, 3 '$', 0 UBX syncs -> NMEA
+      [GPS DIAG]     text: $GPGSV,1,1,00,0*65$GLGSV,1,1,00,0*79$GNGLL,,,,,,V,N*7A
+      [GPS DIAG] VALSET output / nav / interference / rate: no reply on attempt 3
+      [GPS DIAG] MON-VER: no reply in 1.5 s
+    The module fitted is an M8N. CFG-VALSET (0x06 0x8A) arrived with u-blox protocol 27; the M8N
+    runs 18-20 and uses CFG-PRT / CFG-MSG / CFG-RATE, so it ignores every message this firmware
+    sends, including the baud change — which leaves it on 9600 NMEA while the ESP32 listens at
+    115200. The twelve VALSET attempts at 1-1.5 s each, MON-VER at 1.5 s and the readbacks are the
+    whole 26 seconds. On a module that answers, the same sequence costs a second or two and the
+    stale-screen window is about five seconds, which the shield already covers. Reordering setup()
+    is the riskiest change available here (buildSplashUI()'s timer hands off to scr_main, so the
+    build order has to be right) and it should be measured on an M9N before it is attempted.
+    delay(3000) was already behind ALTURA_BOOT_SERIAL_WAIT, commented out, so it costs nothing.
+```
+
+## v1.1.21-M9N-35
+
+```text
+  GPX LOG: HOTSPOT and LOGGING become the same control, and the screen stops misreporting the
+  Bluetooth radio now that it can be switched off.
+
+  CHANGE 1 — LOGGING gets a band row, identical to HOTSPOT's.
+    WAS — HOTSPOT was a 110 x 40 pair at x 244 / 362 on a band row at y 66, with a montserrat_22
+      label. LOGGING was a 90 x 26 pair at x 150 / 245, inline on the last of seven 23 px rows,
+      with a montserrat_18 key in the row block. The same kind of control, drawn two different
+      ways, on one screen.
+    NOW — LOGGING has its own band row at y 110: lblWifiLogMode at (12, 118) in montserrat_22,
+      and logTog at 110 x 40 at x 244 / 362. WIFI_ROWS 7 -> 6, KEYS loses "LOGGING:", and the
+      i == WIFI_ROWS - 1 -> lblWifiVal = nullptr special case goes with it, as does v[6].
+    Why — 13.9 x 4.0 mm against HOTSPOT's 16.9 x 6.2 at this panel's 0.154 mm/px. LOGGING was
+      the smallest touch target on the unit, for a control of exactly the same kind as the one
+      above it. Matching them costs a row and settles the inconsistency at the same time.
+    Scope — buildWifiUI(), the WIFI_ROWS define, one new label, one applyTheme() line.
+    Revert — WIFI_ROWS back to 7, restore "LOGGING:" and the nullptr case, put logTog back at
+      90 x 26 on the last row, delete lblWifiLogMode.
+
+  CHANGE 2 — rows re-pitched, QR and note moved to suit.
+    WAS — rows at 112 + 23 * i, QR at y 108, note at y 276.
+    NOW — rows at 158 + 21 * i, QR at y 152, note at y 286.
+    Why — the second band row ends at 150. At the old origin the first key sat 2 px under the
+      LOGGING buttons, which read as crowded on the unit. The vertical budget below the divider
+      is 254 px and the fixed content (two 40 px bands, six 21 px rows, a two-line note) is 238,
+      so 16 px of slack existed but was distributed 4 / 2 / 4 / 6. It is now 4 / 8 / 2 / 2: eight
+      pixels of air under the buttons, which is what the screen needed, paid for out of the
+      bottom margin. 21 px is montserrat_18's exact line height, so the tighter pitch clips
+      nothing; the rows end at 284 and montserrat_14's 16 px line height puts the note's second
+      line at 318.
+    QR — moved because the LOGGING band row now occupies y 110-150. Its side is computed,
+      (modules + 4) * WIFI_QR_PX, and is 132 for the present credential lengths, so 152 + 132 =
+      284, two pixels clear of the note. A longer SSID or password would push the code to a
+      higher QR version and a bigger side; the define carries a comment saying so.
+    One layout, both states — nothing is repositioned when the hotspot comes up. BACK keeps its
+      place and is merely hidden by gpxLockCheck(); the QR keeps its place and is merely shown.
+      The two are mutually exclusive by construction, so neither needs to know about the other.
+    Scope — three position constants in buildWifiUI() and the WIFI_QR_Y define.
+    Revert — restore 112 + 23 * i, WIFI_QR_Y 108 and note y 276.
+
+  CHANGE 3 — the screen stops claiming the Bluetooth button is on when it is not.
+    WAS — v[5] was 'on ? "off (hotspot on)" : (btnPaired ? "on" : "not paired")', and both
+      hotspot-on notes ended "OFF restarts to MAIN; the Bluetooth button is on."
+    NOW — v[5] tests bleRadioOff ahead of btnPaired and reads "radio off"; the notes end
+      "OFF restarts to MAIN; Bluetooth returns to its last setting."
+    Why — both were true until v1.1.20 and false after it. With ble_off persisted, a unit whose
+      radio the user switched off still reported "on" here as long as a button was remembered,
+      and the note promised a restart that would turn the radio back on. The underlying
+      behaviour was already right: bleRadioOff is restored at boot and gpxHotspotSet(true) tears
+      the stack down through bleShutdown() without touching the flag, so the radio does come
+      back exactly as the user left it. Only the two strings were wrong.
+    Scope — one snprintf and two string literals in wifiRefresh().
+    Revert — restore both.
+
+  NOT CHANGED — wifi_log_cb(), styleLogTog() and the no-card dimming are untouched; only the
+    toggles' geometry moved. PASSWORD stays in the row block: dropping it would have bought ten
+    pixels rather than eight, but it is content, not layout, and was not part of this change.
+```
+
+## v1.1.20-M9N-35
+
+```text
+  BUTTON screen: the Bluetooth radio can be switched off, and the status row stops conflating
+  the radio with the pairing.
+
+  CHANGE 1 — bleRadioOff, persisted in NVS as "ble_off".
+    WAS — nothing. The scan ran whenever a button was paired, for as long as the unit was on.
+    NOW — a user flag, default false, restored beside btn_mode and cleared by F RESET. A unit
+      updated from v1.1.19 therefore behaves exactly as it did.
+    Why — a crew not using the hand button pays about 50 mA for a scan nobody reads. At the
+      metered state (backlight 10%, card in, BLE on) the model moves from 4000/233 = 17.2 h to
+      4000/183 = 21.9 h. It also takes the unit off the 2.4 GHz band entirely.
+    Scope — one bool, one NVS key, one restore line, one F RESET line.
+    Revert — delete the four, and CHANGE 3's guard.
+
+  CHANGE 2 — bleShutdown(), lifted out of gpxBleOff().
+    WAS — the full teardown (stop scan, NimBLEDevice::deinit(true), clear bleScan/bleInited)
+      lived inside gpxBleOff(), which is compiled only under ALTURA_GPX_LOGGER.
+    NOW — the same body in a static bleShutdown(); gpxBleOff() is a one-line call to it.
+    Why — "off" has to mean the stack is gone, not merely that scanning stopped: bleSetScan(false)
+      keeps the ~36 KB. The logger path already proved this teardown works from LVGL context on
+      core 1, which is exactly where the new toggle runs. Lifting it also gives the plain build
+      the same teardown, so both 3.5" folders stay byte-identical.
+    Scope — code moved, not changed. gpxBleOff()'s behaviour is identical.
+    Revert — inline the body back into gpxBleOff().
+
+  CHANGE 3 — the switch is the first test in bleWanted().
+    WAS — bleWanted() tested the hotspot, then bleSetScan(btnPaired || on the BUTTON screen).
+    NOW — "if (bleRadioOff) { bleShutdown(); bleWant = false; return; }" ahead of both.
+    Why — put anywhere else, a hotspot cycle would quietly undo the user's setting: gpxHotspotSet
+      (false) restarts the unit, and gpxBleOn() calls bleWanted(). bleWant is cleared with it so
+      the 1 Hz watchdog in bleTick_cb() has nothing to restart.
+    Scope — three lines at the top of one function.
+    Revert — remove them.
+
+  CHANGE 4 — three-button action row, with the radio leftmost.
+    WAS — PAIR at (8, 248) and FORGET at (248, 248), both 225 x 67.
+    NOW — RADIO at (6, 248), PAIR at (164, 248), FORGET at (322, 248), all 152 x 67. That is
+      23.4 x 10.3 mm at this panel's 0.154 mm/px, against the 13 mm Colle and Hiszem figure for
+      a moving-vehicle target; the row is the largest control block on the screen.
+    Why this shape — the radio is a two-state setting, and every other two-state control on the
+      unit (HOTSPOT, LOGGING, PRESS RESETS, LOST FIX) is an OFF/ON pair. A pair would not fit:
+      the screen has 5 px of vertical slack and a second toggle row needs 44. A single button
+      carrying both the glyph and the state word, styled by styleToggle(), keeps the filled /
+      outlined language without needing the room. Colour alone was rejected deliberately — with
+      18 themes "filled" resolves to t.tile and is not guaranteed to separate from the screen
+      background, and GNOME carries this exact defect as an open accessibility bug.
+    No CONFIRM, and the tap is silent — this firmware reserves CONFIRM for commits (GENERAL,
+      ADJUST, THEME, FONT, CLOCK, which hold pend* copies) and for the irreversible (F RESET,
+      REBOOT, FORGET). Radio off is undone by tapping it again, and wifi_tog_cb — also a radio
+      switch, and one that restarts the unit — has no confirm either.
+    Scope — buildButtonUI() action row, btn_radio_cb(), two globals.
+    Revert — restore the two 225 px buttons and delete btnRadio, lblRadioTxt, btn_radio_cb.
+
+  CHANGE 5 — PAIR / RE-PAIR / FORGET are text only, at one font size.
+    WAS — LV_SYMBOL_BLUETOOTH " PAIR" at montserrat_40 when unpaired, LV_SYMBOL_BLUETOOTH
+      " RE-PAIR" and LV_SYMBOL_TRASH " FORGET" at montserrat_32 when paired.
+    NOW — "PAIR" / "RE-PAIR" and "FORGET", both states at montserrat_32.
+    Why — measured against the font: in the new 152 px buttons RE-PAIR is 136.7 px and FORGET
+      135.4 px, but the Bluetooth glyph adds 28.0 px and a leading glyph would put RE-PAIR at
+      173.7 px, past the button. The glyph now lives on the radio button, where it belongs and
+      where it fits. A side effect worth having: the old pair changed font size between states,
+      so the label visibly shifted on pairing; with no icon and one size, it cannot.
+    Flash — this removed the last real reference to lv_font_montserrat_40 (the only remaining
+      mentions are in comments), so --gc-sections should drop that archive member, as happened
+      with montserrat_36 in v1.1.1. lv_conf.h is untouched; the font stays enabled, merely unused.
+    Scope — btnStyleRefresh() and the three label set-ups in buildButtonUI().
+    Revert — restore the glyphs and the 40 px branch.
+
+  CHANGE 6 — the status row names the radio and the pairing separately.
+    WAS — "PAIRING" / "PAIRED" / "PAIRED - NO SIGNAL" / "BLE FAILED" / "NOT PAIRED", with
+      bleFailed tested last.
+    NOW — seven states: "BLE FAILED - RESTART", "OFF - PAIRED", "OFF - NOT PAIRED",
+      "ON - PAIRING", "ON - PAIRED", "ON - PAIRED, NO SIGNAL", "ON - NOT PAIRED". The row key
+      is "RADIO:" (was "STATUS:"), and rows 1-5 read --- whenever the radio is down, since
+      nothing is being heard. btnStyleState gains the radio bit: themeIdx << 3.
+    Bug fixed in passing — bleFailed was last in the chain, so a stack that failed to initialise
+      on a unit with a button already paired displayed "PAIRED". It is now first. This was wrong
+      in v1.1.19 and earlier, independent of this feature.
+    Widths — measured against lv_font_montserrat_18 in the 260 px LV_LABEL_LONG_CLIP label:
+      worst case "ON - PAIRED, NO SIGNAL" is 230.6 px. "BLE UNAVAILABLE - RESTART" was the first
+      choice and measured 275.2 px, which would have been clipped silently; "BLE FAILED -
+      RESTART" is 209.2 px and keeps the wording people already know.
+    Scope — the status block of btnRowsRefresh() and one key string in buildButtonUI().
+    Revert — restore the old expression, tint and key.
+
+  CHANGE 7 — enable rules, and PAIR switches the radio on.
+    WAS — FORGET greyed when nothing was paired; PAIR always live.
+    NOW — FORGET unchanged. PAIR and RADIO grey only when bleFailed. With the radio off, PAIR
+      switches it on and then opens the learning window.
+    Why — radio off plus nothing paired would otherwise be a dead end: PAIR deaf, FORGET greyed,
+      and the radio button the only live control on the screen. A PAIR tap is unambiguous intent,
+      and the toggle flips in the same refresh so nothing is hidden. It is also what a phone does.
+      FORGET needs no radio at all — btnForgetNow() only clears NVS and local state — so it stays
+      live with the radio off, which is what you want for a button you have lost.
+    bleFailed is no longer permanent — bleSetScan() latches it and never clears it, and nothing
+      else did either, so one transient init failure killed the hand button for the whole power
+      cycle. The ON tap now clears it, making the toggle the retry, and the row says RESTART.
+    Stale press edge — turning the radio off clears btnLastValid and btnLastVal. The edge
+      detector needs "v && !btnLastVal", so a pressed value left behind by the teardown would
+      have swallowed the first press after the radio came back. btnTripRelease() is called too,
+      for a CO-DRIVER press in progress.
+    Scope — the tail of btnRowsRefresh(), pair_cb(), btn_radio_cb().
+    Revert — restore the two-line FORGET rule and drop the rest.
+
+  NOT CHANGED — the battery model. batCurrentMa() already adds BAT_I_BLE_MA only while
+    bleScanning, which the teardown clears, so the estimate follows the switch with no edit.
+    The 4.3" is untouched: it consumes $ABTN over the link, and with the radio off the count
+    simply stops advancing. lv_conf.h is untouched. No main-screen indicator was added — the
+    header is full (HOLD 9-159, clock 162-318, MENU 321-471) and the indicator row's only gap
+    is x 75-140, since speedCont spans (140, 48) 200 x 93 and is a live tap target.
+```
+
+## v1.1.19-M9N-35
+
+```text
+  One constant. The battery model's shape does not change; its denominator does.
+
+  CHANGE 1 — BAT_CAPACITY_MAH is now usable capacity, not the cell's nameplate rating.
+    WAS — "#define BAT_CAPACITY_MAH 5000.0f  /* 706090 cell */", the vendor rating, used directly
+      as the whole of the charge available. Every percentage, the LOW band, the runtime estimate
+      and the BAT_SHUTDOWN_PCT backstop divided by it.
+    NOW — three defines in its place. BAT_CELL_NAMEPLATE_MAH 5000, BAT_USABLE_FRAC 0.80, and
+      BAT_CAPACITY_MAH as their product: 4000 mAh. The symbol keeps its name, so none of its six
+      call sites change and the diff is one define block.
+    Why — a LiPo is taken out of service near 3.5 V per cell under load, well before it is flat,
+      so about a fifth of the nameplate charge is never drawn. At the measured idle draw of this
+      unit (140 base + 20 ring + 13 backlight at 10% + 10 SD + 50 BLE scan = 233 mA) the estimate
+      moves from 5000/233 = 21.5 h to 4000/233 = 17.2 h. The old figure was roughly 25% long.
+    Why it matters more than the display — BAT_SHUTDOWN_PCT fires on modelled percentage, not on
+      volts. A model that reads long lets the pack reach its real cut-off before the model reaches
+      5%, so the unit browns out instead of giving the 30 s warning and shutting down cleanly.
+      The derate makes the backstop fire earlier, which is the safe direction.
+    Method unchanged, and deliberately — there is no sense line, so the model coulomb-counts:
+      it integrates assumed current over time and never looks at cell voltage. That is the right
+      method here. A LiPo discharge curve has no closed form, holds roughly flat from 4.2 V to
+      3.7 V and then falls away below 3.6 V, and sags 0.2-0.4 V per cell under load before
+      recovering at rest; none of that can be inverted to a state of charge without measuring the
+      pack. Coulomb counting sidesteps all of it.
+    Rail — confirmed 2026-12-11 that the board does NOT run from a boosted 5 V rail. The BAT_I_*
+      figures and the cell's mAh are therefore on the same rail and t = Ah / I needs no energy
+      conversion. Had it been boosted, the capacity would have needed the 3.7 V -> 5 V conversion
+      and its efficiency as well, and the estimate would have been out by about a factor of two.
+    STILL UNMEASURED — this corrects the denominator only. Every BAT_I_* constant remains an
+      estimate, as their own comments say, and BAT_I_SD_MA is still the weakest of them. Nobody
+      has put a meter on this unit. The cheapest way to settle the numerator is an inline power
+      meter at a known state (backlight 10%, BLE off, no card) rather than a discharge test.
+      BAT_CELL_NAMEPLATE_MAH should also be checked against the cell's own data sheet; 706090
+      pouches are commonly sold at 4000 mAh, which would move the usable figure to 3200.
+    Visible consequence on update — the stored NVS value is mAh USED, and percentage is
+      (cap - used) / cap. With a smaller cap, a unit that read 90% before the update reads lower
+      straight after it. That is the correction landing, not a fault. The corruption guard, which
+      clamps used to 2 x capacity, tightens with it.
+    Scope — one define block in the sketch. No call site, no NVS key, no screen and no behaviour
+      other than the numbers the model produces.
+    Revert — put back "#define BAT_CAPACITY_MAH 5000.0f" and delete the two new defines.
+```
+
+## v1.1.18-M9N-35
+
+```text
+  LVGL's own warnings and errors are routed into Serial. No behaviour, no settings, no NVS keys
+  and no layout change; this only gives a silent failure mode a name.
+
+  CHANGE 1 — LVGL logging on, at WARN level, through this unit's own Serial prefix.
+    WAS — the shared libraries/lv_conf.h had LV_USE_LOG 0 and LV_LOG_PRINTF 0, while
+      LV_USE_ASSERT_NULL and LV_USE_ASSERT_MALLOC were both 1 and LV_ASSERT_HANDLER was
+      "while(1);". So a failed LVGL assert was an infinite loop with no message: the task
+      watchdog turned it into a reset, which landed in the stored unexpected-restart count
+      looking exactly like every other watchdog, with nothing anywhere naming LVGL.
+    NOW — libraries/lv_conf.h sets LV_USE_LOG 1 and adds LV_LOG_LEVEL LV_LOG_LEVEL_WARN.
+      LV_LOG_PRINTF stays 0 on purpose: this sketch registers lvglLog_cb() with
+      lv_log_register_print_cb() immediately after lv_init(), so the lines carry [LVGL ERR] / [LVGL WARN] and the
+      level, and a newline is added only when LVGL has not already put one there.
+      Registration is after lv_init() because that is what initialises the global the callback
+      pointer lives in.
+    Measured cost on this unit (2026-12-11, same FQBN, build only) —
+      flash  2,746,800 -> 2,773,296 B  (+26,496)
+      sketch 2,746,544 -> 2,773,040 B  (82% -> 83% of 3,342,336), 569,296 B free
+      RAM    globals 86,212 B (26%) after the change; the v1.1.17 figure was not captured
+             before the rebuild, so no delta is claimed here. The 4.3" delta was +80 B.
+    Shared-file note — libraries/lv_conf.h is shared by every sketch in this sketchbook, so the
+      ARGONAUT, RICHO and sim variants pick this up the next time they are built. That is the
+      intent (one diagnostic policy for all builds), but it is wider than these two sketches.
+    Scope — three lines of libraries/lv_conf.h, one function above setup(), one call after
+      lv_init(). Nothing else reads or writes the log.
+    Revert — put LV_USE_LOG back to 0, remove the LV_LOG_LEVEL line, and delete lvglLog_cb()
+      and its lv_log_register_print_cb() call. Every site carries this version in its comment.
+```
+
+## v1.1.17-M9N-35
+
+```text
+  Menu layout only, from the 2026-12-10 review of both units against the Cornell DEA 3250
+  control-and-display-layout notes. The 4.3" took the matching change as v1.0.33-DD43-M9N on the
+  same day. No behaviour, no settings, no NVS keys change; one tile moves, three get narrower.
+
+  CHANGE 1 — DISPLAY becomes one row of four tiles at 102 px.
+    WAS — buildDisplayUI() laid out TW 132, TH 107, HGAP 12, X0 = 30, Y0 = 68: BRIGHT | THEME |
+      FONT across row 1, and LAYOUT alone at X0 on a second row at y = Y0 + TH + HGAP = 187.
+    NOW — TW 102, TH 107, HGAP 10, X0 = 21, with a new X3: BRIGHT | THEME | FONT | LAYOUT all on
+      row 1 at y 68. 4*102 + 3*10 = 438, so 21 px margins. Nothing else in the function changes —
+      same callbacks, same icons, same captions, same lblLayoutName.
+    Why — functional grouping and a symmetric outline: a single row of four reads as one group of
+      display settings, where 3-then-1 reads as a group plus an afterthought. It is also exactly
+      the tile geometry the logger MENU already uses (TW 102, HGAP 10, X0 21), so DISPLAY and
+      MENU stop disagreeing about tile size on the same unit.
+    Touch target — 102 x 107 px is about 15.7 x 16.5 mm at this panel's 0.154 mm/px. That is not
+      a new target size on this unit: it is identical to the eight MENU tiles in the logger
+      build. It is the smallest tile in either unit, and still roughly 35% above the ~11.6 mm
+      figure the November icon work was judged workable at.
+    Known consequence — in a NON-logger build the MENU keeps its 3-column 132 px tiles (the
+      #ifdef ALTURA_GPX_LOGGER block in buildMenuUI()), so DISPLAY tiles are narrower than MENU
+      tiles there. Four 132 px tiles cannot fit (4*132 + 3*12 = 564 > 480), so the alternative
+      for that variant would be to keep LAYOUT on a second row under an #ifdef. Left single-path
+      deliberately: the logger build is the one in service, and one code path is worth more than
+      cosmetic parity in a variant that is not flashed.
+    Scope — buildDisplayUI() only: the two geometry const lines and the tileLayout makeTile()
+      call. X0/X1/X2 are all still used by the first three tiles, so no unused locals.
+    Revert — TW 132 / TH 107 / HGAP 12, X0 = 30, drop X3, and put tileLayout back to
+      "makeTile(scr_display, X0, Y0 + TH + HGAP, TW, TH, layout_toggle_cb)".
+```
+
+## v1.1.16-M9N-35
+
+```text
+  Roadmap step 1 of the memory assessment (claude/memory-assessment-m9n35.md 7.1): read the stack
+  gauges that were never instrumented. Diagnostic only; no behavioural change. Both variants carry
+  the handle captures; only the logger variant prints (the [GPX] line is logger-only).
+  CHANGE 1 — stack high-water marks for GPS, GPXWR, FLUSH and loopTask join the 10 s [GPX] line.
+    WAS — only GPXWEB was measured (v1.0.54-M9N-35 CHANGE 2), and measurement is why its 5,120 B
+      was known to be right (3.1-3.3 KB used). GPS (8,192 B), GPXWR (4,096 B) and FLUSH (4,096 B)
+      were sized by estimate — 16,384 B allocated blind — and loopTask (LVGL + the WDT feed) had
+      never been read at all. v1.1.14 added 2 x GPX_POINT_MAX = 1,024 B of launch-path locals to
+      gpsTask with no gauge on it. The handles were discarded at creation (NULL), so the numbers
+      could not even be sampled.
+    NOW — the line ends "stack left web N gps N wr N fl N loop N B" (uxTaskGetStackHighWaterMark;
+      bytes on ESP-IDF, where StackType_t is one byte; 0 means no handle, e.g. FLUSH when the DMA
+      fallback is in use). GPXWR's handle is kept at creation; GPS and FLUSH are captured in the
+      sketch and passed, with xTaskGetCurrentTaskHandle() for loopTask (setup() runs in it),
+      through the new gpxLoggerTaskHandles(), called under ALTURA_GPX_LOGGER. gpxStackLeft()
+      null-guards all five. gpx_logger.h gains its own freertos includes: it is included before
+      Arduino.h in gpx_logger.cpp.
+      THE NUMBERS ARE NOT SIZING DATA YET. With the bench M8N the GPS parse path is idle, so
+      gpsTask's watermark reads misleadingly roomy (assessment section 4). Sizing waits for an M9N
+      soak — hotspot up, logging on — then one task per revision (v1.1.17+), generous margin kept,
+      with this line as the regression guard. The instrumentation is permanent, as GPXWEB's has
+      been since v1.0.54.
+    CORRECTED same day, on the first boot: fl reads 0 on the logger variant BY DESIGN, not as a
+      fallback. ALTURA_DMA_FLUSH sits under #ifndef ALTURA_GPX_LOGGER (v1.0.50-M9N-35 CHANGE 2:
+      the DMA path's buffers, task and SPI driver, ~11 KB, were given to the hotspot; the logger
+      uses the burst flush). The FLUSH task exists only in the master build, so the logger's
+      uninstrumented set was GPS + GPXWR = 12,288 B, not 16,384 B as the WAS above assumed. The
+      fl field stays: it is the master build's gauge, and on the logger a nonzero fl would now
+      be the alarm, not the expectation.
+  Scope — gpx_logger.h: two includes, one prototype. gpx_logger.cpp: four statics, one helper, one
+    stored handle, the printf tail. Sketch: two handle captures, one guarded call. No new tasks,
+    nothing allocated; four extra watermark reads every 10 s.
+  Revert — restore the "web stack left %lu B" tail and drop gpxLoggerTaskHandles(), the statics
+    and the two handle captures.
+  Test — build both variants; on the logger the READY line must show five figures: web in its
+    known 1,796-2,024 B band, gps/wr/loop nonzero; fl 0 on the logger (no FLUSH task there, see
+    the correction above) and nonzero only on the master build. Values from the
+    M8N bench are watched, not acted on. tests/test_gpx.c untouched.
+```
+
+## v1.1.15-M9N-35
+
+```text
+  Both findings of the 2026-12-09 code audit (v1.1.10-v1.1.14 change sites, concurrency, buffers
+  and bounds, time arithmetic, error paths; no high-severity findings). Both variants.
+  CHANGE 1 — the stale comment over the Dual Button pinMode lines is corrected.
+    WAS — the v1.0.87-NeoGPS paragraph still said "INPUT (no MCU pull) is correct" three lines above
+      code that has been INPUT_PULLUP since v1.0.23-M9N-35 BUG FIX 1. A reader taking the paragraph
+      at its word would "fix" the code back to INPUT and reintroduce the floating-pin bug — on the
+      production unit, which has no button box fitted: the pins are the open I2C header (21/22 on
+      the 3.5"), and the internal pull-up is the only thing keeping them from floating and reading
+      as active-low presses. B clears TRIP on a single debounced press.
+    NOW — the paragraph states the current truth: both the box-fitted case (its pull-up sits in
+      parallel with the internal one) and the box-absent case need INPUT_PULLUP. Comment only; no
+      code change.
+  CHANGE 2 — the /api/log response buffer no longer clips the heap-low diagnostic.
+    WAS — gpxHandleLog built into char b[640], but the worst case is gpxRestartLog (479 B) + the
+      up/RAM line (~45 B) + gpxLowNote (119 B) + newline = ~645 B. snprintf truncates safely (no
+      overflow), and what it truncates is the tail — gpxLowNote, the v1.0.58 note saying when and
+      where a new heap low under 10,240 B happened. The diagnostic was clipped exactly when there
+      was something to report, and only when the restart log ran near its 480 B cap (a long crash
+      line; today's is ~450 B).
+    NOW — b[720]. 75 B of headroom over the computed worst case. The web task's measured stack
+      floor is 1,776 B free, so the extra 80 B of stack is covered.
+  Scope — one comment block, one buffer size. Nothing else.
+  Revert — b back to 640; the comment correction has no reason to revert.
+  Test — tests/test_gpx.c: 94 checks, 0 failures (untouched by this revision, run as the gate).
+    On the device: /api/log renders the full restart log, and when a heap low under 10,240 B is
+    next recorded its "lowest at:" line appears complete at the end of the LOG box.
+```
+
+## v1.1.14-M9N-35
+
+```text
+  Two findings from the u-blox NEO-M9N documents (D:\Altura\gps-module\M9N: interface description
+  UBX-21022436, integration manual UBX-19014286, data sheet UBX-19014285), checked against the
+  firmware's full VALSET inventory. CHANGE 1 is both variants; CHANGE 2 parses in both and writes in
+  the logger variant only.
+  CHANGE 1 — the jamming monitor is told the antenna is active.
+    WAS — v1.0.24 BUG FIX 1 set CFG-ITFM-ENABLE and left CFG-ITFM-ANTSETTING (0x20410010, E1) at its
+      default, which the interface description's defaults table (Table 84) gives as 0 UNKNOWN. The
+      fitted antenna is active: a 28 dB LNA, 3.0-18 V, RHCP. The monitor has been running since
+      v1.0.24 with less information than it could have had.
+    NOW — CFG-ITFM-ANTSETTING = 2 ACTIVE, added to the same ITFM VALSET frame as the enable, so it
+      inherits the three-try, ack-checked path and the existing "[GPS DIAG] VALSET interference
+      monitor on:" boot line reports the pair.
+    NOT CHANGED — CFG-NAVSPG-SIGATTCOMP stays DIS. Considered and rejected: the integration manual
+      (3.1.7.6) says the receiver "trusts [weak] signals less in order to preserve the quality of
+      the position solution in poor signal environments", and SIGATTCOMP exists to switch that off
+      for installations attenuated "due to antenna placement" — under a roof, behind glass. A
+      roof-mounted 28 dB active antenna is the opposite case. Enabling it, AUTO or configured,
+      would tell the receiver to trust weak reflected signals more, which under trees means
+      trusting multipath more. Revisit only if the antenna is ever moved inside the car.
+  CHANGE 2 — NAV-PVT headAcc is parsed and written to the GPX as <altura:hdg_acc>.
+    WAS — gpxtpx:course has been written on every point since v1.0.57 from NAV-PVT headMot
+      (offset 64). headMot is a velocity-vector heading: its accuracy collapses as speed does, so
+      a reader had a course on every point and no way to tell a 0.5 degree one from a 90 degree
+      one. The receiver reports exactly that in the same message, headAcc at offset 72 (U4,
+      1e-5 deg, "Heading accuracy estimate (both motion and vehicle)", interface description
+      3.15.14), and it was never read.
+    NOW — ubxHeadAccDeg beside ubxHeadDeg in the NAV-PVT parse; a hdgacc_deg parameter on
+      gpxLoggerFix (gpx_logger.h / .cpp, the .ino call site, sim_route.cpp passes 1.0); a
+      hdgacc_deg field last in gpx_point_t; gpx_fmt_point writes
+      <altura:hdg_acc>%.1f</altura:hdg_acc> after altura:total_km, inside <extensions>.
+      altura namespace, not gpxtpx: the Garmin TrackPointExtension v2 schema has no accuracy
+      element, and v1.0.99 CHANGE 1 is the record of a validating reader rejecting out-of-schema
+      content there. Strava and Garmin Connect ignore the altura elements as they already do
+      trip_km / total_km; anything parsing the file gets the value.
+      Read, not gated on. The display, the odometer and gpx_decide() are unchanged. If a
+      heading-based decision is ever added, this is the field that should gate it, not a speed
+      proxy.
+    GPX_POINT_MAX 448 -> 512. The element adds 36-40 B to every point: measured by the v1.0.68
+      method (both hemispheres, six-figure odometer, 99 sats, a <type>, and headAcc at the widest
+      the U4 field can print, 42949.7), the worst case is 432 B. That left 16 B under 448, and
+      gpxLoggerFix drops an oversized point silently (gpx_logger.cpp:911, no counter). Two of
+      these buffers live on the gpsTask stack at once in the launch path, so +128 B of an 8192 B
+      stack. The launch burst (2 ring + 1 current, worst case, with the break) is 1278 B of the
+      1536 B pending buffer, so GPX_PEND_BYTES is untouched.
+    File growth — a typical point goes from 366 to about 402 B, +10%: sustained 5 Hz is now about
+      7.2 MB/hr against 6.6.
+  Scope — CHANGE 1: one define, one ubxValAdd. CHANGE 2: one static, one parse line, one parameter
+    threaded through four call sites, one struct field, one format element, one limit. Nothing
+    new is allocated at runtime.
+  Revert — CHANGE 1: drop the K_ITFM_ANTSETTING define and its ubxValAdd. CHANGE 2: drop
+    ubxHeadAccDeg and its parse, the hdgacc_deg parameter at gpx_logger.h / gpx_logger.cpp /
+    .ino:7821 / sim_route.cpp:74, the field in gpx_point_t, the element and argument in
+    gpx_fmt_point; GPX_POINT_MAX back to 448; the three test initialisers lose their last value.
+  Test — tests/test_gpx.c: 94 checks, 0 failures, no warnings under -Wall -Wextra (the three
+    positional gpx_point_t initialisers gained the new field; the worst-case length test now
+    carries a <type> and the widest headAcc). On an M9N the boot line "[GPS DIAG] VALSET
+    interference monitor on: ACK" confirms CHANGE 1 (the bench M8N answers no VALSET, so it cannot
+    be checked there). For CHANGE 2 open any new GPX: every <trkpt> ends
+    ...<altura:total_km>N</altura:total_km><altura:hdg_acc>N</altura:hdg_acc></extensions></trkpt>.
+    At speed the value should sit in the low single digits of degrees and climb into the tens as
+    the car slows; a point written at a stop will carry a large one. Strava / Garmin Connect must
+    still accept the file.
+```
+
+## v1.1.13-M9N-35
+
+```text
+  Makes the [WEB] trace one line per request, correctly attributed. Both variants. Diagnostic only.
+  CHANGE 1 — the trace gates on a handler having run, not on the heap having moved.
+    WAS — v1.0.53 printed whenever |after - before| >= 512 B across a gpxWeb.handleClient() call,
+      on the reasoning that a heap move meant a request was served. It does not. handleClient() is
+      a state machine (HC_NONE -> HC_WAIT_READ -> dispatch -> close) and the web task calls it
+      every 2 ms, so a single HTTP request spans several calls: accept, read, dispatch, teardown,
+      next accept. Only the dispatch runs a handler and so only the dispatch updates gpxLastUri.
+      Every other call that happened to move 512 B reprinted whichever endpoint ran last.
+      The effect is asymmetric, which is what made it look like real traffic: the LAST request of
+      each cycle is over-reported and the ones before it are not, because each is overwritten by
+      the next. loadStatus() in web/index.html requests /api/status then /api/log, once each, on
+      one setInterval at 5000 ms — strictly 1:1 — yet the 2026-12-09 trace showed 18 /api/log
+      against 6 /api/status in 26.8 s. The 6 is right (one per 4.5 s, the 5 s timer); the 18 is the
+      instrument. The tell was four consecutive /api/log lines with byte-identical
+      "free before 41656 after 42524": four real requests do not produce identical heap numbers.
+      This mattered beyond tidiness. The trace is the instrument for chasing the 6,012 B heap floor
+      from the v1.1.11 soak, and it was pointing at whichever endpoint happened to be last in the
+      cycle rather than the one doing the allocating.
+    NOW — gpxUriSeq, bumped inside GPX_URI(), so it increments exactly once per dispatched handler.
+      The task samples it before handleClient() and prints only if it changed. Exact where the heap
+      delta was a proxy. Written and read on the web task only, so no volatile and no lock.
+      The >= 512 B filter is gone: one line per request is already bounded by the request rate, and
+      the heap numbers are still printed, so a large move is still visible.
+    BEHAVIOUR CHANGE worth knowing — the onNotFound lambda does not call GPX_URI(), so a 404 now
+      prints no line at all. Before v1.1.12 it printed a blank URI; in v1.1.12 it printed the
+      previous request's URI. Silence is the least wrong of the three, and a 404 allocates little.
+      Add GPX_URI() to the lambda if 404s ever need to appear in the trace.
+  Scope — one counter, one comparison. No request path changes; nothing new is allocated.
+  Revert — restore the >= 512 B condition and drop gpxUriSeq.
+  Test — poll the web UI with the status tab open. /api/status and /api/log should now appear in
+    equal numbers, alternating, about one pair every 5 s. Any run of repeated identical URIs with
+    identical before/after values means this did not take.
+```
+
+## v1.1.12-M9N-35
+
+```text
+  Makes the [WEB] per-request heap trace name the endpoint. Both variants. Diagnostic only.
+  CHANGE 1 — the [WEB] last line prints gpxLastUri instead of gpxWeb.uri().
+    WAS — the print sits after gpxWeb.handleClient() returns, and core 4.0.0's
+      WebServer::_handleRequest() ends with:
+        _currentUri = "";
+        _currentRequestTarget = "";
+      so uri() is cleared before control comes back. The %s therefore received an empty string
+      on every single call since v1.0.53 added the trace. Every line read
+      "[WEB] last  | free before ... after ... min ..." with nothing between "last" and the bar.
+      Confirmed against the 2026-12-07 soak log, where all ~83,000 [WEB] lines are blank there.
+      Not a symptom of anything on the device — the diagnostic itself could never work.
+    NOW — gpxLastUri, the 48-byte buffer filled by the GPX_URI() macro from inside each handler,
+      before the clear. That is the same source the web UI's "lowest at: ... last web /api/log"
+      line uses, which is why that one has always reported a real endpoint while this one did not.
+      All nine registered handlers call GPX_URI(): /, /api/status, /api/files, /dl, /api/del,
+      /api/delall, /api/runsclear, /api/log, /update.
+    KNOWN GAP, deliberately not fixed here — the onNotFound lambda does not call GPX_URI(), so a
+      404 prints whichever URI preceded it rather than the one that 404ed. A browser asking for
+      /favicon.ico is the realistic case. Left alone because it is a separate behaviour change and
+      this revision is meant to be one substitution; add GPX_URI() to the lambda if 404s ever
+      matter to a trace.
+  Why it matters — this is the only per-request view of heap movement, and the heap floor
+    (6,012 B over the 41 h run) is the open question from v1.1.11. Knowing the heap moved without
+    knowing which endpoint moved it is most of the trace's value gone.
+  Scope — one identifier. No behaviour change on any request path; the string printed is already
+    being maintained for the web UI either way.
+  Revert — put gpxWeb.uri().c_str() back.
+  Test — poll the web UI and confirm the serial lines now read "[WEB] last /api/status | ..."
+    rather than "[WEB] last  | ...". Any endpoint name at all proves it.
+```
+
+## v1.1.11-M9N-35
+
+```text
+  Fixes the task watchdog reset that has been recorded 7 times. Both variants.
+  Evidence — a 35 h hotspot soak (D:\Altura\m9n-gpx-hotspot.log, 2026-12-07 to 12-09) with a
+    phone and a PC both polling the web UI. Four boots, all SW_CPU_RESET, but only ONE was a
+    crash: boot 2 panicked at 6115 s, and boot 3 then ran 41 h 47 m with ~79,000 web requests
+    and a client attached for 15,036 of 15,039 telemetry ticks without a single reset.
+    So this is intermittent, not cumulative, and not a leak.
+    The watchdog named the offender itself, which no amount of source reading would have given:
+      E task_wdt: - IDLE0 (CPU 0)
+      E task_wdt: Tasks currently running:
+      E task_wdt: CPU 0: GPXWEB
+    and the backtrace resolves to a coherent stack:
+      WebServer::handleClient() -> WebServer::_parseRequest()
+        -> readLineWithLimit(NetworkClient&, String&, ...) -> NetworkClient::read() -> lwip
+    Heap is NOT the cause. The 41 h run reached a 6,012 B floor, 2.3x lower than the 14,104 B
+    recorded at the crash, and did not trip. That theory is dead; treat the floor as a separate
+    watch item, not as this bug.
+  CHANGE 1 — WDT_TIMEOUT_S 5 -> 12.
+    WAS — core 4.0.0 WebServer.h ships WEBSERVER_MAX_LINE_WAIT 5000 ms (one protocol line) and
+      WEBSERVER_MAX_HEADER_WAIT 10000 ms (request line plus all headers), and handleClient()
+      sets the client timeout to HTTP_MAX_SEND_WAIT, also 5000 ms, immediately before calling
+      _parseRequest(). WDT_TIMEOUT_S was 5, so the watchdog window and the single-line window
+      were exactly equal, and _parseRequest() as a whole was allowed twice the watchdog.
+      GPXWEB runs at priority 1 on core 0; IDLE0 is priority 0 and only runs when nothing above
+      it is schedulable. A client that opens a connection and then stalls part-way through its
+      request line keeps the web task schedulable for the full timeout, IDLE0 never runs, and
+      the TWDT panics. The library header names this exact case: "a peer that trickles one byte
+      per stream timeout keeps handleClient() from returning for as long as it likes."
+      A phone that sleeps or roams mid-request is that peer, which is why two clients made it
+      more likely and why it never reproduced on demand.
+    NOW — 12 s, which clears the library's own documented 10 s ceiling. Not a timeout raised to
+      hide a hang: the 10 s is a bounded library limit, not a runaway, and 12 s still catches a
+      genuine lock-up in the GPS task, the writer or the UI.
+      WDT_TIMEOUT_S only began taking effect at v1.0.96 (CHANGE 2), which replaced the no-op
+      esp_task_wdt_init() with esp_task_wdt_reconfigure(). Before that an edit here looked right
+      and did nothing. That matters: this edit is only meaningful because of that earlier fix.
+    REJECTED, and recorded so it is not retried — capping the library's own waits from
+      build_opt.h with -DWEBSERVER_MAX_LINE_WAIT=1500 -DWEBSERVER_MAX_HEADER_WAIT=3000. The
+      constants are #ifndef-guarded and the header invites overriding them from the build, so
+      this looked like the better fix and was written first. It does nothing. build_opt.h
+      reaches the sketch translation unit only, never library ones. Proved rather than assumed:
+      WebServer.cpp.o was displaced to force a recompile and came back byte-identical,
+      md5 532b6fcd4435e44d8a5c1153810af603 before and after. Reaching WebServer.cpp would need
+      platform.local.txt, which is global to the IDE and outside version control, so no.
+    ALSO REJECTED for now — moving GPXWEB to core 1. It would remove the starvation outright
+      rather than widen the window, but it trades a watched idle task for an unwatched one and
+      perturbs scheduling around a 25 Hz GPS task. Held in reserve if a soak still trips.
+  CHANGE 2 — gpxRemoveAll yields between batches.
+    WAS — 200 passes of up to GPX_RM_BATCH (16) files, so up to 3,200 unlinks, with no yield
+      anywhere in the function. It runs on the web task, core 0, the same place as CHANGE 1.
+    NOW — vTaskDelay(1) at the end of each pass that removed something. The file-list and
+      download handlers already do this (v1.0.71, v1.0.73-74); this was the remaining gap.
+    Not implicated in the recorded crash — the backtrace is in request parsing, not a handler.
+      Fixed because it is the same failure shape waiting for a large enough card.
+  Scope — one constant and one vTaskDelay. No task, priority, core or GPS change. build_opt.h
+    is unchanged in both variants.
+  Revert — WDT_TIMEOUT_S back to 5 and delete the vTaskDelay.
+  Test —
+    1. Boot and confirm no "[WDT] config not applied" line. Silence means reconfigure took.
+    2. Soak with two clients polling for longer than 6115 s and confirm "crashes recorded"
+       stays at 7.
+    3. Delete a full card from the web UI and confirm no reset.
+```
+
+## v1.1.10-M9N-35
+
+```text
+  Adds the readback that proves the SBAS PRN mask actually took. Both variants.
+  Diagnostic output only — nothing changes in a production build.
+  Why — v1.1.8 CHANGE 2 writes CFG-SBAS-PRNSCANMASK and the boot CFG row reports whether the
+    VALSET was ACKed, but an ACK only says the frame was well formed and accepted. It does not
+    say what the module ended up holding. With the bench unit carrying an M8N, which cannot
+    execute a VALSET at all, there has been no way to confirm the eight-byte item landed.
+  CHANGE 1 — ubxValGet64, a VALGET for eight-byte items.
+    WAS — ubxValGet computes nb = 1, 2 or 4 bytes and returns through a uint32_t*. That is the
+      same four-byte ceiling on the read side that ubxValAdd had on the write side until
+      v1.1.8 CHANGE 1, so an X8 key could not be read at all.
+    NOW — a separate ubxValGet64 handling the eight-byte case and returning a uint64_t.
+      Separate rather than widened: ubxValGet has a dozen callers, none of which want 64 bits,
+      and changing its signature would touch all of them for no gain.
+      It refuses a key whose size bits are not 5, so it cannot be pointed at a 1, 2 or 4-byte
+      item by mistake. The VALGET response is version + layer + position + key + value =
+      4 + 4 + 8 = 16 bytes, exactly the existing rsp buffer, so nothing grows.
+  CHANGE 2 — the mask is read back in the diagnostic block.
+    Sits with the existing CFG-RATE-MEAS, DYNMODEL, MINELEV, GNSSSPEED_THRS and UART1OUTPROT-NMEA
+    readbacks, inside #ifdef ALTURA_GPS_DIAG, and prints 0 as "scan all SBAS PRNs" or anything
+    else as "NOT 0 — the write did not take". 0x0000000000072b88 specifically means the module
+    default stands, which leaves EGNOS PRN 121 and WAAS PRN 135 unsearched.
+    Printed as two 32-bit halves rather than trusting %llu on this toolchain.
+  Scope — one new function and five lines inside the existing #ifdef ALTURA_GPS_DIAG block.
+    That block is NOT conditional in practice: line 8097 carries a bare "#define ALTURA_GPS_DIAG"
+    with no guard around it, so the diagnostics compile into every build, shipping ones included.
+    The readback therefore runs on a normal unit with nothing special flashed — confirmed by
+    strings on the production image, which holds 28 [GPS DIAG] literals and the new
+    CFG-SBAS-PRNSCANMASK line. The image is 544 bytes larger than v1.1.9 (2,746,464 against
+    2,745,920), which is this change compiled in, not alignment drift.
+    ubxValGet64 has no symbol of its own in the .elf because it has exactly one caller and -O2
+    inlines it; that is not the linker dropping it.
+  Revert — delete ubxValGet64 and the readback.
+  Test — needs an M9N. No special build: the stock image prints this.
+    1. Open the Serial Monitor at 115200 and reset the unit. The boot transcript should carry
+       "[GPS DIAG] readback CFG-SBAS-PRNSCANMASK 0x0000000000000000  (0 = scan all SBAS PRNs)".
+       Anything else means v1.1.8 CHANGE 2 is not doing what it claims.
+    2. "[GPS DIAG] MON-VER hw" in the same transcript confirms the module really is an M9N.
+    3. Then the GPS screen checks: CFG reads OK, FIX reads "3D WAAS" outdoors once
+       corrections are applied.
+    Catching the boot lines means attaching the monitor fast — the 3 s grace period is
+    ALTURA_BOOT_SERIAL_WAIT at line 8102, deliberately commented out since v1.0.92 because it
+    delayed every power-on in a car. Uncomment it for bench work only.
+```
+
 ## v1.1.9-M9N-35
 
 ```text

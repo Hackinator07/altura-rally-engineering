@@ -11,7 +11,8 @@
    and start a new segment (as cyd-gps).
    Segments and files, set from the LSPR 2024 itinerary (TC / start / stop-control waits 30 s - 10 min,
    refuel ~5 min, regroup 15-40 min, service 45-60 min):
-     a stop of >= GPX_SEG_STOP_MS, a gap in fixes > GPX_SEG_GAP_MS or a TRIP reset -> new <trkseg>;
+     a stop of >= GPX_SEG_STOP_MS (a long halt, NOT a control wait: see the constant), a gap in
+     fixes > GPX_SEG_GAP_MS or a TRIP reset -> new <trkseg>;
        a break from a fix gap or a jump run also sets GPX_F_GAP, written as <type>gap</type>.
      a stop of >= GPX_FILE_STOP_MS -> new file (one file per itinerary Section).
    When the car starts moving the caller is told (GPX_F_START) so it can write the launch: its last stationary
@@ -35,7 +36,17 @@ extern "C" {
 #define GPX_STOP_KMH 2.0f
 #define GPX_STOP_MS 3000u
 #define GPX_SACC_FACTOR 3.0f
-#define GPX_SEG_STOP_MS 20000u
+/* v1.5.4-35-M9N CHANGE 3 — 150000u, was 20000u. The 20 s came from the LSPR 2024 itinerary above, to
+   catch the shortest control wait (30 s). Reversed deliberately on 2026-12-17 after measuring a real
+   file, 20261216_220104.gpx: 7.18 mi and 38.6 min came out as 13 segments, and 8 of the 10 stop
+   breaks were 24-119 s — traffic lights. A control wait is 30-60 s, which no duration threshold can
+   tell apart from a light, so the stop rule cannot carry rally structure and was only fragmenting
+   the track. The TRIP reset does carry it: the co-driver clears TRIP at the start line, that forces
+   its own break, and it is the same deliberate act the field relies on (Gaia GPS has no stop
+   detection at all; onX and the rally tripmaster apps pause on a button press). 150 s clears the
+   longest light measured, 119 s, by half a minute and still breaks at the 175 s and 382 s halts.
+   Every stop is in the file regardless, as <type>stop</type>. */
+#define GPX_SEG_STOP_MS 150000u
 #define GPX_FILE_STOP_MS (15u * 60u * 1000u)
 #define GPX_HDOP_MAX 4.0f
 #define GPX_SATS_MIN 4u
@@ -69,6 +80,7 @@ typedef struct {
   uint32_t below_since;  /* first fix under GPX_STOP_KMH while MOVING */
   uint32_t last_fix_ms;
   uint8_t jumps;
+  uint16_t pts_in_seg;   /* v1.5.4-35-M9N BUG FIX 5 — points written since the last NEWSEG */
   uint32_t n_accept, n_quality, n_still, n_dist, n_rate, n_jump, n_seg, n_file, n_start, n_stop;
 } gpx_decide_t;
 

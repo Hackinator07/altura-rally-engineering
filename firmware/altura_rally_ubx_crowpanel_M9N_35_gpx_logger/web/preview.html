@@ -71,7 +71,7 @@ progress{width:100%;height:16px;margin-top:8px}
 <div class="card" id="rChart" style="display:none"><div style="display:flex;justify-content:space-between;align-items:center"><b>Speed</b><button class="btn g" id="rcClose">CLOSE</button></div>
 <div id="rcSvg"></div><div class="msg" id="rcMsg"></div></div></section>
 <section id="fw"><div class="card"><div class="row"><span>Running</span><span id="fwVer"></span></div><div class="row"><span>Slot</span><span id="fwPart"></span></div>
-<p class="msg">Choose an Altura firmware file (.bin) for this unit &mdash; an M9N-35-GPX build, matching the one shown above.
+<p class="msg">Choose an Altura firmware file (.bin) for this unit &mdash; a 35-M9N-GPX build, matching the one shown above.
 It is written to the spare slot; the unit restarts into it and keeps it once it has run for 15 s. If the new firmware fails
 before that, the unit goes back to the one running now. Do this parked.</p>
 <input type="file" id="fwFile" accept=".bin"><p><button class="btn" id="fwGo" disabled>UPLOAD</button></p>
@@ -152,7 +152,8 @@ function drawTrack(segs){const all=segs.flat();let la0=1e9,la1=-1e9,lo0=1e9,lo1=
 function drawProf(pr,d){if(pr.length<2)return;let vm=1;for(const p of pr)if(p[1]>vm)vm=p[1];const W=600,H=110,s=sv("svg",{viewBox:"0 0 "+W+" "+H,class:"prof",preserveAspectRatio:"none"});
  s.append(sv("polyline",{points:pr.filter(p=>!isNaN(p[1])).map(p=>(p[0]/(d||1)*W).toFixed(1)+","+(H-4-p[1]/vm*(H-20)).toFixed(1)).join(" "),fill:"none",stroke:"#c98a12","stroke-width":2,"vector-effect":"non-scaling-stroke"}));
  $("#vProf").append(el("div",{class:"msg",style:"margin:8px 0 2px"},"speed, max "+spd(vm).toFixed(0)+" "+spdU()),s)}
-/* v1.0.64-M9N-35 CHANGE 8 — legs: the unit breaks the track at every stop of 20 s or more, so each <trkseg> is
+/* v1.0.64-M9N-35 CHANGE 8 — legs: the unit breaks the track at a long halt, a gap in fixes or a TRIP
+   reset (v1.5.4-35-M9N CHANGE 3 — was every stop of 20 s or more), so each <trkseg> is
    one stretch of driving. A leg that begins with a TRIP-reset point (<type>trip0</type>) after a standing start
    is most likely a stage. Each leg can be saved on its own as a GPX for Strava. */
 function legStats(g){let d=0,vmax=0;for(let i=1;i<g.length;i++){d+=hav([g[i-1].lat,g[i-1].lon],[g[i].lat,g[i].lon]);}
@@ -164,7 +165,7 @@ function legGpx(g,name){const esc=x=>String(x).replace(/[<&]/g,c=>c=="<"?"&lt;":
   (isNaN(p.v)?"":'<extensions><gpxtpx:TrackPointExtension><gpxtpx:speed>'+(p.v/3.6).toFixed(2)+'</gpxtpx:speed></gpxtpx:TrackPointExtension></extensions>')+"</trkpt>\n"}
  return o+"</trkseg></trk></gpx>\n"}
 function showLegs(segs,fname){const box=$("#legs");box.innerHTML="";if(segs.length<2&&!segs.some(g=>g.some(p=>p.k=="trip0")))return;
- box.append(el("p",{class:"msg"},"Legs — the track is broken at every stop of 20 s or more."));
+ box.append(el("p",{class:"msg"},"Legs \u2014 the track is broken at a halt of 2.5 minutes or more, at a gap in reception, and at a TRIP reset."));
  const tb=el("table");tb.append(el("tr",{},el("th",{},"#"),el("th",{},"start"),el("th",{},"distance"),el("th",{},"time"),el("th",{},"max"),el("th",{},"")));
  segs.forEach((g,i)=>{if(g.length<2)return;const st=legStats(g),stage=g[0].k=="trip0";
   const name=fname.replace(/\.gpx$/,"")+"_leg"+(i+1)+(stage?"_stage":"");

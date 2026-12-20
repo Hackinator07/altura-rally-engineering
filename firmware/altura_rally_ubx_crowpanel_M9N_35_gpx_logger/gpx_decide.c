@@ -25,6 +25,7 @@ static void take(gpx_decide_t *d, int32_t lat, int32_t lon, uint32_t t, float sp
   d->last_ms = t;
   d->last_spd_kmh = spd;
   d->n_accept++;
+  d->pts_in_seg++; /* v1.5.4-35-M9N BUG FIX 5 — take() is the only write, so this counts them */
 }
 
 uint8_t gpx_decide(gpx_decide_t *d, int32_t lat, int32_t lon, uint32_t t, float spd, float sacc, float hdop, uint8_t sats) {
@@ -44,8 +45,16 @@ uint8_t gpx_decide(gpx_decide_t *d, int32_t lat, int32_t lon, uint32_t t, float 
     if (t - d->cand_since < GPX_MOVE_MS || gpx_dist_m(d->anchor_lat_e7, d->anchor_lon_e7, lat, lon) < GPX_MOVE_DIST_M) { d->n_still++; return f; }
     /* MOVING */
     uint32_t stopped = d->cand_since - d->stop_at_ms;
-    if (d->have_last && stopped >= GPX_FILE_STOP_MS) { f |= GPX_F_NEWFILE | GPX_F_NEWSEG; d->n_file++; }
-    else if (!d->have_last || stopped >= GPX_SEG_STOP_MS || d->seg_pending) { f |= GPX_F_NEWSEG; if (d->have_last) d->n_seg++; }
+    if (d->have_last && stopped >= GPX_FILE_STOP_MS) { f |= GPX_F_NEWFILE | GPX_F_NEWSEG; d->pts_in_seg = 0; d->n_file++; }
+    /* v1.5.4-35-M9N BUG FIX 5 — a long halt breaks the track only if the segment holds more than the
+       lone stop point. BUG FIX 4 made a pending break survive until the car has actually moved, but
+       the STOP branch below spends it unconditionally, so a gap that ended with the car stationary
+       put the break on the stop point. If the halt then ran past GPX_SEG_STOP_MS this test opened a
+       second segment straight after, leaving that stop point alone in its own — zero duration over
+       zero distance, the same artefact BUG FIX 4 removed, reached by the other path. Requiring
+       pts_in_seg > 1 lets the resume join the stop point instead. An ordinary segment holds hundreds
+       of points by the time the car stops, so this is only ever false in the degenerate case. */
+    else if (!d->have_last || (stopped >= GPX_SEG_STOP_MS && d->pts_in_seg > 1) || d->seg_pending) { f |= GPX_F_NEWSEG; d->pts_in_seg = 0; if (d->have_last) d->n_seg++; }
     if (d->trip_pending) f |= GPX_F_TRIP0;
     if (d->gap_pending) f |= GPX_F_GAP; /* v1.1.2-M9N-35 CHANGE 1 */
     d->trip_pending = d->seg_pending = d->gap_pending = false;
@@ -62,7 +71,7 @@ uint8_t gpx_decide(gpx_decide_t *d, int32_t lat, int32_t lon, uint32_t t, float 
       d->moving = false; d->below = false; d->cand = false;
       d->anchored = true; d->anchor_lat_e7 = lat; d->anchor_lon_e7 = lon; d->stop_at_ms = d->below_since;
       if (d->seg_pending) { f |= GPX_F_NEWSEG; if (d->gap_pending) f |= GPX_F_GAP; /* v1.1.2-M9N-35 CHANGE 1 */
-        d->n_seg++; d->seg_pending = d->gap_pending = false; }
+        d->n_seg++; d->pts_in_seg = 0; d->seg_pending = d->gap_pending = false; }
       if (d->trip_pending) { f |= GPX_F_TRIP0; d->trip_pending = false; }
       d->n_stop++;
       take(d, lat, lon, t, spd);
@@ -72,10 +81,18 @@ uint8_t gpx_decide(gpx_decide_t *d, int32_t lat, int32_t lon, uint32_t t, float 
     d->below = false;
   }
   double dist = gpx_dist_m(d->last_lat_e7, d->last_lon_e7, lat, lon);
+  uint32_t dt = t - d->last_ms;
+  /* v1.5.4-35-M9N BUG FIX 4 — the rate and distance gates apply even with a break pending. They used
+     to be skipped whenever seg_pending was set, so the first fix after a gap was written whatever it
+     was; with the car standing still that opened a new segment on a stationary point and left it
+     there on its own. Real file 20261216_220104.gpx carried two such segments, of one and four
+     points, covering no distance — a one-point segment has zero duration and is what trips a reader
+     that averages per segment. A pending break is now spent on the first point that has actually
+     moved, and survives until then. The jump test stays behind seg_pending: after a gap or a jump
+     run the speed reference is stale, and testing against it would re-arm the break every fix. */
+  if (dt < GPX_MIN_DT_MS) { d->n_rate++; return f; }
+  if (dist < GPX_MIN_DIST_M) { d->n_dist++; return f; }
   if (!d->seg_pending) {
-    uint32_t dt = t - d->last_ms;
-    if (dt < GPX_MIN_DT_MS) { d->n_rate++; return f; }
-    if (dist < GPX_MIN_DIST_M) { d->n_dist++; return f; }
     double implied = dist / ((double)dt / 1000.0) * 3.6;
     double ref = spd > d->last_spd_kmh ? spd : d->last_spd_kmh;
     if (implied > GPX_JUMP_FACTOR * ref + GPX_JUMP_PLUS_KMH) {
@@ -86,7 +103,7 @@ uint8_t gpx_decide(gpx_decide_t *d, int32_t lat, int32_t lon, uint32_t t, float 
   }
   d->jumps = 0;
   if (d->seg_pending) { f |= GPX_F_NEWSEG; if (d->gap_pending) f |= GPX_F_GAP; /* v1.1.2-M9N-35 CHANGE 1 */
-    d->n_seg++; d->seg_pending = d->gap_pending = false; }
+    d->n_seg++; d->pts_in_seg = 0; d->seg_pending = d->gap_pending = false; }
   if (d->trip_pending) { f |= GPX_F_TRIP0; d->trip_pending = false; }
   take(d, lat, lon, t, spd);
   return f | GPX_F_WRITE;
