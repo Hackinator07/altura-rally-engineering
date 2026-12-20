@@ -1,6 +1,6 @@
 # Altura Driver Display — 4.3" speedometer
 
-Firmware **v1.0.30-DD43-M9N**. This is the build that ships on the 4.3" unit.
+Firmware **v1.1.4-43-M9N**. This is the build that ships on the 4.3" unit.
 
 - Board: CrowPanel ESP32-S3 4.3" RGB panel, 480 x 272
 - Input: speed and distance over serial from the 3.5" co-driver unit at 115200

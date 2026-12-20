@@ -1,5 +1,5 @@
 // ============================================================
-// altura_driver_display_4_3_M9N.ino — Altura Driver Display (speedometer)  v1.0.30-DD43-M9N
+// altura_driver_display_4_3_M9N.ino — Altura Driver Display (speedometer)  v1.1.4-43-M9N
 //
 // Change history: CHANGELOG.md in this sketch folder, newest first.
 // Every change gets a block there (version, CHANGE / BUG FIX, WAS, NOW,
@@ -18,10 +18,13 @@
 #include "esp_sleep.h" /* v1.0.4-DD43-M9N CHANGE 1 — backstop deep sleep */
 #include "driver/gpio.h" /* v1.0.4-DD43-M9N CHANGE 1 — gpio_hold_en / gpio_hold_dis */
 #include "loon_argb8888.h"
+#include "kinkon_art.h" /* v1.1.2-43-M9N CHANGE 1 — SPEED CHIME panel artwork. Unconditional,
+   beside loon: argonaut_argb8888.h below sits inside #ifdef ALTURA_ARGONAUT, and putting this
+   there compiled it out of every standard build. */
 
 //#define ALTURA_RICHO /* v1.0.6-DD43-M9N CHANGE 2 — on only in the generated _RICHO folder (see the changelog) */
 //#define ALTURA_ARGONAUT /* v1.0.17-DD43-M9N CHANGE 1 — on only in the generated _ARGONAUT folder (see the changelog) */
-#define FIRMWARE_VERSION_BASE "v1.0.30-DD43-M9N" /* v1.0.30-DD43-M9N; v1.0.29-DD43-M9N; v1.0.28-DD43-M9N; v1.0.27-DD43-M9N; v1.0.26-DD43-M9N; v1.0.25-DD43-M9N; v1.0.24-DD43-M9N; v1.0.23-DD43-M9N; v1.0.22-DD43-M9N; v1.0.21-DD43-M9N; v1.0.20-DD43-M9N; v1.0.19-DD43-M9N; v1.0.18-DD43-M9N; v1.0.17-DD43-M9N; v1.0.16-DD43-M9N; v1.0.15-DD43-M9N; v1.0.14-DD43-M9N; v1.0.13-DD43-M9N; v1.0.12-DD43-M9N; v1.0.11-DD43-M9N; v1.0.10-DD43-M9N; v1.0.9-DD43-M9N; v1.0.8-DD43-M9N; v1.0.7-DD43-M9N; v1.0.6-DD43-M9N; v1.0.5-DD43-M9N; v1.0.4-DD43-M9N; v1.0.3-DD43-M9N; v1.0.2-DD43-M9N; v1.0.1-DD43-M9N; v1.0.0-DD43-M9N — 25 Hz build from v1.0.11-DD43; v1.0.11-DD43; v1.0.10-DD43; v1.0.9-DD43; v1.0.8-DD43; v1.0.7-DD43; v1.0.6-DD43; v1.0.5-DD43; v1.0.4-DD43; v1.0.3-DD43; v1.0.2-DD43; v1.0.1-DD43; v1.0.0-DD43 */
+#define FIRMWARE_VERSION_BASE "v1.1.4-43-M9N" /* v1.1.4-43-M9N; v1.1.3-43-M9N; v1.1.2-43-M9N; v1.1.1-43-M9N; v1.1.0-43-M9N; v1.0.39-43-M9N; v1.0.38-43-M9N — v1.0.38-43-M9N CHANGE 3: version scheme is now v[VERSION]-[DISPLAY]-[GPS]; the display field drops the "DD" prefix (DD43 -> 43). Earlier entries keep the name they shipped under. v1.0.37-DD43-M9N; v1.0.36-DD43-M9N; v1.0.35-DD43-M9N; v1.0.34-DD43-M9N; v1.0.33-DD43-M9N; v1.0.32-DD43-M9N; v1.0.31-DD43-M9N; v1.0.30-DD43-M9N; v1.0.29-DD43-M9N; v1.0.28-DD43-M9N; v1.0.27-DD43-M9N; v1.0.26-DD43-M9N; v1.0.25-DD43-M9N; v1.0.24-DD43-M9N; v1.0.23-DD43-M9N; v1.0.22-DD43-M9N; v1.0.21-DD43-M9N; v1.0.20-DD43-M9N; v1.0.19-DD43-M9N; v1.0.18-DD43-M9N; v1.0.17-DD43-M9N; v1.0.16-DD43-M9N; v1.0.15-DD43-M9N; v1.0.14-DD43-M9N; v1.0.13-DD43-M9N; v1.0.12-DD43-M9N; v1.0.11-DD43-M9N; v1.0.10-DD43-M9N; v1.0.9-DD43-M9N; v1.0.8-DD43-M9N; v1.0.7-DD43-M9N; v1.0.6-DD43-M9N; v1.0.5-DD43-M9N; v1.0.4-DD43-M9N; v1.0.3-DD43-M9N; v1.0.2-DD43-M9N; v1.0.1-DD43-M9N; v1.0.0-DD43-M9N — 25 Hz build from v1.0.11-DD43; v1.0.11-DD43; v1.0.10-DD43; v1.0.9-DD43; v1.0.8-DD43; v1.0.7-DD43; v1.0.6-DD43; v1.0.5-DD43; v1.0.4-DD43; v1.0.3-DD43; v1.0.2-DD43; v1.0.1-DD43; v1.0.0-DD43 */
 #ifdef ALTURA_RICHO
 #define FIRMWARE_VERSION FIRMWARE_VERSION_BASE "-RICHO" /* v1.0.6-DD43-M9N CHANGE 2 */
 #elif defined(ALTURA_ARGONAUT)
@@ -34,7 +37,9 @@
 #define MENU_VERSION_TEXT "Argonaut " FIRMWARE_VERSION_BASE
 #include "argonaut_argb8888.h"
 #else
-#define MENU_VERSION_TEXT "Altura " FIRMWARE_VERSION
+#define MENU_VERSION_TEXT FIRMWARE_VERSION /* v1.0.38-43-M9N CHANGE 4 — was "Altura " FIRMWARE_VERSION;
+   the menu line now reads the bare version, e.g. v1.0.38-43-M9N. The ALTURA_ARGONAUT branch above keeps
+   its "Argonaut " prefix. lblMenuVersion is LV_LABEL_LONG_CLIP and the string only got shorter. */
 #endif
 
 // =====================
@@ -75,7 +80,11 @@ static const int LCD_DATA_PINS[16] = { 8, 3, 46, 9, 1, 5, 6, 7, 15, 16, 4, 45, 4
 #define LINK_RX_PIN 18
 #define LINK_TX_PIN 17 /* not wired — UART1 needs a TX pin assigned */
 #define RECCE_BTN_PIN 37 /* v1.0.10-DD43 CHANGE 1 — Recce start / stop button, GPIO_D connector, to GND (internal pull-up) */
+#define BUZZER_PIN 38    /* v1.0.31-DD43-M9N CHANGE 3 — M5Stack Unit Buzzer (U132) signal, the other GPIO_D pin.
+                            Free in this sketch, not an S3 strapping pin, not flash/PSRAM (N4R2 = quad), and
+                            Elecrow's own wiki lists GPIO_D = IO38; IO37. See buzzer.h for the module's electrics. */
 #define LINK_BAUD 115200
+#include "buzzer.h" /* v1.0.31-DD43-M9N CHANGE 3 */
 #define LINK_TIMEOUT_MS 1000
 
 /* Backlight PWM (boost-converter EN on IO2) */
@@ -312,6 +321,12 @@ struct Settings {
   uint8_t recUnit;   /* REC_UNIT_M / REC_UNIT_YD — v1.0.9-DD43-M9N CHANGE 1 */
   bool recRound;     /* Recce distance to the nearest 10 (true) or as received — v1.0.11-DD43-M9N CHANGE 1 */
   uint8_t gauge;     /* GAUGE_DIGITS .. GAUGE_RING, Speedo mode — v1.0.13-DD43-M9N CHANGE 1 */
+  bool recOnePress;  /* v1.0.31-DD43-M9N CHANGE 1 — Recce clear button: true = every press restarts from this
+                        spot (the RICHO behaviour), false = the original freeze-then-restart two-press */
+  bool audible;      /* v1.0.31-DD43-M9N CHANGE 2 — speed-limit sounds on the buzzer; visuals are never affected */
+  bool kinkon;       /* v1.1.2-43-M9N CHANGE 1 — hidden kin-kon chime at 100 km/h. Default false, and
+                        the screen that sets it is not in the menu tree: it is reached only by holding
+                        the AUDIBLE ALARM label on LIMITS for 8.6 s. */
 };
 #define REC_UNIT_M 0  /* v1.0.9-DD43-M9N CHANGE 1 — Recce distance in metres */
 #define REC_UNIT_YD 1 /* v1.0.9-DD43-M9N CHANGE 1 — Recce distance in yards */
@@ -327,7 +342,7 @@ struct Settings {
 #define GAUGE_RING 4
 #define GAUGE_VINTAGE 5 /* v1.0.16-DD43-M9N CHANGE 1 */
 #define NUM_GAUGES 6 /* v1.0.16-DD43-M9N CHANGE 1 — was 5 */
-#define CFG_DEFAULTS { 30, 10, 10, true, MODE_LIMIT, THEME_DEFAULT, 0, 100, REC_UNIT_M, REC_ROUND_DEF, GAUGE_DIGITS } /* v1.0.13-DD43-M9N CHANGE 1 — + gauge; also used by F RESET */
+#define CFG_DEFAULTS { 30, 10, 10, true, MODE_LIMIT, THEME_DEFAULT, 0, 100, REC_UNIT_M, REC_ROUND_DEF, GAUGE_DIGITS, false, false, false } /* v1.1.2-43-M9N CHANGE 1 — + kinkon false; v1.0.13-DD43-M9N CHANGE 1 — + gauge; also used by F RESET. v1.0.31-DD43-M9N — + recOnePress (TWO PRESS, the existing behaviour) and audible (OFF: a unit gaining a buzzer in a firmware update must not start beeping unasked) */
 static Settings cfg = CFG_DEFAULTS; /* v1.0.12-DD43-M9N CHANGE 1 — values unchanged; v1.0.5-DD43 CHANGE 1 — mode Limit (was hideMode false) */
 static Settings savedCfg; /* last values written to NVS — saveSettings() writes only changes */
 
@@ -341,6 +356,20 @@ static bool abtnSeen = false;    /* v1.0.8-DD43-M9N CHANGE 2 — a $ABTN line ha
 static uint32_t abtnLast = 0;    /* v1.0.8-DD43-M9N CHANGE 2 — last $ABTN count */
 static bool linkFix = false;
 static bool linkEverSeen = false;
+/* v1.1.1-43-M9N CHANGE 2 — the 3.5"'s UTC date, from "$ADAT". This unit has no receiver and no
+   battery-backed clock, so it NEVER advances this itself: it caches what it was last told and
+   nothing more, which means it cannot drift, only go stale. Staleness is the real hazard — a unit
+   left unplugged from the co-driver for three days would otherwise still believe it was day one and
+   under-report the battery age. So the date is usable only while it is being refreshed, and it is
+   deliberately NOT persisted: a date read back from NVS after a power cycle would be a guess.
+   On reconnection the next sentence lands within a second and the age is right again.
+   LINK_DATE_FRESH_MS allows ten missed sentences, and is a separate test from linkOkNow(): that one
+   follows $ASPD, which keeps flowing when the 3.5" has lost its fix and has stopped sending a date. */
+#define LINK_DATE_FRESH_MS 10000u
+static uint32_t linkDateYmd = 0; /* YYYYMMDD, 0 = never received */
+static uint32_t linkDateMs = 0;  /* millis() of the last valid $ADAT */
+/* linkDateFresh() is NOT defined here — it is with the HELPERS below, past enum StepId / enum TogId
+   / typedef ScrBuild. See the note at its definition. Keep this block to declarations. */
 static uint32_t lastLinkMs = 0;
 static uint32_t linkGood = 0;
 static uint32_t linkBad = 0;
@@ -419,6 +448,8 @@ static lv_obj_t *scr_menu, *scr_limits, *scr_mode, *scr_display, *scr_theme, *sc
 static lv_obj_t *lblMenuVersion, *tileLimits, *limRoundel, *lblLimRoundel;
 static lv_obj_t *btnLimitsConfirm, *lblWbTxt, *lblWbVal, *lblWaTxt, *lblWaVal, *btnShowYes, *btnShowNo;
 static lv_obj_t *btnModeConfirm, *btnModeLimit, *btnModeSpeedo, *btnModeRecce;
+static lv_obj_t *btnAudOn, *btnAudOff;              /* v1.0.31-DD43-M9N CHANGE 2 — LIMITS: AUDIBLE row */
+static lv_obj_t *lblClearTxt, *btnOneP, *btnTwoP;   /* v1.0.31-DD43-M9N CHANGE 1 — MODE: CLEAR BTN row */
 static lv_obj_t *lblRecUnitTxt, *btnRecYd, *btnRecM, *lblRoundTxt, *btnRoundYes, *btnRoundNo;
 static lv_obj_t *lblBrightPct, *lblThemeName, *lblFontName;
 static lv_obj_t *btnThemeConfirm, *themeList, *btnFontConfirm, *fontList;
@@ -442,6 +473,11 @@ static lv_obj_t *scr_freset, *lblFresetWarning, *lblFresetStatus, *btnFresetRebo
 static lv_obj_t *frPopBackdrop, *frPopPanel, *frPopTitle, *frPopMsg, *frPopCancel;
 static lv_obj_t *frPopResetConfirm;  /* CONFIRM for F RESET (dark red) */
 static lv_obj_t *frPopRebootConfirm; /* CONFIRM for REBOOT (theme colours) */
+/* v1.1.0-43-M9N CHANGE 2 — POWER (MENU > PWR/RST) and CHANGE 6 — USAGE (POWER > USAGE). */
+static lv_obj_t *scr_power, *capPwrSrc, *iconPwrSrc;
+#define USAGE_ROWS 6 /* v1.1.1-43-M9N CHANGE 2 — was 4: + Tracking since, Battery age */
+static lv_obj_t *scr_usage, *lblUsageVal[USAGE_ROWS];
+static lv_obj_t *scr_chime, *btnChimeConfirm, *btnKkOn, *btnKkOff; /* v1.1.2-43-M9N CHANGE 1 */
 /* v1.0.13-DD43-M9N CHANGE 1 — GAUGE screen and the gauge on the speed screen */
 static lv_obj_t *scr_gauge, *btnGaugeConfirm, *gaugeTile[NUM_GAUGES], *gaugeObj = NULL;
 
@@ -466,9 +502,32 @@ enum StepId : intptr_t {
   STEP_WA_DN, STEP_WA_UP /* v1.0.11-DD43-M9N CHANGE 1 — STEP_TH / STEP_FN / STEP_BR removed (THEME / FONT lists, BRIGHT tile) */
 };
 
+/* Toggle-button IDs (passed as event user_data) — v1.0.34-DD43-M9N CHANGE 1 */
+enum TogId : intptr_t {
+  TOG_SHOW_YES = 1, TOG_SHOW_NO,
+  TOG_MODE_LIMIT, TOG_MODE_SPEEDO, TOG_MODE_RECCE,
+  TOG_REC_YD, TOG_REC_M,
+  TOG_ROUND_YES, TOG_ROUND_NO,
+  TOG_AUD_ON, TOG_AUD_OFF,
+  TOG_ONE_PRESS, TOG_TWO_PRESS,
+  TOG_KK_ON, TOG_KK_OFF /* v1.1.2-43-M9N CHANGE 1 */
+};
+
 // =====================
 // ====== HELPERS ======
 // =====================
+/* v1.1.1-43-M9N CHANGE 2 — this lives here, apart from linkDateYmd / linkDateMs which it reads,
+   because of how the Arduino IDE builds a sketch: it generates a prototype for every function and
+   inserts them all immediately before the FIRST function definition in the .ino. Defined up beside
+   its variables, this became that first definition, which pushed every generated prototype above
+   typedef ScrBuild (line ~461), enum StepId (~493) and enum TogId (~500) — so each later signature
+   naming one of those types failed with "'StepId' has not been declared" and the build stopped.
+   v1.1.0 was safe only because darken() happened to be the first definition and sits below them.
+   Rule for this file: no function definition above the enum block. First use is usageTick(). */
+static bool linkDateFresh() {
+  return linkDateYmd != 0 && (uint32_t)(millis() - linkDateMs) <= LINK_DATE_FRESH_MS;
+}
+
 static uint32_t darken(uint32_t c, uint8_t pct) {
   uint8_t r = (c >> 16) & 0xFF;
   uint8_t g = (c >> 8) & 0xFF;
@@ -587,6 +646,9 @@ static void loadSettings() {
   cfg.recUnit = prefs.getUChar("recunit", cfg.recUnit); /* v1.0.9-DD43-M9N CHANGE 1 */
   cfg.recRound = prefs.getBool("recround", cfg.recRound); /* v1.0.11-DD43-M9N CHANGE 1 */
   cfg.gauge = prefs.getUChar("gauge", cfg.gauge); /* v1.0.13-DD43-M9N CHANGE 1 */
+  cfg.recOnePress = prefs.getBool("reconep", cfg.recOnePress); /* v1.0.31-DD43-M9N CHANGE 1 */
+  cfg.audible = prefs.getBool("audible", cfg.audible);         /* v1.0.31-DD43-M9N CHANGE 2 */
+  cfg.kinkon = prefs.getBool("kinkon", cfg.kinkon);            /* v1.1.2-43-M9N CHANGE 1 */
   if (cfg.gauge >= NUM_GAUGES) cfg.gauge = GAUGE_DIGITS;
   /* Range checks — out-of-range values fall back to defaults. */
   if (cfg.limit > LIMIT_MAX || cfg.limit % LIMIT_STEP) cfg.limit = 30;
@@ -615,6 +677,9 @@ static void saveSettings() {
   if (cfg.recUnit != savedCfg.recUnit) prefs.putUChar("recunit", cfg.recUnit); /* v1.0.9-DD43-M9N CHANGE 1 */
   if (cfg.recRound != savedCfg.recRound) prefs.putBool("recround", cfg.recRound); /* v1.0.11-DD43-M9N CHANGE 1 */
   if (cfg.gauge != savedCfg.gauge) prefs.putUChar("gauge", cfg.gauge); /* v1.0.13-DD43-M9N CHANGE 1 */
+  if (cfg.recOnePress != savedCfg.recOnePress) prefs.putBool("reconep", cfg.recOnePress); /* v1.0.31-DD43-M9N CHANGE 1 */
+  if (cfg.audible != savedCfg.audible) prefs.putBool("audible", cfg.audible);             /* v1.0.31-DD43-M9N CHANGE 2 */
+  if (cfg.kinkon != savedCfg.kinkon) prefs.putBool("kinkon", cfg.kinkon);                 /* v1.1.2-43-M9N CHANGE 1 */
   savedCfg = cfg;
 }
 
@@ -1056,7 +1121,11 @@ static void recceButtonPress() {
   cacheRicAng = -9999;
   cacheRicRad = -2;
 #else
-  if (recState == REC_COUNTING) {
+  /* v1.0.31-DD43-M9N CHANGE 1 — CLEAR BTN setting. TWO PRESS (default) keeps the original pair:
+     COUNTING freezes, the next press restarts from zero. ONE PRESS is the RICHO behaviour made a
+     runtime choice: every press is a new start from this spot, no stop state, counting resumes at
+     once — minus RICHO's angle / radius bookkeeping, which does not exist in this build. */
+  if (!cfg.recOnePress && recState == REC_COUNTING) {
     recFrozen = recceMetres();
     recState = REC_STOPPED;
   } else {
@@ -1179,7 +1248,31 @@ static void abtnParseLine(const char *line) {
 
 /* Validate and apply one "$ASPD,ddd.d,f*HH" or "$ASPD,ddd.d,f,<M|K>*HH" line (CR/LF already stripped).
    v1.0.10-DD43 CHANGE 1 — "$ADST," lines go to distParseLine(). */
+/* v1.1.1-43-M9N CHANGE 2 — one "$ADAT,YYYYMMDD*HH". Deliberately inert apart from the date: it
+   does NOT touch linkMph, linkFix, lastLinkMs, linkGood or linkNew, so it cannot make a dead link
+   look alive, cannot disturb the speed or distance readouts, and cannot force a redraw. Runs on the
+   loop task, the same task as the LVGL timers that read it, so no lock is needed. */
+static void datParseLine(const char *line) {
+  const char *star = strchr(line, '*');
+  if (!star || star[1] == '\0' || star[2] == '\0') { linkBad++; return; }
+  uint8_t cs = 0;
+  for (const char *p = line + 1; p < star; p++) cs ^= (uint8_t)*p;
+  int hi = hexNibble(star[1]), lo = hexNibble(star[2]);
+  if (hi < 0 || lo < 0 || (uint8_t)((hi << 4) | lo) != cs) { linkBad++; return; }
+  if (star - (line + 6) != 8) { linkBad++; return; } /* fixed width, so a short line is rejected outright */
+  uint32_t v = 0;
+  for (const char *p = line + 6; p < star; p++) {
+    if (*p < '0' || *p > '9') { linkBad++; return; }
+    v = v * 10u + (uint32_t)(*p - '0');
+  }
+  uint32_t y = v / 10000u, m = (v / 100u) % 100u, d = v % 100u;
+  if (y < 2020u || y > 2200u || m < 1u || m > 12u || d < 1u || d > 31u) { linkBad++; return; }
+  linkDateYmd = v;
+  linkDateMs = millis();
+}
+
 static void linkParseLine(const char *line) {
+  if (strncmp(line, "$ADAT,", 6) == 0) { datParseLine(line); return; }  /* v1.1.1-43-M9N CHANGE 2 */
   if (strncmp(line, "$ADST,", 6) == 0) { distParseLine(line); return; } /* v1.0.10-DD43 CHANGE 1 */
   if (strncmp(line, "$ABTN,", 6) == 0) { abtnParseLine(line); return; } /* v1.0.8-DD43-M9N CHANGE 2 */
   if (strncmp(line, "$AHDG,", 6) == 0) { hdgParseLine(line); return; }  /* v1.0.6-DD43-M9N CHANGE 1 */
@@ -1799,9 +1892,104 @@ static uint32_t bandColour(int spd) {
   return t.fg;
 }
 
+/* v1.0.31-DD43-M9N CHANGE 3 — audible tiers. Deliberately NOT bandState: the visual WARN band
+   begins BELOW the limit (limit - warnBelow%, an approach warning) and stays silent — eyes get
+   the early warning, the buzzer only speaks once actually over. Sounds: crossing cfg.limit =
+   chime, upperWarn() = double blip, upperWarn() x 1.05 (dynamic, as on the plan) = escalated.
+   Same rise-at-threshold / fall-BAND_HYST_MPH-below pattern as bandColour(), so sound and
+   colour can never flutter against each other. spd is the same number bandColour() sees — the
+   link value as sent, so the limit is in the displayed unit, exactly as for the colours.
+   buzSpdNow is -1 while the link is stale: stale data never beeps. */
+/* v1.1.4-43-M9N CHANGE 2 — KINKON screen preview. A millis() deadline; 0 = not sounding.
+   Only ever touched from loop(): the touch callback runs inside lv_timer_handler() and
+   audibleTick() is called from loop() too, so this is single-threaded and needs neither
+   volatile nor a critical section. KK_PREVIEW_MS covers SEQ_KINKON's two notes (340 + 340 ms)
+   and lands 20 ms into the 660 ms rest, so the second note finishes cleanly and the rest of
+   the loop is never heard. */
+#define KK_PREVIEW_MS 700u
+static uint32_t kkPreviewUntil = 0;
+
+static int buzSpdNow = -1;
+static uint8_t buzLevelState = 0; /* speed-tier latch, 0..3 — tiers only */
+static uint8_t buzAsked = 0;      /* v1.1.2-43-M9N CHANGE 1 — level last handed to the buzzer */
+static void audibleTick(void) {
+  int spd = buzSpdNow;
+  uint8_t want = 0; /* v1.1.2-43-M9N CHANGE 1 — what the buzzer should be playing this tick */
+
+  if (cfg.audible && spd >= 0) {
+    if (cfg.limit != 0 && cfg.mode != MODE_SPEEDO) {
+      int lim = (int)cfg.limit;
+      int alarm = (int)upperWarn();
+      int esc = (alarm * 21 + 10) / 20; /* alarm x 1.05, nearest */
+      if (esc <= alarm) esc = alarm + 1; /* always a distinct tier, even at tiny limits */
+      uint8_t up = (spd >= esc) ? 3 : (spd >= alarm) ? 2 : (spd >= lim) ? 1 : 0;
+      uint8_t down = (spd >= esc - BAND_HYST_MPH) ? 3 : (spd >= alarm - BAND_HYST_MPH) ? 2 : (spd >= lim - BAND_HYST_MPH) ? 1 : 0;
+      if (up > buzLevelState) buzLevelState = up;
+      else if (down < buzLevelState) buzLevelState = down;
+      want = buzLevelState;
+    } else {
+      buzLevelState = 0; /* tiers do not apply here (no limit, or Speedo): drop the latch */
+    }
+    /* v1.1.2-43-M9N CHANGE 1 — the chime may speak only into silence. Every speed tier outranks it,
+       so it can never delay or mask a real alarm; and it is gated on cfg.audible with everything
+       else, because one master mute with no exceptions is the only kind anyone can reason about.
+       buzLevelState is NOT used to carry it: that variable is the tiers' up/down hysteresis latch
+       and writing a chime level into it would corrupt the latch and could leave a real alarm a
+       tier low. */
+    if (want == 0 && cfg.kinkon && kinkonRinging()) want = BUZ_KINKON;
+  } else {
+    buzLevelState = 0;
+  }
+
+  /* v1.1.4-43-M9N CHANGE 2 — one kin-kon strike, asked for by a tap on the drawing on KINKON.
+     Resolved HERE and not by poking the buzzer from the touch callback, because audibleTick()
+     owns the buzzer exclusively: a direct buzzerSetLevel() either sets buzAsked and is stopped
+     on the very next tick by the guarded stop below, or does not and is never stopped at all,
+     since buzzerUpdate() wraps with modulo and has no end condition — it would loop forever.
+     Placed after the tiers and tested on want, so a real alarm outranks it and cuts it off
+     mid-note, exactly as it outranks the chime itself. Gated on cfg.audible so the master mute
+     keeps having no exceptions. Deliberately NOT gated on spd >= 0 or on cfg.kinkon: a unit on
+     the bench has no link, and the whole point is to audition the sound before deciding whether
+     to switch it on. */
+  if (kkPreviewUntil) {
+    if (!cfg.audible || want) kkPreviewUntil = 0;                            /* muted, or a tier took it */
+    else if ((int32_t)(millis() - kkPreviewUntil) >= 0) kkPreviewUntil = 0;  /* the strike is done */
+    else want = BUZ_KINKON;
+  }
+
+  if (want) { buzAsked = want; buzzerSetLevel(want); return; }
+  /* v1.0.32-DD43-M9N CHANGE 1 — silence only when there is something to silence. This is the normal
+     state (under the limit, link stale, AUDIBLE off), and audibleTick() runs every loop pass, so an
+     unguarded buzzerStop() was an ledcWriteTone(pin, 0) register write about 200 times a second to
+     no effect. buzAsked is the sketch's record of the level last asked for, so anything that
+     silences the buzzer behind its back (confirm_limits_cb on AUDIBLE OFF) leaves it non-zero and
+     the first tick after that still stops and clears it. v1.1.2-43-M9N CHANGE 1 — this record moved
+     out of buzLevelState, which now carries only the tier latch. */
+  if (buzAsked) { buzAsked = 0; buzzerStop(); }
+}
+
 /* v1.0.10-DD43 CHANGE 1 — true while $ASPD lines are arriving. */
 static bool linkOkNow() {
   return linkEverSeen && (millis() - lastLinkMs <= LINK_TIMEOUT_MS);
+}
+
+/* v1.1.2-43-M9N CHANGE 1 — the kin-kon trigger. True for as long as the chime should be sounding.
+
+   The threshold is PHYSICAL — 100.0 km/h, which is 62.14 mph — so it converts for itself from the
+   raw link speed. It must NOT use buzSpdNow: that is the speed as displayed and follows the unit
+   letter the 3.5" sends, so on a standard mph pair the chime would fire at 100 mph.
+
+   Rising at 100.0 and falling at 99.0 is a deliberate 1 km/h gap. Without it, GPS speed hovering
+   either side of exactly 100 would set and clear this several times a second, and because
+   buzzerSetLevel() restarts a pattern on every change you would hear a stutter of clipped "kin"
+   instead of a chime. There is no separate arming step: the flag IS the arming. */
+static bool kinkonRinging(void) {
+  static bool on = false;
+  if (!linkOkNow() || !linkFix) { on = false; return false; } /* no trustworthy speed: silent */
+  float kmh = linkUnitK ? linkMph : linkMph * 1.609344f;
+  if (on) { if (kmh < 99.0f) on = false; }
+  else    { if (kmh >= 100.0f) on = true; }
+  return on;
 }
 
 static void setShown(lv_obj_t *o, bool shown) {
@@ -1969,11 +2157,13 @@ static void themeShowPage(uint8_t p) {
 }
 
 static bool limitsDirty() {
-  return pend.warnBelow != cfg.warnBelow || pend.warnAbove != cfg.warnAbove || pend.showWarn != cfg.showWarn;
+  return pend.warnBelow != cfg.warnBelow || pend.warnAbove != cfg.warnAbove || pend.showWarn != cfg.showWarn || pend.audible != cfg.audible; /* v1.0.31-DD43-M9N CHANGE 2 */
 }
 
+static bool chimeDirty() { return pend.kinkon != cfg.kinkon; } /* v1.1.2-43-M9N CHANGE 1 */
+
 static bool modeDirty() {
-  return pend.mode != cfg.mode || pend.recUnit != cfg.recUnit || pend.recRound != cfg.recRound;
+  return pend.mode != cfg.mode || pend.recUnit != cfg.recUnit || pend.recRound != cfg.recRound || pend.recOnePress != cfg.recOnePress; /* v1.0.31-DD43-M9N CHANGE 1 */
 }
 
 /* v1.0.11-DD43-M9N CHANGE 1 — menu widgets from cfg (tiles) and pend (LIMITS / MODE screens). */
@@ -1985,7 +2175,14 @@ static void refreshOptions() {
     lv_label_set_text_fmt(lblWaVal, "%u%%", (unsigned)pend.warnAbove);
     setToggle(btnShowYes, pend.showWarn);
     setToggle(btnShowNo, !pend.showWarn);
+    setToggle(btnAudOn, pend.audible);   /* v1.0.31-DD43-M9N CHANGE 2 */
+    setToggle(btnAudOff, !pend.audible);
     updateConfirmBtnDirty(btnLimitsConfirm, limitsDirty());
+  }
+  if (scr_chime) { /* v1.1.2-43-M9N CHANGE 1 — only while the hidden screen is built */
+    setToggle(btnKkOn, pend.kinkon);
+    setToggle(btnKkOff, !pend.kinkon);
+    updateConfirmBtnDirty(btnChimeConfirm, chimeDirty());
   }
   if (scr_mode) { /* v1.0.20-DD43-M9N CHANGE 1 — only while this screen is built */
     setToggle(btnModeLimit, pend.mode == MODE_LIMIT);
@@ -1995,9 +2192,14 @@ static void refreshOptions() {
     setToggle(btnRecM, pend.recUnit == REC_UNIT_M);
     setToggle(btnRoundYes, pend.recRound);
     setToggle(btnRoundNo, !pend.recRound);
+    setToggle(btnOneP, pend.recOnePress);  /* v1.0.31-DD43-M9N CHANGE 1 */
+    setToggle(btnTwoP, !pend.recOnePress);
     bool dim = (pend.mode != MODE_RECCE);
     setDim(lblRecUnitTxt, dim, false);
     setDim(btnRecYd, dim, true);
+    setDim(lblClearTxt, dim, false); /* v1.0.31-DD43-M9N CHANGE 1 — CLEAR BTN row follows the Recce dim group */
+    setDim(btnOneP, dim, true);
+    setDim(btnTwoP, dim, true);
     setDim(btnRecM, dim, true);
     setDim(lblRoundTxt, dim, false);
     setDim(btnRoundYes, dim, true);
@@ -2039,7 +2241,7 @@ static void applyTheme() {
   /* v1.0.11-DD43-M9N CHANGE 1 — speed screen + every menu screen (was scr_speed, scr_opt, scr_disp, scr_recunit) */
   lv_obj_set_style_bg_color(scr_speed, lv_color_hex(t.bg), 0);
   lv_obj_set_style_text_color(scr_speed, lv_color_hex(t.fg), 0); /* inherited by plain labels */
-  lv_obj_t *menuScrs[] = { scr_menu, scr_limits, scr_mode, scr_display, scr_theme, scr_font, scr_link, scr_freset, scr_gauge };
+  lv_obj_t *menuScrs[] = { scr_menu, scr_limits, scr_mode, scr_display, scr_theme, scr_font, scr_link, scr_freset, scr_gauge, scr_power, scr_usage, scr_chime }; /* v1.1.0-43-M9N CHANGE 2 / 6 — + scr_power, scr_usage */
   for (lv_obj_t *ms : menuScrs) { /* v1.0.20-DD43-M9N CHANGE 1 — the screens that are built now (was menuScr[] / menuDiv[]) */
     if (!ms) continue;
     lv_obj_set_style_bg_color(ms, lv_color_hex(t.bg), 0);
@@ -2060,6 +2262,8 @@ static void applyTheme() {
   if (fontList) picker_highlight_row(fontList, cfg.font);
   if (frPopPanel) lv_obj_set_style_bg_color(frPopPanel, lv_color_hex(t.bg), 0); /* v1.0.12-DD43-M9N CHANGE 1 — RESET / REBOOT pop-up */
   if (frPopPanel) lv_obj_set_style_border_color(frPopPanel, lv_color_hex(t.fg), 0);
+  if (frPopCancel) styleBtn(frPopCancel, t.btn); /* v1.1.0-43-M9N CHANGE 2 — the pop-up is on lv_layer_top() now, outside every screen themeTree() walks */
+  if (frPopPanel) lv_obj_set_style_text_color(frPopPanel, lv_color_hex(t.fg), 0); /* v1.1.0-43-M9N CHANGE 2 — its labels inherit from the panel now, not from a screen */
   if (lblWbTxt) lv_obj_set_style_text_color(lblWbTxt, lv_color_hex(warnColour()), 0); /* v1.0.7-DD43 CHANGE 2 — was COL_WARN_YELLOW */
   if (lblWaTxt) lv_obj_set_style_text_color(lblWaTxt, lv_color_hex(COL_ALARM_RED), 0);
   lv_obj_set_style_text_color(lblNoSignal, lv_color_hex(t.fg), 0);
@@ -2087,6 +2291,7 @@ static int speedDeadband(float mph) {
 static void ui_update(lv_timer_t *timer) {
   (void)timer;
   bool linkOk = linkOkNow(); /* v1.0.10-DD43 CHANGE 1 — same test, shared helper */
+  if (!linkOk) buzSpdNow = -1; /* v1.0.31-DD43-M9N CHANGE 3 — stale link: the buzzer falls silent */
   if ((int8_t)linkOk != cacheLinkOk) {
     cacheLinkOk = linkOk;
     showReadouts(linkOk); /* v1.0.10-DD43 CHANGE 1 — was the per-widget show / hide (now also the Recce readouts) */
@@ -2112,6 +2317,7 @@ static void ui_update(lv_timer_t *timer) {
       if (gaugeObj) lv_obj_invalidate(gaugeObj); /* v1.0.13-DD43-M9N CHANGE 1 — the gauge scale follows the unit */
     }
 #endif
+    buzSpdNow = spd; /* v1.0.31-DD43-M9N CHANGE 3 — the same value the colour bands get */
     if (spd != cacheSpeed) {
       cacheSpeed = spd;
       lv_label_set_text_fmt(lblSpeed, "%d", spd);
@@ -2224,17 +2430,33 @@ static void step_release_cb(lv_event_t *e) {
 }
 
 /* v1.0.11-DD43-M9N CHANGE 1 — LIMITS / MODE toggles change pend only; CONFIRM applies (was cfg, applied and saved at once). */
+/* v1.0.34-DD43-M9N CHANGE 1 — dispatch on the id handed over as user_data, the idiom step_cb()
+   already uses, instead of comparing lv_event_get_target() against thirteen file-scope widget
+   pointers. Those pointers are nulled by forgetChild() when a screen is freed; a missed one let a
+   block LVGL had reused alias a toggle, so a tap could write a setting the user never touched.
+   That is the fault repaired in v1.0.31 CHANGE 1 and CHANGE 2, and it was a repair of the symptom.
+   The id now travels with the widget, so a stale pointer cannot reach this function at all. The
+   pointers themselves stay — refreshOptions() reads them for styling — but there a stale one is a
+   cosmetic no-op, never a wrong write to NVS.
+   The 3.5" never had this exposure: it gives each control its own callback. */
 static void toggle_cb(lv_event_t *e) {
-  lv_obj_t *btn = (lv_obj_t *)lv_event_get_target(e);
-  if (btn == btnShowYes) pend.showWarn = true;
-  else if (btn == btnShowNo) pend.showWarn = false;
-  else if (btn == btnModeLimit) pend.mode = MODE_LIMIT;
-  else if (btn == btnModeSpeedo) pend.mode = MODE_SPEEDO;
-  else if (btn == btnModeRecce) pend.mode = MODE_RECCE;
-  else if (btn == btnRecYd) pend.recUnit = REC_UNIT_YD;
-  else if (btn == btnRecM) pend.recUnit = REC_UNIT_M;
-  else if (btn == btnRoundYes) pend.recRound = true;
-  else if (btn == btnRoundNo) pend.recRound = false;
+  switch ((TogId)(intptr_t)lv_event_get_user_data(e)) {
+    case TOG_SHOW_YES: pend.showWarn = true; break;
+    case TOG_SHOW_NO: pend.showWarn = false; break;
+    case TOG_MODE_LIMIT: pend.mode = MODE_LIMIT; break;
+    case TOG_MODE_SPEEDO: pend.mode = MODE_SPEEDO; break;
+    case TOG_MODE_RECCE: pend.mode = MODE_RECCE; break;
+    case TOG_REC_YD: pend.recUnit = REC_UNIT_YD; break;
+    case TOG_REC_M: pend.recUnit = REC_UNIT_M; break;
+    case TOG_ROUND_YES: pend.recRound = true; break;
+    case TOG_ROUND_NO: pend.recRound = false; break;
+    case TOG_AUD_ON: pend.audible = true; break;    /* v1.0.31-DD43-M9N CHANGE 2 */
+    case TOG_AUD_OFF: pend.audible = false; break;
+    case TOG_ONE_PRESS: pend.recOnePress = true; break; /* v1.0.31-DD43-M9N CHANGE 1 */
+    case TOG_TWO_PRESS: pend.recOnePress = false; break;
+    case TOG_KK_ON: pend.kinkon = true; break;    /* v1.1.2-43-M9N CHANGE 1 */
+    case TOG_KK_OFF: pend.kinkon = false; break;
+  }
   refreshOptions();
 }
 
@@ -2249,6 +2471,9 @@ static void buildFontScr();
 static void buildLinkScr();
 static void buildFresetScr();
 static void buildGaugeScr();
+static void buildPowerScr(); /* v1.1.0-43-M9N CHANGE 2 */
+static void buildUsageScr(); /* v1.1.0-43-M9N CHANGE 6 */
+static void buildChimeScr(); /* v1.1.2-43-M9N CHANGE 1 */
 
 /* Builder for a screen pointer; NULL for the screens that are never freed. */
 static ScrBuild childBuilder(lv_obj_t **scr) {
@@ -2260,6 +2485,9 @@ static ScrBuild childBuilder(lv_obj_t **scr) {
   if (scr == &scr_link) return buildLinkScr;
   if (scr == &scr_freset) return buildFresetScr;
   if (scr == &scr_gauge) return buildGaugeScr;
+  if (scr == &scr_power) return buildPowerScr; /* v1.1.0-43-M9N CHANGE 2 */
+  if (scr == &scr_usage) return buildUsageScr; /* v1.1.0-43-M9N CHANGE 6 */
+  if (scr == &scr_chime) return buildChimeScr; /* v1.1.2-43-M9N CHANGE 1 */
   return NULL;
 }
 
@@ -2278,9 +2506,15 @@ static bool forgetChild(lv_obj_t *s) {
   if (!s) return false;
   if (s == scr_limits) {
     scr_limits = btnLimitsConfirm = lblWbTxt = lblWbVal = lblWaTxt = lblWaVal = btnShowYes = btnShowNo = NULL;
+    btnAudOn = btnAudOff = NULL; /* v1.0.31-DD43-M9N CHANGE 2 — as every other widget here:
+                                    refreshOptions() guards on scr_limits but reads these for styling.
+                                    v1.0.34-DD43-M9N CHANGE 1 — toggle_cb no longer compares against
+                                    them, so a missed null here is now a cosmetic risk, not a tap
+                                    writing a setting the user never touched. Still null them all. */
   } else if (s == scr_mode) {
     scr_mode = btnModeConfirm = btnModeLimit = btnModeSpeedo = btnModeRecce = NULL;
     lblRecUnitTxt = btnRecYd = btnRecM = lblRoundTxt = btnRoundYes = btnRoundNo = NULL;
+    lblClearTxt = btnOneP = btnTwoP = NULL; /* v1.0.31-DD43-M9N CHANGE 1 */
   } else if (s == scr_display) {
     scr_display = lblBrightPct = lblThemeName = lblFontName = NULL;
   } else if (s == scr_theme) {
@@ -2293,10 +2527,18 @@ static bool forgetChild(lv_obj_t *s) {
     lblLinkSpdUnit = lblLinkBad = lblLinkWired = NULL;
   } else if (s == scr_freset) {
     scr_freset = lblFresetWarning = lblFresetStatus = btnFresetReboot = btnFresetConfirm = NULL;
-    frPopBackdrop = frPopPanel = frPopTitle = frPopMsg = frPopCancel = frPopResetConfirm = frPopRebootConfirm = NULL;
+    /* v1.1.0-43-M9N CHANGE 2 — the frPop* pointers are no longer cleared here: the confirm pop-up
+       is built once on lv_layer_top() (buildConfirmPop()) and outlives every screen. */
   } else if (s == scr_gauge) {
     scr_gauge = btnGaugeConfirm = NULL;
     for (uint8_t i = 0; i < NUM_GAUGES; i++) gaugeTile[i] = NULL;
+  } else if (s == scr_power) { /* v1.1.0-43-M9N CHANGE 2 */
+    scr_power = capPwrSrc = iconPwrSrc = NULL;
+  } else if (s == scr_usage) { /* v1.1.0-43-M9N CHANGE 6 */
+    scr_usage = NULL;
+    for (uint8_t i = 0; i < USAGE_ROWS; i++) lblUsageVal[i] = NULL;
+  } else if (s == scr_chime) { /* v1.1.2-43-M9N CHANGE 1 */
+    scr_chime = btnChimeConfirm = btnKkOn = btnKkOff = NULL;
   } else {
     return false;
   }
@@ -2329,11 +2571,25 @@ static void open_limits_cb(lv_event_t *e) {
   menuGo(&scr_limits);
 }
 
+/* v1.1.2-43-M9N CHANGE 1 — CONFIRM on the hidden SPEED CHIME screen. Returns to LIMITS, where the
+   gesture came from; any uncommitted LIMITS edits are untouched because they live in pend, not in
+   the widgets, and saveSettings() only writes the fields that actually differ from savedCfg. */
+static void confirm_chime_cb(lv_event_t *e) {
+  (void)e;
+  cfg.kinkon = pend.kinkon;
+  kkPreviewUntil = 0; /* v1.1.4-43-M9N CHANGE 2 — else the next tick restarts the strike this stops */
+  if (!cfg.kinkon) buzzerStop(); /* OFF silences at once, as AUDIBLE does */
+  saveSettings();
+  menuGo(&scr_limits);
+}
+
 static void confirm_limits_cb(lv_event_t *e) {
   (void)e;
   cfg.warnBelow = pend.warnBelow;
   cfg.warnAbove = pend.warnAbove;
   cfg.showWarn = pend.showWarn;
+  cfg.audible = pend.audible;                 /* v1.0.31-DD43-M9N CHANGE 2 */
+  if (!cfg.audible) buzzerStop();             /* OFF silences at once, as the spec requires */
   refreshSpeedSettings();
   saveSettings();
   menuGo(&scr_menu); /* v1.0.20-DD43-M9N CHANGE 1 — frees this screen */
@@ -2353,6 +2609,7 @@ static void confirm_mode_cb(lv_event_t *e) {
   cfg.mode = pend.mode;
   cfg.recUnit = pend.recUnit;
   cfg.recRound = pend.recRound;
+  cfg.recOnePress = pend.recOnePress; /* v1.0.31-DD43-M9N CHANGE 1 */
   if (prevMode == MODE_RECCE && cfg.mode != MODE_RECCE) recceToWaiting(); /* v1.0.10-DD43 CHANGE 1 — leaving Recce: back to 0, not counting */
   refreshSpeedSettings();
   if (cfg.mode != prevMode) applySpeedFont(); /* v1.0.5-DD43 CHANGE 1 — digit size / position follow the mode */
@@ -2489,23 +2746,167 @@ static void stopRebootCountdown() {
   }
 }
 
+/* v1.0.37-DD43-M9N CHANGE 2 — the 3.5" v1.1.22-24 restart shield, ported. The panel holds the
+   last image written to it and nothing refreshes it from the MCU, so from the moment
+   ESP.restart() fires until the splash is drawn the user is looking at a frozen screenshot.
+   Filmed on the 3.5" on 2026-12-11: the countdown stopped on "REBOOTING IN 1" and sat there
+   for the whole of boot. The shield makes that frozen frame deliberate instead of stale.
+   Geometry is the only thing that differs from the 3.5": this panel is 272 px tall, not 320,
+   so the three elements sit at y 100 / 148 / 196 rather than 124 / 174 / 226. The crossing is
+   the same 589 px (480 + the loon's 109) in the same 2500 ms, because the panel is the same
+   480 px wide. */
+#define LOON_W 109
+#define LOON_H 37
+#define LOON_TRAVEL_MS 2500u
+static void altRestartShield(const char *sub) {
+  const Theme &t = THEMES[cfg.theme];
+  lv_obj_t *sh = lv_obj_create(lv_layer_top());
+  lv_obj_set_size(sh, LCD_H_RES, LCD_V_RES);
+  lv_obj_set_pos(sh, 0, 0);
+  lv_obj_set_style_bg_color(sh, lv_color_hex(t.bg), 0);
+  lv_obj_set_style_bg_opa(sh, LV_OPA_COVER, 0);
+  lv_obj_set_style_border_width(sh, 0, 0);
+  lv_obj_set_style_radius(sh, 0, 0);
+  lv_obj_set_style_pad_all(sh, 0, 0);
+  lv_obj_clear_flag(sh, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_t *lt = makeLabel(sh, &lv_font_montserrat_32, 20, 100, "RESTARTING");
+  lv_obj_set_size(lt, LCD_H_RES - 40, 40);
+  lv_obj_set_style_text_color(lt, lv_color_hex(t.fg), 0);
+  lv_obj_set_style_text_align(lt, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_t *ls = makeLabel(sh, &lv_font_montserrat_18, 20, 148, sub);
+  lv_obj_set_size(ls, LCD_H_RES - 40, 26);
+  lv_obj_set_style_text_color(ls, lv_color_hex(t.gps), 0);
+  lv_obj_set_style_text_align(ls, LV_TEXT_ALIGN_CENTER, 0);
+  /* The loon crosses once and leaves. It must FINISH before the restart: a loon stopped in
+     mid-flight would read as a hang, worse than the still screen. lv_refr_now(), not lv_anim —
+     this runs inside an LVGL timer callback where re-entering lv_timer_handler() is not safe.
+     x is stepped from millis(), so the crossing takes LOON_TRAVEL_MS whatever the redraw rate.
+     The bitmap is the splash's, already linked; drawn at native size, not the splash's 1.5x. */
+  static const lv_image_dsc_t loon_dsc = {
+    .header = { .cf = LV_COLOR_FORMAT_ARGB8888, .w = LOON_W, .h = LOON_H },
+    .data_size = LOON_W * LOON_H * 4,
+    .data = loon_argb8888,
+  };
+  lv_obj_t *loon = lv_image_create(sh);
+  lv_image_set_src(loon, &loon_dsc);
+  lv_obj_set_pos(loon, -LOON_W, 196);
+  lv_refr_now(NULL);
+  uint32_t t0 = millis(), el, frames = 0;
+  while ((el = millis() - t0) < LOON_TRAVEL_MS) {
+    lv_obj_set_x(loon, (int32_t)(-LOON_W + (int32_t)(((uint64_t)(LCD_H_RES + LOON_W) * el) / LOON_TRAVEL_MS)));
+    lv_refr_now(NULL);
+    frames++;
+  }
+  lv_obj_set_x(loon, LCD_H_RES); /* at rest off the right edge: the restart freezes a clean panel */
+  lv_refr_now(NULL);
+  { uint32_t ms = millis() - t0; /* measured 264.6 fps / 0.9 px per frame on the 3.5" */
+    Serial.printf("[SHIELD] loon %lu frames in %lu ms = %.1f fps, %.1f px/frame\n",
+                  (unsigned long)frames, (unsigned long)ms,
+                  ms ? (float)frames * 1000.0f / (float)ms : 0.0f,
+                  frames ? (float)(LCD_H_RES + LOON_W) / (float)frames : 0.0f);
+    Serial.flush(); }
+}
+
 /* One tick per second; restarts at 0. */
 static void reboot_tick_cb(lv_timer_t *t) {
   (void)t;
   rebootCountdown--;
-  if (rebootCountdown <= 0) {
-    ESP.restart();
+  /* v1.0.37-DD43-M9N CHANGE 2 — the text was written after the restart check, so at zero the
+     restart ran first and "REBOOTING IN 1" was the last thing ever drawn. */
+  if (rebootCountdown > 0) {
+    lv_label_set_text_fmt(frPopMsg, "REBOOTING IN %d", (int)rebootCountdown);
+    return;
   }
-  lv_label_set_text_fmt(frPopMsg, "REBOOTING IN %d", (int)rebootCountdown);
+  altRestartShield("");
+  ESP.restart();
 }
 
 #define POP_RESET 1
 #define POP_REBOOT 2
+#define POP_REPLACE 3 /* v1.1.0-43-M9N CHANGE 6 — REPLACE BATTERY (USAGE screen) */
+static uint8_t frPopMode = 0; /* v1.1.0-43-M9N CHANGE 6 — which question the pop-up is asking; read by confirm_freset_cb() */
+static void usageReplace();   /* v1.1.0-43-M9N CHANGE 6 — defined with the USAGE ledger */
+
+/* v1.1.1-43-M9N CHANGE 2 — days since 1970-01-01 for a YYYYMMDD date (civil-from-days, proleptic
+   Gregorian), as the 3.5" v1.5.0. Both ends are UTC, so the difference is right whatever the zone. */
+static int32_t usageDayNo(uint32_t ymd) {
+  int32_t y = (int32_t)(ymd / 10000u), m = (int32_t)((ymd / 100u) % 100u), d = (int32_t)(ymd % 100u);
+  if (m <= 2) y -= 1;
+  int32_t era = (y >= 0 ? y : y - 399) / 400;
+  int32_t yoe = y - era * 400;
+  int32_t doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+  int32_t doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+  return era * 146097 + doe - 719468;
+}
+static void pop_cancel_cb(lv_event_t *e);
+static void confirm_freset_cb(lv_event_t *e);
+static void pop_reboot_confirm_cb(lv_event_t *e);
+
+/* v1.1.0-43-M9N CHANGE 2 — the confirm pop-up, built once on lv_layer_top() the first time it is
+   asked for. It was a child of scr_freset and was built and freed with that screen. POWER raises
+   it from its F RESET and REBOOT tiles, and USAGE from REPLACE BATTERY, and menuGo() frees the
+   screen it leaves — so a pop-up owned by one screen could not serve the other. On the top layer
+   it shows over whichever screen is up and its pointers never dangle. Geometry and colours are
+   exactly those buildFresetScr() used. */
+static void buildConfirmPop() {
+  if (frPopBackdrop) return;
+  const Theme &t = THEMES[cfg.theme];
+  frPopBackdrop = lv_obj_create(lv_layer_top());
+  lv_obj_set_size(frPopBackdrop, LCD_H_RES, LCD_V_RES);
+  lv_obj_set_pos(frPopBackdrop, 0, 0);
+  lv_obj_set_style_bg_color(frPopBackdrop, lv_color_hex(0x000000), 0);
+  lv_obj_set_style_bg_opa(frPopBackdrop, LV_OPA_50, 0);
+  lv_obj_set_style_border_width(frPopBackdrop, 0, 0);
+  lv_obj_set_style_radius(frPopBackdrop, 0, 0);
+  lv_obj_set_style_pad_all(frPopBackdrop, 0, 0);
+  lv_obj_clear_flag(frPopBackdrop, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_flag(frPopBackdrop, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_flag(frPopBackdrop, LV_OBJ_FLAG_HIDDEN);
+  frPopPanel = lv_obj_create(frPopBackdrop);
+  lv_obj_set_size(frPopPanel, 440, 210);
+  lv_obj_set_pos(frPopPanel, 20, 31);
+  lv_obj_set_style_bg_opa(frPopPanel, LV_OPA_COVER, 0);
+  lv_obj_set_style_bg_color(frPopPanel, lv_color_hex(t.bg), 0);
+  lv_obj_set_style_border_width(frPopPanel, 2, 0);
+  lv_obj_set_style_border_color(frPopPanel, lv_color_hex(t.fg), 0);
+  lv_obj_set_style_radius(frPopPanel, 12, 0);
+  lv_obj_set_style_pad_all(frPopPanel, 0, 0);
+  lv_obj_set_style_text_color(frPopPanel, lv_color_hex(t.fg), 0); /* the labels inherited this from the screen; the top layer has no theme colour */
+  lv_obj_clear_flag(frPopPanel, LV_OBJ_FLAG_SCROLLABLE);
+  frPopTitle = makeLabel(frPopPanel, &lv_font_montserrat_22, 0, 14, "");
+  lv_obj_set_size(frPopTitle, 436, 28);
+  lv_obj_set_style_text_align(frPopTitle, LV_TEXT_ALIGN_CENTER, 0);
+  frPopMsg = makeLabel(frPopPanel, &lv_font_montserrat_18, 0, 56, "");
+  lv_obj_set_size(frPopMsg, 436, 70);
+  lv_obj_set_style_text_align(frPopMsg, LV_TEXT_ALIGN_CENTER, 0);
+  frPopCancel = makeBtn(frPopPanel, 12, 137, 200, 55);
+  makeBtnLabel(frPopCancel, &lv_font_montserrat_24, LV_SYMBOL_CLOSE " CANCEL");
+  lv_obj_add_event_cb(frPopCancel, pop_cancel_cb, LV_EVENT_CLICKED, NULL);
+  styleBtn(frPopCancel, t.btn); /* applyTheme() restyles it by name on a theme change */
+  frPopResetConfirm = makeBtn(frPopPanel, 224, 137, 200, 55);
+  lv_obj_set_style_bg_color(frPopResetConfirm, lv_color_hex(0x8B0000), 0);
+  lv_obj_set_style_bg_color(frPopResetConfirm, lv_color_hex(0x5A0000), LV_STATE_PRESSED);
+  makeBtnLabel(frPopResetConfirm, &lv_font_montserrat_24, LV_SYMBOL_WARNING " CONFIRM");
+  lv_obj_add_event_cb(frPopResetConfirm, confirm_freset_cb, LV_EVENT_CLICKED, NULL);
+  frPopRebootConfirm = makeBtn(frPopPanel, 224, 137, 200, 55);
+  lv_obj_set_style_bg_color(frPopRebootConfirm, lv_color_hex(0xB36B00), 0);
+  lv_obj_set_style_bg_color(frPopRebootConfirm, lv_color_hex(0x8A5200), LV_STATE_PRESSED);
+  makeBtnLabel(frPopRebootConfirm, &lv_font_montserrat_24, LV_SYMBOL_REFRESH " CONFIRM");
+  lv_obj_add_event_cb(frPopRebootConfirm, pop_reboot_confirm_cb, LV_EVENT_CLICKED, NULL);
+}
+
 static void showFresetPopup(uint8_t mode) {
+  buildConfirmPop(); /* v1.1.0-43-M9N CHANGE 2 — idempotent */
+  frPopMode = mode;  /* v1.1.0-43-M9N CHANGE 6 */
   lv_obj_set_style_text_font(frPopMsg, &lv_font_montserrat_18, 0);
   if (mode == POP_RESET) {
     lv_label_set_text(frPopTitle, "F RESET");
     lv_label_set_text(frPopMsg, "All saved data will be erased.\nThis cannot be undone.");
+    lv_obj_clear_flag(frPopResetConfirm, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_flag(frPopRebootConfirm, LV_OBJ_FLAG_HIDDEN);
+  } else if (mode == POP_REPLACE) { /* v1.1.0-43-M9N CHANGE 6 — the red CONFIRM is shared with F RESET */
+    lv_label_set_text(frPopTitle, "REPLACE BATTERY");
+    lv_label_set_text(frPopMsg, "Clears the usage history kept for\nthe old battery. Cannot be undone.");
     lv_obj_clear_flag(frPopResetConfirm, LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_flag(frPopRebootConfirm, LV_OBJ_FLAG_HIDDEN);
   } else {
@@ -2515,7 +2916,7 @@ static void showFresetPopup(uint8_t mode) {
     lv_obj_clear_flag(frPopRebootConfirm, LV_OBJ_FLAG_HIDDEN);
   }
   lv_obj_clear_flag(frPopBackdrop, LV_OBJ_FLAG_HIDDEN);
-  lv_obj_move_to_index(frPopBackdrop, -1);
+  lv_obj_move_to_index(frPopBackdrop, -1); /* v1.1.0-43-M9N CHANGE 2 — last child of lv_layer_top(): above the battery pop-ups built there */
 }
 
 static void hideFresetPopup() {
@@ -2566,6 +2967,13 @@ static void freset_done_cb(lv_timer_t *t) {
 /* Pop-up CONFIRM for F RESET: erase NVS, settings back to defaults, no restart. */
 static void confirm_freset_cb(lv_event_t *e) {
   (void)e;
+  /* v1.1.0-43-M9N CHANGE 6 — the same red CONFIRM answers REPLACE BATTERY. That clears the usage
+     ledger and nothing else: no "dd43" key, no setting. */
+  if (frPopMode == POP_REPLACE) {
+    hideFresetPopup();
+    usageReplace();
+    return;
+  }
   stopRebootCountdown();
   hideFresetPopup();
   prefs.clear();
@@ -2579,7 +2987,7 @@ static void confirm_freset_cb(lv_event_t *e) {
   applySpeedFont();
   refreshSpeedSettings();
   refreshOptions();
-  lv_label_set_text(lblFresetStatus, "RESET COMPLETE");
+  if (lblFresetStatus) lv_label_set_text(lblFresetStatus, "RESET COMPLETE"); /* v1.1.0-43-M9N CHANGE 2 — null when F RESET was raised from POWER: scr_freset is not built */
   lv_timer_create(freset_done_cb, 1000, NULL);
 }
 
@@ -2722,7 +3130,19 @@ static void buildSplashUI() {
 }
 
 /* v1.0.3-DD43-M9N CHANGE 1 — power pill: battery estimate (software power model) / USB mode. */
-#define BAT_CAPACITY_MAH 5000.0f  /* 706090 cell */
+/* v1.0.36-DD43-M9N CHANGE 1 — BAT_CAPACITY_MAH was the cell's nameplate rating, used as if all
+   of it were available. It is not: a LiPo is taken out of service near 3.5 V/cell under load, so
+   about a fifth of the nameplate charge is never drawn. Same correction as v1.1.19-M9N-35 on the
+   3.5", same cell, same three defines; only the BAT_I_* figures differ between the two units.
+   The symbol keeps its name so none of its six call sites change. */
+/* v1.0.39-43-M9N CHANGE 1 — nameplate 4000, was 5000, matching the 3.5" from v1.5.1-35-M9N. Some
+   cells sold as 706090 deliver what a 606090 does, and the model has no sense line to find that
+   out. Usable capacity is therefore 3200 mAh (was 4000), and every figure derived from
+   BAT_CAPACITY_MAH moves with it. */
+#define BAT_CELL_NAMEPLATE_MAH 4000.0f /* 706090 cell, vendor rating. VERIFY against the cell's own
+                                          data sheet: 706090 pouches are commonly sold at 4000. */
+#define BAT_USABLE_FRAC        0.80f   /* stop near 3.5 V/cell under load */
+#define BAT_CAPACITY_MAH       (BAT_CELL_NAMEPLATE_MAH * BAT_USABLE_FRAC) /* 3200 mAh usable; v1.0.39-43-M9N CHANGE 1 — was 4000 */
 #define BAT_I_BASE_MA    100.0f   /* ESP32-S3 + RGB panel, backlight off (estimate) */
 #define BAT_I_BL_MA      180.0f   /* backlight at 100 % (estimate) */
 #define BAT_I_RING_MA    20.0f    /* v1.0.19-DD43-M9N CHANGE 1 — power switch LED ring, lit whenever the unit is on */
@@ -2736,16 +3156,21 @@ static void buildSplashUI() {
 /* v1.0.4-DD43-M9N CHANGE 1 — low-battery backstop. */
 #define BAT_SHUTDOWN_PCT    5.0f     /* shut down at or below this */
 #define BAT_MOVING_MPH      0.5f     /* link speed at or above = moving (shows 1 mph) */
-#define BAT_IDLE_MS         60000u   /* with the link: stationary and untouched this long */
-#define BAT_IDLE_NOLINK_MS  600000u  /* no link: untouched this long */
-#define BAT_WARN_SEC        30u      /* countdown before shutdown */
+/* v1.1.0-43-M9N CHANGE 1 / 4 — BAT_IDLE_MS (60000u), BAT_IDLE_NOLINK_MS (600000u) and BAT_WARN_SEC
+   (30u) removed with what they timed: the idle rule that opened the panel on absence, and the
+   countdown to a shutdown that no longer exists. */
+#define BAT_STILL_MS        300000u  /* v1.1.0-43-M9N CHANGE 3 — link up, fix reported and below BAT_MOVING_MPH this long = confirmed still */
+#define BAT_SAVE_CRIT_MS    15000u   /* v1.1.0-43-M9N CHANGE 5 — NVS save interval at or below BAT_SHUTDOWN_PCT */
 #define BAT_POSTPONE_MS     900000u  /* CANCEL: no shutdown for 15 min */
 #define BAT_BOOT_GUARD_MS   600000u  /* after a backstop restart: none for 10 min */
 static uint32_t batStillSince = 0;      /* v1.0.4-DD43-M9N CHANGE 1 — last time moving, or without the link */
 static bool batHold = false;            /* v1.0.4-DD43-M9N CHANGE 1 — postponed (CANCEL / boot guard) */
 static uint32_t batHoldUntil = 0;
 static bool batWarnActive = false;      /* v1.0.4-DD43-M9N CHANGE 1 — countdown showing */
-static uint32_t batWarnEndMs = 0;
+/* v1.1.0-43-M9N CHANGE 1 — batWarnEndMs removed: nothing expires. */
+static uint8_t batBadgeCache = 0xFF;    /* v1.1.0-43-M9N CHANGE 4 — 0 none, 1 LOW, 2 EMPTY; 0xFF = not drawn yet */
+static bool batPanelArmed = false;      /* v1.1.0-43-M9N CHANGE 4 — batBackstop() arms, batTouchPoll() opens */
+static uint32_t batArmTouchMs = 0;      /* batLastTouchMs when it was armed: a later press differs */
 static bool batBsPopupPending = false;  /* v1.0.4-DD43-M9N CHANGE 1 — open POWER after a backstop restart */
 static lv_obj_t *batWarnBackdrop = nullptr, *batWarnPanel = nullptr, *batWarnTitle = nullptr, *batWarnMsg = nullptr; /* v1.0.4-DD43-M9N CHANGE 1 */
 static float batUsedMah = 0.0f;
@@ -2755,9 +3180,89 @@ static uint32_t batTickMs = 0, batLastSaveMs = 0, batPressMs = 0;
 static bool batPressFired = false;
 static lv_obj_t *batPill = nullptr, *batTxt = nullptr, *batIcon = nullptr;
 static lv_obj_t *batPopBackdrop = nullptr, *batPopPanel = nullptr, *batPopTitle = nullptr, *batPopMsg = nullptr, *batPopMidLbl = nullptr;
-static char batTxtCache[12] = { 0 };
+static char batTxtCache[16] = { 0 }; /* v1.1.0-43-M9N CHANGE 4 — was [12]: "EMPTY\nPLUG IN" is 13 characters */
 static const char *batSymCache = nullptr;
 static uint32_t batBgCache = 0xFFFFFFFFu;
+
+/* ============================================================================
+   v1.1.0-43-M9N CHANGE 6 — USAGE ledger, as the 3.5" v1.5.0 / v1.5.1, less the two date rows.
+   Four counters, each something this unit observes or is told: powered-on time, time in BATTERY
+   mode, CHARGED presses, and the mAh the model has counted in BATTERY mode. No health percentage
+   and no cycle estimate: there is no sense line, so capacity cannot be observed.
+   NOT here: "Tracking since" and "Battery age". The 3.5" takes those from the GPS date; this unit
+   has no receiver and the link ($ASPD / $ADST / $AHDG / $ABTN) carries no date, so there is nothing
+   truthful to show until the link is given one.
+   Own NVS namespace, "usage": F RESET is prefs.clear() on "dd43" and cannot reach it. Saved every
+   USE_SAVE_MS; whole mAh in an integer from the start (3.5" v1.5.1 BUG FIX 3). ============== */
+static Preferences usagePrefs;
+#define USE_SAVE_MS 60000u
+static uint32_t useSince = 0;    /* v1.1.1-43-M9N CHANGE 2 — YYYYMMDD the ledger began, from the link */
+static uint32_t useOnSec = 0;    /* powered-on seconds, WIRED or BATTERY */
+static uint32_t useBatSec = 0;   /* seconds in BATTERY mode */
+static uint32_t useChg = 0;      /* CHARGED presses */
+static uint32_t useMahWhole = 0; /* mAh counted by the model in BATTERY mode */
+static float useMahFrac = 0.0f;  /* the part of a mAh not yet carried; not saved */
+static uint32_t useOnMsAcc = 0, useBatMsAcc = 0, useLastSaveMs = 0;
+static void usageRefresh();      /* defined with buildUsageScr() */
+static void powerRefresh();      /* defined with buildPowerScr() */
+
+static void usageSave() {
+  usagePrefs.putULong("on", useOnSec);
+  usagePrefs.putULong("bat", useBatSec);
+  usagePrefs.putULong("mah", useMahWhole);
+  useLastSaveMs = millis();
+}
+
+static void usageRestore() {
+  usagePrefs.begin("usage", false);
+  useSince = usagePrefs.getULong("since", 0); /* v1.1.1-43-M9N CHANGE 2 */
+  useOnSec = usagePrefs.getULong("on", 0);
+  useBatSec = usagePrefs.getULong("bat", 0);
+  useChg = usagePrefs.getULong("chg", 0);
+  useMahWhole = usagePrefs.getULong("mah", 0);
+  useLastSaveMs = millis();
+}
+
+/* Once a second from batTick_cb(), in both power modes. dMah is 0 on WIRED. */
+static void usageTick(uint32_t now, uint32_t dt, bool onBattery, float dMah) {
+  useOnMsAcc += dt;
+  useOnSec += useOnMsAcc / 1000u;
+  useOnMsAcc %= 1000u;
+  if (onBattery) {
+    useBatMsAcc += dt;
+    useBatSec += useBatMsAcc / 1000u;
+    useBatMsAcc %= 1000u;
+    useMahFrac += dMah;
+    if (useMahFrac >= 1.0f) {
+      uint32_t w = (uint32_t)useMahFrac;
+      useMahWhole += w;
+      useMahFrac -= (float)w;
+    }
+  }
+  /* v1.1.1-43-M9N CHANGE 2 — the ledger's start date, stored once, the first time the link supplies
+     a fresh one. A unit that has never been linked keeps 0 and says so on the screen. */
+  if (useSince == 0 && linkDateFresh()) {
+    useSince = linkDateYmd;
+    usagePrefs.putULong("since", useSince);
+  }
+  if (now - useLastSaveMs >= USE_SAVE_MS) usageSave();
+}
+
+/* REPLACE BATTERY, after its confirm: the ledger starts again. The estimate and the power source
+   are not touched: those are CHARGED and BATTERY / WIRED. */
+static void usageReplace() {
+  useSince = 0; /* v1.1.1-43-M9N CHANGE 2 — re-dated from the link, normally within a second */
+  useOnSec = 0;
+  useBatSec = 0;
+  useChg = 0;
+  useMahWhole = 0;
+  useMahFrac = 0.0f;
+  useOnMsAcc = 0;
+  useBatMsAcc = 0;
+  usagePrefs.clear();
+  useLastSaveMs = millis();
+  usageRefresh();
+}
 
 static float batCurrentMa() {
   return BAT_I_BASE_MA + BAT_I_RING_MA + BAT_I_BL_MA * (float)cfg.bright / 100.0f; /* v1.0.19-DD43-M9N CHANGE 1 — + BAT_I_RING_MA */
@@ -2773,7 +3278,11 @@ static void batSave() {
 
 static void batRestore() {
   batKnown = prefs.getBool("bat_known", false);
-  batUsb = prefs.getBool("bat_usb", false);
+  /* v1.1.0-43-M9N CHANGE 1 — the default is WIRED (was false = BATTERY), as the 3.5" v1.4.0 CHANGE 1.
+     With no stored key the unit has never been told where its power comes from, and BATTERY is the
+     one answer that can be harmfully wrong: it starts an estimate nothing can contradict. A unit
+     that already stored a choice keeps it. */
+  batUsb = prefs.getBool("bat_usb", true);
   batUsedMah = prefs.getFloat("bat_used", 0.0f);
   batOnSec = prefs.getULong("bat_sec", 0);
   if (!(batUsedMah >= 0.0f) || batUsedMah > 2.0f * BAT_CAPACITY_MAH) batUsedMah = 2.0f * BAT_CAPACITY_MAH; /* NaN / corrupt guard: reads empty */
@@ -2794,10 +3303,16 @@ static void batRefresh() {
   if (!batPill || !batTxt || !batIcon) return;
   const char *sym;
   uint32_t bg;
-  char buf[12];
+  char buf[16]; /* v1.1.0-43-M9N CHANGE 4 — was [12] */
+  uint8_t badge = 0; /* v1.1.0-43-M9N CHANGE 4 — 0 none, 1 LOW (<= BAT_SHUTDOWN_PCT), 2 EMPTY (estimate at zero) */
   if (batUsb) {
     sym = LV_SYMBOL_USB;
     bg = BAT_COL_USB;
+    /* v1.1.0-43-M9N CHANGE 2 — the pill keeps "USB" beside the USB glyph, exactly as before. This is
+       the one place the mains state is not called WIRED: the pill is this unit's own design, a
+       word-plus-glyph pair in a coloured pill, and "WIRED" is 66 px in montserrat_18, which does
+       not fit a 94 px pill beside the glyph. The 3.5" shows the glyph alone; that is its readout,
+       not this one. Every control that names the state in words says WIRED. */
     snprintf(buf, sizeof(buf), "USB");
   } else if (!batKnown) {
     sym = LV_SYMBOL_BATTERY_EMPTY;
@@ -2814,7 +3329,14 @@ static void batRefresh() {
         : (pct > BAT_LOW_PCT) ? LV_SYMBOL_BATTERY_1
         : LV_SYMBOL_BATTERY_EMPTY;
     bg = (pct <= BAT_LOW_PCT) ? COL_GPS_NO : BAT_COL_OK;
-    if (hrs >= 2.0f) {
+    if (pct <= BAT_SHUTDOWN_PCT) badge = (rem <= 0.0f) ? 2 : 1; /* v1.1.0-43-M9N CHANGE 4 */
+    if (badge) {
+      /* v1.1.0-43-M9N CHANGE 4 — the badge. The pill is already red from BAT_LOW_PCT down; at
+         BAT_SHUTDOWN_PCT its content changes from the time and glyph to two lines of montserrat_14
+         ("PLUG IN" is 60 px, two lines are 32 px, in a 94 x 40 pill). Steady, and independent of
+         motion, touch and DISMISS. */
+      snprintf(buf, sizeof(buf), badge == 2 ? "EMPTY\nPLUG IN" : "LOW\nPLUG IN");
+    } else if (hrs >= 2.0f) {
       snprintf(buf, sizeof(buf), "%dh", (int)(hrs + 0.5f));
     } else {
       int q = (int)(hrs * 4.0f + 0.5f); /* quarter hours */
@@ -2823,6 +3345,12 @@ static void batRefresh() {
       else if (h > 0) snprintf(buf, sizeof(buf), "%dh", h);
       else snprintf(buf, sizeof(buf), "%dm", m);
     }
+  }
+  if (badge != batBadgeCache) { /* v1.1.0-43-M9N CHANGE 4 — text size and the glyph follow the badge */
+    batBadgeCache = badge;
+    lv_obj_set_style_text_font(batTxt, badge ? &lv_font_montserrat_14 : &lv_font_montserrat_18, 0);
+    if (badge) lv_obj_add_flag(batIcon, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_clear_flag(batIcon, LV_OBJ_FLAG_HIDDEN);
   }
   if (sym != batSymCache) { lv_label_set_text(batIcon, sym); batSymCache = sym; }
   if (bg != batBgCache) { lv_obj_set_style_bg_color(batPill, lv_color_hex(bg), 0); batBgCache = bg; }
@@ -2840,16 +3368,21 @@ static void batTick_cb(lv_timer_t *) {
   uint32_t now = millis();
   uint32_t dt = now - batTickMs;
   batTickMs = now;
-  if (batUsb) { batBackstop(now); batRefresh(); return; } /* v1.0.4-DD43-M9N CHANGE 1 — backstop runs first (hides a countdown) */
-  batUsedMah += batCurrentMa() * (float)dt / 3600000.0f;
+  if (batUsb) { usageTick(now, dt, false, 0.0f); usageRefresh(); /* v1.1.0-43-M9N CHANGE 6 */ batBackstop(now); batRefresh(); return; } /* v1.0.4-DD43-M9N CHANGE 1 — backstop runs first (hides a countdown) */
+  float dMah = batCurrentMa() * (float)dt / 3600000.0f; /* v1.1.0-43-M9N CHANGE 6 — named, so the ledger counts the same figure */
+  batUsedMah += dMah;
+  usageTick(now, dt, true, dMah); /* v1.1.0-43-M9N CHANGE 6 */
   if (batUsedMah > 2.0f * BAT_CAPACITY_MAH) batUsedMah = 2.0f * BAT_CAPACITY_MAH;
   batMsAcc += dt;
   batOnSec += batMsAcc / 1000u;
   batMsAcc %= 1000u;
-  bool low = batKnown && ((BAT_CAPACITY_MAH - batUsedMah) * 100.0f / BAT_CAPACITY_MAH <= BAT_LOW_PCT);
-  if (now - batLastSaveMs >= (low ? BAT_SAVE_LOW_MS : BAT_SAVE_MS)) batSave();
+  float pctNow = (BAT_CAPACITY_MAH - batUsedMah) * 100.0f / BAT_CAPACITY_MAH;
+  bool low = batKnown && (pctNow <= BAT_LOW_PCT);
+  bool crit = batKnown && (pctNow <= BAT_SHUTDOWN_PCT); /* v1.1.0-43-M9N CHANGE 5 — nothing shuts the unit down, so the pack can cut out at any moment here */
+  if (now - batLastSaveMs >= (crit ? BAT_SAVE_CRIT_MS : low ? BAT_SAVE_LOW_MS : BAT_SAVE_MS)) batSave();
   batBackstop(now); /* v1.0.4-DD43-M9N CHANGE 1 */
   batRefresh();
+  usageRefresh(); /* v1.1.0-43-M9N CHANGE 6 — only does anything while the USAGE screen exists */
 }
 
 static void batHidePopup() {
@@ -2864,12 +3397,13 @@ static void batShowPopup() {
   lv_obj_set_style_text_color(batPopTitle, lv_color_hex(t.fg), 0);
   lv_obj_set_style_text_color(batPopMsg, lv_color_hex(t.fg), 0);
   uint32_t mins = batOnSec / 60u;
-  lv_label_set_text_fmt(batPopMsg, batUsb ? "BATTERY: resume the estimate\nCHARGED: full, back on battery\nOn since last reset: %luh %02lum"
-                                          : "CHARGED: set the estimate to full\nUSB: running hardwired\nOn since last reset: %luh %02lum",
+  /* v1.1.0-43-M9N CHANGE 2 — WIRED naming, and CHARGED reads the same in both modes because it now does the same thing in both */
+  lv_label_set_text_fmt(batPopMsg, batUsb ? "BATTERY: resume the estimate\nCHARGED: set the estimate to full\nOn since last reset: %luh %02lum"
+                                          : "CHARGED: set the estimate to full\nWIRED: running on mains\nOn since last reset: %luh %02lum",
                         (unsigned long)(mins / 60u), (unsigned long)(mins % 60u));
-  if (batPopMidLbl) lv_label_set_text(batPopMidLbl, batUsb ? "BATTERY" : "USB");
+  if (batPopMidLbl) lv_label_set_text(batPopMidLbl, batUsb ? "BATTERY" : "WIRED"); /* v1.1.0-43-M9N CHANGE 2 — was "USB" */
   lv_obj_clear_flag(batPopBackdrop, LV_OBJ_FLAG_HIDDEN);
-  lv_obj_move_to_index(batPopBackdrop, -1); /* last child of scr_speed = on top */
+  lv_obj_move_to_index(batPopBackdrop, -1); /* v1.1.0-43-M9N CHANGE 2 — last child of lv_layer_top() (was of scr_speed) */
 }
 
 /* v1.0.4-DD43-M9N CHANGE 1 — low-battery backstop. */
@@ -2878,9 +3412,12 @@ static void batWarnHide() {
   if (batWarnBackdrop) lv_obj_add_flag(batWarnBackdrop, LV_OBJ_FLAG_HIDDEN);
 }
 
+/* v1.1.0-43-M9N CHANGE 1 — static text, was a per-second countdown to batShutdown(). */
 static void batWarnText(uint32_t now) {
-  uint32_t left = (int32_t)(batWarnEndMs - now) > 0 ? (batWarnEndMs - now + 999u) / 1000u : 0u;
-  lv_label_set_text_fmt(batWarnMsg, "Shutting down in %lu s\nCANCEL: 15 more minutes\nUSB: running hardwired", (unsigned long)left);
+  (void)now;
+  bool empty = (BAT_CAPACITY_MAH - batUsedMah) <= 0.0f;
+  lv_label_set_text(batWarnMsg, empty ? "Estimated charge is empty.\nConnect power to this unit.\nWIRED: already on mains."
+                                      : "Estimated charge is low.\nConnect power to this unit.\nWIRED: already on mains.");
 }
 
 static void batWarnShow(uint32_t now) {
@@ -2891,23 +3428,19 @@ static void batWarnShow(uint32_t now) {
   lv_obj_set_style_text_color(batWarnTitle, lv_color_hex(t.fg), 0);
   lv_obj_set_style_text_color(batWarnMsg, lv_color_hex(t.fg), 0);
   batWarnActive = true;
-  batWarnEndMs = now + BAT_WARN_SEC * 1000u;
   batWarnText(now);
   lv_obj_clear_flag(batWarnBackdrop, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_move_to_index(batWarnBackdrop, -1); /* v1.1.0-43-M9N CHANGE 2 — above the other top-layer pop-ups */
 }
 
-/* Save, backlight off (held), deep sleep with no wake source (reset only). */
-static void batShutdown() {
-  batSave();
-  prefs.putBool("bat_bs", true);
-  ledcWrite(LCD_BL_PIN, 0);
-  ledcDetach(LCD_BL_PIN);
-  pinMode(LCD_BL_PIN, OUTPUT);
-  digitalWrite(LCD_BL_PIN, LOW);
-  gpio_hold_en((gpio_num_t)LCD_BL_PIN);
-  esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
-  esp_deep_sleep_start();
-}
+/* v1.1.0-43-M9N CHANGE 1 — batShutdown() removed, as the 3.5" v1.3.0 CHANGE 1. It saved, set the
+   bat_bs breadcrumb, drove LCD_BL_PIN low and pin-held it, then called
+   esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL) and esp_deep_sleep_start() — unwakeable,
+   recoverable only by cycling power, on the strength of an open-loop estimate with no sense line
+   behind it. That is the 2026-12-14 failure on the 3.5", and this unit was still exposed to it.
+   The pack has its own protection PCB and the unit has a power button; a guess must not end a
+   session. The boot-time read of bat_bs and the gpio_hold_dis() in setup() are kept: a unit that
+   went down under the old build still has the flag set and the pin held. */
 
 /* Once a second from batTick_cb(). */
 static void batBackstop(uint32_t now) {
@@ -2915,24 +3448,50 @@ static void batBackstop(uint32_t now) {
     batBsPopupPending = false;
     batShowPopup();
   }
-  bool link = linkOkNow();
-  bool moving = link && ((linkUnitK ? linkMph / 1.609344f : linkMph) >= BAT_MOVING_MPH); /* v1.0.8-DD43-M9N CHANGE 1 — km/h reading back to mph */
-  if (!link || moving) batStillSince = now; /* with the link back, 60 s stationary is needed again */
+  /* v1.1.0-43-M9N CHANGE 3 — "still" has to be reported, not assumed. This unit has no receiver;
+     what it knows about motion is the $ASPD line, which carries the speed and the 3.5"'s fix flag.
+     WAS: moving = link && speed >= BAT_MOVING_MPH, and with no link an untouched screen for
+     BAT_IDLE_NOLINK_MS counted as idle — so a dead link, or a 3.5" with no fix sending 0.0, read
+     as parked. NOW: loc needs the link fresh (linkOkNow(), LINK_TIMEOUT_MS) AND the fix flag set;
+     without both the state is unknown, which is neither moving nor still. confirmedStill is still
+     for BAT_STILL_MS without interruption; moving or unknown restarts the clock. This is the 3.5"
+     rule (v1.4.0 CHANGE 2) with the link's staleness standing in for rally.locValid. */
+  bool loc = linkOkNow() && linkFix;
+  bool moving = loc && ((linkUnitK ? linkMph / 1.609344f : linkMph) >= BAT_MOVING_MPH); /* v1.0.8-DD43-M9N CHANGE 1 — km/h reading back to mph */
+  bool still = loc && !moving;
+  if (!still) batStillSince = now;
+  bool confirmedStill = still && (now - batStillSince >= BAT_STILL_MS);
   if (batHold && (int32_t)(now - batHoldUntil) >= 0) batHold = false;
-  bool armed = !batUsb && batKnown && !batHold &&
-               ((BAT_CAPACITY_MAH - batUsedMah) * 100.0f / BAT_CAPACITY_MAH <= BAT_SHUTDOWN_PCT);
-  if (!armed || moving) {
+  bool warnDue = !batUsb && batKnown && !batHold &&
+                 ((BAT_CAPACITY_MAH - batUsedMah) * 100.0f / BAT_CAPACITY_MAH <= BAT_SHUTDOWN_PCT);
+  if (!warnDue || !still) {
+    batPanelArmed = false;
     if (batWarnActive) batWarnHide();
     return;
   }
-  if (batWarnActive) {
-    if ((int32_t)(now - batWarnEndMs) >= 0) batShutdown();
-    batWarnText(now);
-    return;
-  }
-  bool idle = link ? (now - batStillSince >= BAT_IDLE_MS && now - batLastTouchMs >= BAT_IDLE_MS)
-                   : (now - batLastTouchMs >= BAT_IDLE_NOLINK_MS);
-  if (idle) batWarnShow(now);
+  if (batWarnActive) { batPanelArmed = false; return; }
+  /* v1.1.0-43-M9N CHANGE 4 — the panel opens on a touch, never on absence: armed here, opened by
+     batTouchPoll() after the next press is released. DISMISS holds it off for BAT_POSTPONE_MS
+     through batHold. The badge is not gated by any of this. */
+  if (confirmedStill && !batPanelArmed) batArmTouchMs = batLastTouchMs;
+  batPanelArmed = confirmedStill;
+}
+
+/* v1.1.0-43-M9N CHANGE 4 — from loop(), straight after lv_timer_handler(): touch_read() clears
+   touchDown in the read that reports RELEASED, and LVGL delivers that press's CLICKED inside the
+   same handler call, so the tap has done its work before the panel lands on top. The condition is
+   re-read here because batBackstop() only runs once a second, and it does not open over another
+   pop-up (3.5" v1.5.1 BUG FIX 1, built in from the start). */
+static void batTouchPoll() {
+  if (!batPanelArmed || batWarnActive) return;
+  if (touchDown || batLastTouchMs == batArmTouchMs) return; /* still pressed, or no press since arming */
+  bool due = !batUsb && batKnown && !batHold &&
+             ((BAT_CAPACITY_MAH - batUsedMah) * 100.0f / BAT_CAPACITY_MAH <= BAT_SHUTDOWN_PCT);
+  if (!due) { batPanelArmed = false; return; }
+  if (batPopBackdrop && !lv_obj_has_flag(batPopBackdrop, LV_OBJ_FLAG_HIDDEN)) return;
+  if (frPopBackdrop && !lv_obj_has_flag(frPopBackdrop, LV_OBJ_FLAG_HIDDEN)) return;
+  batPanelArmed = false; /* batBackstop() re-arms on a later tick if it is still due */
+  batWarnShow(millis());
 }
 
 /* Hold the pill for BAT_LONGPRESS_MS to open the pop-up. */
@@ -2972,12 +3531,17 @@ static void batBuildUI() {
   lv_obj_set_style_text_font(batTxt, &lv_font_montserrat_18, 0);
   lv_obj_set_style_text_color(batTxt, lv_color_hex(0xFFFFFF), 0);
   lv_label_set_text(batTxt, "--");
+  /* v1.1.0-43-M9N CHANGE 2 — the cache starts equal to what the label shows (it started empty), so
+     the first batRefresh() always writes whatever the state calls for. */
+  strncpy(batTxtCache, "--", sizeof(batTxtCache) - 1);
+  lv_obj_set_style_text_align(batTxt, LV_TEXT_ALIGN_CENTER, 0);   /* v1.1.0-43-M9N CHANGE 4 — the badge is two lines */
+  lv_obj_set_style_text_line_space(batTxt, 0, 0);                 /* v1.1.0-43-M9N CHANGE 4 */
   batIcon = lv_label_create(batPill);
   lv_obj_set_style_text_font(batIcon, &lv_font_montserrat_18, 0);
   lv_obj_set_style_text_color(batIcon, lv_color_hex(0xFFFFFF), 0);
   lv_label_set_text(batIcon, LV_SYMBOL_BATTERY_EMPTY);
 
-  batPopBackdrop = lv_obj_create(scr_speed);
+  batPopBackdrop = lv_obj_create(lv_layer_top()); /* v1.1.0-43-M9N CHANGE 2 — was scr_speed: POWER's CHARGED tile opens this pop-up, and on scr_speed it could only appear there */
   lv_obj_set_size(batPopBackdrop, LCD_H_RES, LCD_V_RES);
   lv_obj_set_pos(batPopBackdrop, 0, 0);
   lv_obj_set_style_bg_color(batPopBackdrop, lv_color_hex(0x000000), 0);
@@ -3017,13 +3581,14 @@ static void batBuildUI() {
   lv_obj_add_event_cb(bCancel, [](lv_event_t *) { batHidePopup(); }, LV_EVENT_CLICKED, NULL);
 
   lv_obj_t *bMid = makeBtn(batPopPanel, 150, 132, 136, 55);
-  batPopMidLbl = makeBtnLabel(bMid, &lv_font_montserrat_22, "USB");
+  batPopMidLbl = makeBtnLabel(bMid, &lv_font_montserrat_22, "WIRED"); /* v1.1.0-43-M9N CHANGE 2 — was "USB"; batShowPopup() sets the real one */
   lv_obj_add_event_cb(bMid, [](lv_event_t *) {
     batUsb = !batUsb;          /* USB <-> BATTERY; the estimate resumes where it stopped */
     batTickMs = millis();
     batSave();
     batHidePopup();
     batRefresh();
+    if (scr_power) powerRefresh(); /* v1.1.0-43-M9N CHANGE 2 — POWER can be underneath (its CHARGED tile opens this pop-up) */
   }, LV_EVENT_CLICKED, NULL);
 
   lv_obj_t *bCharged = makeBtn(batPopPanel, 292, 132, 136, 55);
@@ -3033,7 +3598,11 @@ static void batBuildUI() {
     batOnSec = 0;
     batMsAcc = 0;
     batKnown = true;
-    batUsb = false;
+    /* v1.1.0-43-M9N CHANGE 2 — batUsb is no longer set false here, as the 3.5" v1.3.4 BUG FIX 1:
+       CHARGED says the pack is full, WIRED / BATTERY says where power comes from, and folding the
+       second into the first switched a wired unit to BATTERY and started it counting down on mains. */
+    useChg++; /* v1.1.0-43-M9N CHANGE 6 — USAGE: one charge, written now */
+    usagePrefs.putULong("chg", useChg);
     batTickMs = millis();
     batSave();
     batHidePopup();
@@ -3077,21 +3646,22 @@ static void batBuildUI() {
   lv_obj_set_style_text_align(batWarnMsg, LV_TEXT_ALIGN_CENTER, 0);
 
   lv_obj_t *bWarnCancel = makeBtn(batWarnPanel, 8, 132, 200, 55);
-  makeBtnLabel(bWarnCancel, &lv_font_montserrat_22, "CANCEL");
+  makeBtnLabel(bWarnCancel, &lv_font_montserrat_22, "DISMISS"); /* v1.1.0-43-M9N CHANGE 1 — was "CANCEL", which cancelled a shutdown that no longer happens */
   lv_obj_add_event_cb(bWarnCancel, [](lv_event_t *) {
-    batHold = true;            /* no shutdown for BAT_POSTPONE_MS */
+    batHold = true;            /* v1.1.0-43-M9N CHANGE 1 — no warning for BAT_POSTPONE_MS (was: no shutdown) */
     batHoldUntil = millis() + BAT_POSTPONE_MS;
     batWarnHide();
   }, LV_EVENT_CLICKED, NULL);
 
   lv_obj_t *bWarnUsb = makeBtn(batWarnPanel, 228, 132, 200, 55);
-  makeBtnLabel(bWarnUsb, &lv_font_montserrat_22, "USB");
+  makeBtnLabel(bWarnUsb, &lv_font_montserrat_22, "WIRED"); /* v1.1.0-43-M9N CHANGE 2 — was "USB" */
   lv_obj_add_event_cb(bWarnUsb, [](lv_event_t *) {
     batUsb = true;             /* USB mode, as the POWER pop-up's USB button */
     batTickMs = millis();
     batSave();
     batWarnHide();
     batRefresh();
+    if (scr_power) powerRefresh(); /* v1.1.0-43-M9N CHANGE 2 */
   }, LV_EVENT_CLICKED, NULL);
 
   batRefresh();
@@ -3305,10 +3875,11 @@ static void makePmRow(lv_obj_t *scr, int32_t y, const char *txt, StepId dn, Step
 }
 
 /* Choice button (YES / NO, mode, unit); colours from setToggle(). */
-static lv_obj_t *makeToggle(lv_obj_t *scr, int32_t x, int32_t y, int32_t w, int32_t h, const char *txt) {
+static lv_obj_t *makeToggle(lv_obj_t *scr, int32_t x, int32_t y, int32_t w, int32_t h, const char *txt,
+                            TogId id) { /* v1.0.34-DD43-M9N CHANGE 1 — + id; no default argument, as makeStepBtn */
   lv_obj_t *b = makeBtn(scr, x, y, w, h);
   makeBtnLabel(b, &lv_font_montserrat_22, txt);
-  lv_obj_add_event_cb(b, toggle_cb, LV_EVENT_CLICKED, NULL);
+  lv_obj_add_event_cb(b, toggle_cb, LV_EVENT_CLICKED, (void *)id);
   return b;
 }
 
@@ -3362,34 +3933,135 @@ static lv_obj_t *makePager(lv_obj_t *scr, lv_event_cb_t prevCb, lv_event_cb_t ne
 /* ---- v1.0.20-DD43-M9N CHANGE 1 — one builder per on-demand menu screen, run by childReady()
    when the screen is opened (all of this was inside buildOptionsUI() and
    ran once at start-up) ---- */
+/* v1.1.2-43-M9N CHANGE 1 — SPEED CHIME, the only hidden screen in the firmware. It is deliberately
+   NOT in the menu tree and no tile reaches it: the single way in is an 8.6 s hold on the AUDIBLE
+   ALARM label on LIMITS, and BACK returns there. The setting it writes survives a power cycle like
+   any other, but the door stays shut — F RESET restores CFG_DEFAULTS and closes it again. */
+/* v1.1.4-43-M9N CHANGE 2 — tap the drawing on KINKON to hear one strike. Sets a request only;
+   audibleTick() decides whether it is allowed to sound and when it ends. */
+static void kkPreview_cb(lv_event_t *e) {
+  (void)e;
+  if (!cfg.audible) return;   /* master mute, no exceptions */
+  if (kkPreviewUntil) return; /* already sounding: a further tap is ignored, never a clipped restart */
+  uint32_t until = millis() + KK_PREVIEW_MS;
+  kkPreviewUntil = until ? until : 1u; /* 0 is the "not sounding" sentinel */
+}
+
+static void buildChimeScr() {
+  /* v1.1.3-43-M9N CHANGE 1 — was "SPEED CHIME". menuScreen() sets the title in
+     montserrat_22 at x 15 and the CONFIRM button starts at x 135, so a title has 120 px.
+     "SPEED CHIME" measures 159.50 px and was drawn under the button, reading "SPEED CH"
+     (116.94 px) on the unit. "KINKON" is 92.69 px, fits with 27 px to spare, and matches
+     the キンコン set into the artwork. */
+  scr_chime = menuScreen("KINKON", confirm_chime_cb, &btnChimeConfirm, &scr_limits);
+  static const lv_image_dsc_t kk_dsc = {
+    .header = {
+      .cf = LV_COLOR_FORMAT_RGB565,
+      .w = KINKON_ART_W,
+      .h = KINKON_ART_H,
+    },
+    .data_size = KINKON_ART_W * KINKON_ART_H * 2,
+    .data = kinkon_art_rgb565,
+  };
+  lv_obj_t *img = lv_image_create(scr_chime);
+  lv_image_set_src(img, &kk_dsc);
+  lv_obj_set_pos(img, 6, 68);
+  lv_obj_add_flag(img, LV_OBJ_FLAG_CLICKABLE); /* v1.1.4-43-M9N CHANGE 2 — the drawing previews the chime */
+  lv_obj_add_event_cb(img, kkPreview_cb, LV_EVENT_CLICKED, NULL);
+  makeLabel(scr_chime, &lv_font_montserrat_18, 258, 76, "CHIME AT");
+  /* v1.1.4-43-M9N CHANGE 1 — both figures in montserrat_22. They were montserrat_24 and
+     montserrat_18, which read as a value and a footnote rather than as two units of the same
+     thing. The column runs from x 258 to the right edge of the OFF toggle at x 468, so 210 px:
+     at montserrat_24 the pair needs 217.44 px with a 12 px gap and does not fit, and stacking
+     them at that size would run into the toggles at y 136. montserrat_22 needs 200.38 px and
+     fits, and it is already compiled in (LV_FONT_MONTSERRAT_22 = 1, used for menu titles), so
+     it costs no flash — montserrat_20 would have fitted too but is disabled and would have
+     pulled a whole font in for one label. Same font means one baseline, so both sit at y 98:
+     "100 km/h" is 103.00 px and ends at x 361.00, "62 mph" is 85.38 px from x 375 and ends at
+     x 460.38, inside the toggle edge. 62 mph is 99.78 km/h; the trip point is 100 km/h exactly
+     and kinkonRinging() is unchanged. */
+  makeLabel(scr_chime, &lv_font_montserrat_22, 258, 98, "100 km/h");
+  makeLabel(scr_chime, &lv_font_montserrat_22, 375, 98, "62 mph");
+  btnKkOn = makeToggle(scr_chime, 258, 136, 102, 42, "ON", TOG_KK_ON);
+  btnKkOff = makeToggle(scr_chime, 366, 136, 102, 42, "OFF", TOG_KK_OFF);
+  /* v1.1.3-43-M9N CHANGE 3 — was "2515 / 2270 Hz". The two tone frequencies live in
+     SEQ_KINKON[] in buzzer.cpp; the screen now labels the number on the line below it.
+     Those two figures are the MEASURED ones and no longer what plays: v1.1.4-43-M9N CHANGE 3
+     transposed the chime up a fourth. Another reason the screen is better off not quoting them. */
+  makeLabel(scr_chime, &lv_font_montserrat_18, 258, 196, "PART NUMBER");
+  makeLabel(scr_chime, &lv_font_montserrat_18, 258, 220, "86640-12070");
+}
+
+/* v1.1.2-43-M9N CHANGE 1 — the hidden door. LV_EVENT_LONG_PRESSED is no use here: its time is a
+   global indev setting shared with every other widget, and 8600 ms is far outside it. So time the
+   press stream directly. LV_EVENT_PRESSING arrives repeatedly while the finger is down.
+   8600 ms = 8.6 s = 86, which is the whole joke.
+   Nothing is shown during the hold — no highlight, no progress. Nine seconds of apparently doing
+   nothing is what makes this an easter egg rather than a menu item, and the screen opening is the
+   reward. eggFired makes it strictly one open per press. */
+static uint32_t eggDownMs = 0;
+static bool eggFired = false;
+
+static void egg_hold_cb(lv_event_t *e) {
+  lv_event_code_t c = lv_event_get_code(e);
+  if (c == LV_EVENT_PRESSED) { eggDownMs = millis(); eggFired = false; }
+  else if (c == LV_EVENT_PRESSING) {
+    if (!eggFired && eggDownMs && (uint32_t)(millis() - eggDownMs) >= 8600u) {
+      eggFired = true;
+      eggDownMs = 0;
+      pend.kinkon = cfg.kinkon; /* seed the toggle from what is actually stored */
+      menuGo(&scr_chime);
+    }
+  } else if (c == LV_EVENT_RELEASED || c == LV_EVENT_PRESS_LOST) {
+    eggDownMs = 0;
+  }
+}
+
 static void buildLimitsScr() {
   /* ---- LIMITS ---- */
   scr_limits = menuScreen("LIMITS", confirm_limits_cb, &btnLimitsConfirm, &scr_menu);
   makePmRow(scr_limits, 72, "WARN BELOW", STEP_WB_DN, STEP_WB_UP, &lblWbTxt, &lblWbVal);
   makePmRow(scr_limits, 122, "WARN ABOVE", STEP_WA_DN, STEP_WA_UP, &lblWaTxt, &lblWaVal);
   makeLabel(scr_limits, &lv_font_montserrat_22, 15, 181, "SHOW LIMITS");
-  btnShowYes = makeToggle(scr_limits, 262, 172, 102, 42, "YES");
-  btnShowNo = makeToggle(scr_limits, 370, 172, 102, 42, "NO");
+  btnShowYes = makeToggle(scr_limits, 262, 172, 102, 42, "YES", TOG_SHOW_YES);
+  btnShowNo = makeToggle(scr_limits, 370, 172, 102, 42, "NO", TOG_SHOW_NO);
+  lv_obj_t *lblAud = makeLabel(scr_limits, &lv_font_montserrat_22, 15, 231, "AUDIBLE ALARM"); /* v1.0.38-43-M9N CHANGE 1 — label text only, was "AUDIBLE" */
+  /* v1.1.2-43-M9N CHANGE 1 — and, since v1.1.2, the hidden door. This label had no handler and is
+     not otherwise clickable, so nothing competes for the gesture and no existing behaviour moves.
+     The hit area is sized to the words only: any larger and a stray thumb finds it by accident. */
+  lv_obj_set_size(lblAud, 196, 34);
+  lv_obj_add_flag(lblAud, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_event_cb(lblAud, egg_hold_cb, LV_EVENT_ALL, NULL);
+  btnAudOn = makeToggle(scr_limits, 262, 222, 102, 42, "ON", TOG_AUD_ON);
+  btnAudOff = makeToggle(scr_limits, 370, 222, 102, 42, "OFF", TOG_AUD_OFF);
 }
 
 static void buildModeScr() {
   /* ---- MODE ---- */
   scr_mode = menuScreen("MODE", confirm_mode_cb, &btnModeConfirm, &scr_menu);
-  btnModeLimit = makeToggle(scr_mode, 15, 72, 146, 46, "LIMIT");
-  btnModeSpeedo = makeToggle(scr_mode, 167, 72, 146, 46, "SPEEDO");
-  btnModeRecce = makeToggle(scr_mode, 319, 72, 146, 46, "RECCE");
+  btnModeLimit = makeToggle(scr_mode, 15, 72, 146, 46, "LIMIT", TOG_MODE_LIMIT);
+  btnModeSpeedo = makeToggle(scr_mode, 167, 72, 146, 46, "SPEEDO", TOG_MODE_SPEEDO);
+  btnModeRecce = makeToggle(scr_mode, 319, 72, 146, 46, "RECCE", TOG_MODE_RECCE);
   lblRecUnitTxt = makeLabel(scr_mode, &lv_font_montserrat_22, 15, 139, "RECCE UNIT");
-  btnRecYd = makeToggle(scr_mode, 221, 130, 119, 42, "YARDS");
-  btnRecM = makeToggle(scr_mode, 346, 130, 119, 42, "METERS");
+  btnRecYd = makeToggle(scr_mode, 221, 130, 119, 42, "YARDS", TOG_REC_YD);
+  btnRecM = makeToggle(scr_mode, 346, 130, 119, 42, "METERS", TOG_REC_M);
   lblRoundTxt = makeLabel(scr_mode, &lv_font_montserrat_22, 15, 189, "ROUND TO 10");
-  btnRoundYes = makeToggle(scr_mode, 221, 180, 119, 42, "YES");
-  btnRoundNo = makeToggle(scr_mode, 346, 180, 119, 42, "NO");
+  btnRoundYes = makeToggle(scr_mode, 221, 180, 119, 42, "YES", TOG_ROUND_YES);
+  btnRoundNo = makeToggle(scr_mode, 346, 180, 119, 42, "NO", TOG_ROUND_NO);
+  lblClearTxt = makeLabel(scr_mode, &lv_font_montserrat_22, 15, 235, "CLEAR BTN"); /* v1.0.31-DD43-M9N CHANGE 1 */
+  btnOneP = makeToggle(scr_mode, 221, 226, 119, 42, "1-PRESS", TOG_ONE_PRESS);
+  btnTwoP = makeToggle(scr_mode, 346, 226, 119, 42, "2-PRESS", TOG_TWO_PRESS);
 }
 
 static void buildDisplayScr() {
-  const int32_t TW = 132, HGAP = 12;
-  const int32_t X0 = 30, X1 = X0 + TW + HGAP, X2 = X1 + TW + HGAP;
-  /* ---- DISPLAY: BRIGHT | THEME | FONT (3.5" scr_display) ---- */
+  /* v1.0.33-DD43-M9N CHANGE 2 — four tiles in ONE row at 102 px: 4*102 + 3*10 = 438 -> 21 px
+     margins, the same tile geometry already shipping on the 3.5" logger MENU. A second row of
+     107 px tiles would start at y = 187 and end at y = 294 on a 272 px panel, so GAUGE could not
+     go underneath; one row of four is the only arrangement that fits. Touch target 102 x 107 px
+     is about 20.2 x 21.2 mm here (0.198 mm/px), i.e. taller than every 92 px MENU tile. */
+  const int32_t TW = 102, HGAP = 10;
+  const int32_t X0 = 21, X1 = X0 + TW + HGAP, X2 = X1 + TW + HGAP, X3 = X2 + TW + HGAP;
+  /* ---- DISPLAY: BRIGHT | THEME | FONT | GAUGE ---- */
   scr_display = menuScreen("DISPLAY", NULL, NULL, &scr_menu);
   lv_obj_t *tileBright = makeTile(scr_display, X0, 68, TW, 107, NULL, true);
   lv_obj_add_event_cb(tileBright, bright_cb, LV_EVENT_SHORT_CLICKED, NULL);
@@ -3409,6 +4081,13 @@ static void buildDisplayScr() {
   tileLabel(tileFont, &fa_font_48, FA_FONT_SYMBOL);
   tileLabel(tileFont, &lv_font_montserrat_16, "FONT");
   lblFontName = tileLabel(tileFont, &lv_font_montserrat_16, "");
+  /* v1.0.33-DD43-M9N CHANGE 2 — GAUGE was a MENU tile (v1.0.13 CHANGE 1). It selects a display
+     face, so it belongs with the other display settings; the 3.5" already keeps LAYOUT here.
+     Carried over verbatim: same icon, same caption, same open_gauge_cb. No value label is added
+     (BRIGHT, THEME and FONT each show one) — that would be new behaviour, not a move. */
+  lv_obj_t *tileGauge = makeTile(scr_display, X3, 68, TW, 107, open_gauge_cb, true);
+  tileLabel(tileGauge, &fa_tachometer_48, FA_TACHOMETER_SYMBOL);
+  tileLabel(tileGauge, &lv_font_montserrat_16, "GAUGE");
 }
 
 static void buildThemeScr() {
@@ -3504,51 +4183,19 @@ static void buildFresetScr() {
   lv_obj_set_style_bg_color(btnFresetConfirm, lv_color_hex(0x5A0000), LV_STATE_PRESSED);
   makeBtnLabel(btnFresetConfirm, &lv_font_montserrat_24, LV_SYMBOL_WARNING " F RESET");
   lv_obj_add_event_cb(btnFresetConfirm, ask_freset_cb, LV_EVENT_CLICKED, NULL);
-  /* Confirmation pop-up: created last so it is on top; hidden until F RESET
-     or REBOOT is tapped. The backdrop covers the screen and takes every tap
-     behind the panel. */
-  frPopBackdrop = lv_obj_create(scr_freset);
-  lv_obj_set_size(frPopBackdrop, LCD_H_RES, LCD_V_RES);
-  lv_obj_set_pos(frPopBackdrop, 0, 0);
-  lv_obj_set_style_bg_color(frPopBackdrop, lv_color_hex(0x000000), 0);
-  lv_obj_set_style_bg_opa(frPopBackdrop, LV_OPA_50, 0);
-  lv_obj_set_style_border_width(frPopBackdrop, 0, 0);
-  lv_obj_set_style_radius(frPopBackdrop, 0, 0);
-  lv_obj_set_style_pad_all(frPopBackdrop, 0, 0);
-  lv_obj_clear_flag(frPopBackdrop, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_add_flag(frPopBackdrop, LV_OBJ_FLAG_CLICKABLE);
-  lv_obj_add_flag(frPopBackdrop, LV_OBJ_FLAG_HIDDEN);
-  frPopPanel = lv_obj_create(frPopBackdrop);
-  lv_obj_set_size(frPopPanel, 440, 210);
-  lv_obj_set_pos(frPopPanel, 20, 31);
-  lv_obj_set_style_bg_opa(frPopPanel, LV_OPA_COVER, 0);
-  lv_obj_set_style_border_width(frPopPanel, 2, 0);
-  lv_obj_set_style_radius(frPopPanel, 12, 0);
-  lv_obj_set_style_pad_all(frPopPanel, 0, 0);
-  lv_obj_clear_flag(frPopPanel, LV_OBJ_FLAG_SCROLLABLE);
-  frPopTitle = makeLabel(frPopPanel, &lv_font_montserrat_22, 0, 14, "");
-  lv_obj_set_size(frPopTitle, 436, 28);
-  lv_obj_set_style_text_align(frPopTitle, LV_TEXT_ALIGN_CENTER, 0);
-  frPopMsg = makeLabel(frPopPanel, &lv_font_montserrat_18, 0, 56, "");
-  lv_obj_set_size(frPopMsg, 436, 70);
-  lv_obj_set_style_text_align(frPopMsg, LV_TEXT_ALIGN_CENTER, 0);
-  frPopCancel = makeBtn(frPopPanel, 12, 137, 200, 55);
-  makeBtnLabel(frPopCancel, &lv_font_montserrat_24, LV_SYMBOL_CLOSE " CANCEL");
-  lv_obj_add_event_cb(frPopCancel, pop_cancel_cb, LV_EVENT_CLICKED, NULL);
-  menuRegBtn(frPopCancel);
-  frPopResetConfirm = makeBtn(frPopPanel, 224, 137, 200, 55);
-  lv_obj_set_style_bg_color(frPopResetConfirm, lv_color_hex(0x8B0000), 0);
-  lv_obj_set_style_bg_color(frPopResetConfirm, lv_color_hex(0x5A0000), LV_STATE_PRESSED);
-  makeBtnLabel(frPopResetConfirm, &lv_font_montserrat_24, LV_SYMBOL_WARNING " CONFIRM");
-  lv_obj_add_event_cb(frPopResetConfirm, confirm_freset_cb, LV_EVENT_CLICKED, NULL);
-  frPopRebootConfirm = makeBtn(frPopPanel, 224, 137, 200, 55);
-  makeBtnLabel(frPopRebootConfirm, &lv_font_montserrat_24, LV_SYMBOL_REFRESH " CONFIRM");
-  lv_obj_add_event_cb(frPopRebootConfirm, pop_reboot_confirm_cb, LV_EVENT_CLICKED, NULL);
-  menuRegBtn(frPopRebootConfirm);
+  /* v1.1.0-43-M9N CHANGE 2 — the confirm pop-up this function used to create here (backdrop, panel,
+     title, message, CANCEL and the two CONFIRMs) is now buildConfirmPop(), on lv_layer_top(). The
+     amber REBOOT confirm and the dark red F RESET confirm keep their colours there, and neither is
+     flagged MENU_FLAG_BTN, for the reason v1.0.37-DD43-M9N CHANGE 1 gave. This screen is no longer
+     reachable from MENU (its tile opens POWER); the builder is kept so nothing that names it breaks. */
+  buildConfirmPop();
 }
 
 static void buildGaugeScr() {
-  scr_gauge = menuScreen("GAUGE", confirm_gauge_cb, &btnGaugeConfirm, &scr_menu);
+  /* v1.0.33-DD43-M9N CHANGE 2 — BACK returns to DISPLAY, which is where GAUGE is opened from
+     now; the same idiom THEME and FONT already use. scr_display may have been freed by menuGo()
+     on the way in, and nav_cb -> menuGo() -> childReady() rebuilds it on demand. */
+  scr_gauge = menuScreen("GAUGE", confirm_gauge_cb, &btnGaugeConfirm, &scr_display);
   for (uint8_t i = 0; i < NUM_GAUGES; i++) {
     lv_obj_t *t = makeTile(scr_gauge, 12 + (i % 3) * 156, 68 + (i / 3) * 102, 144, 96, NULL, true);
     lv_obj_add_event_cb(t, gauge_tile_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)i);
@@ -3565,11 +4212,142 @@ static void buildGaugeScr() {
   }
 }
 
-/* v1.0.20-DD43-M9N CHANGE 1 — builds MENU only (with its six tiles); the other screens are built by the build*Scr() functions above */
+/* ============================================================================
+   v1.1.0-43-M9N CHANGE 2 — POWER (MENU > PWR/RST), as the 3.5" v1.3.0 / v1.3.2. Five tiles on the
+   MENU's own grid, because this panel is 272 px tall and a second row of the 3.5"'s 107 px tiles
+   would end at y 294: three across at 132 x 92 (x 30 / 174 / 318, y 68) — source, CHARGED, USAGE —
+   and two centred beneath (x 102 / 246, y 170) — F RESET and REBOOT. The source tile writes the
+   same batUsb flag the pill's pop-up writes. There is no SHUT DOWN: the unit has a power button. */
+static void powerRefresh() {
+  if (!scr_power || !capPwrSrc) return;
+  lv_label_set_text(capPwrSrc, batUsb ? "WIRED" : "BATTERY");
+  if (iconPwrSrc) lv_label_set_text(iconPwrSrc, batUsb ? LV_SYMBOL_USB : LV_SYMBOL_BATTERY_2);
+}
+
+static void pwrSrc_cb(lv_event_t *e) {
+  (void)e;
+  batUsb = !batUsb;
+  batTickMs = millis();
+  batSave();
+  if (batWarnActive) batWarnHide(); /* switching to WIRED answers the warning */
+  batRefresh();
+  powerRefresh();
+}
+
+static void pwrCharged_cb(lv_event_t *e) {
+  (void)e;
+  batShowPopup();
+}
+
+static void buildPowerScr() {
+  const int32_t TW = 132, TH = 92, HGAP = 12;
+  const int32_t X0 = 30, X1 = X0 + TW + HGAP, X2 = X1 + TW + HGAP;
+  const int32_t R2X0 = (480 - (2 * TW + HGAP)) / 2, R2X1 = R2X0 + TW + HGAP;
+  scr_power = menuScreen("POWER", NULL, NULL, &scr_menu);
+  lv_obj_t *tSrc = makeTile(scr_power, X0, 68, TW, TH, pwrSrc_cb, true);
+  iconPwrSrc = tileLabel(tSrc, &lv_font_montserrat_48, LV_SYMBOL_USB);
+  capPwrSrc = tileLabel(tSrc, &lv_font_montserrat_16, "");
+  lv_obj_t *tChg = makeTile(scr_power, X1, 68, TW, TH, pwrCharged_cb, true);
+  tileLabel(tChg, &lv_font_montserrat_48, LV_SYMBOL_BATTERY_FULL);
+  tileLabel(tChg, &lv_font_montserrat_16, "CHARGED");
+  lv_obj_t *tUse = makeTile(scr_power, X2, 68, TW, TH, NULL, true);
+  lv_obj_add_event_cb(tUse, nav_cb, LV_EVENT_CLICKED, &scr_usage);
+  tileLabel(tUse, &lv_font_montserrat_48, LV_SYMBOL_LIST);
+  tileLabel(tUse, &lv_font_montserrat_16, "USAGE");
+  /* F RESET and REBOOT keep the colours of their own CONFIRM buttons, and are not themed. Each
+     raises its confirm directly (showFresetPopup() builds the pop-up on first use). */
+  lv_obj_t *tFr = makeTile(scr_power, R2X0, 170, TW, TH, ask_freset_cb, false);
+  lv_obj_set_style_bg_color(tFr, lv_color_hex(0x8B0000), 0);
+  lv_obj_set_style_bg_color(tFr, lv_color_hex(0x5A0000), LV_STATE_PRESSED);
+  tileLabel(tFr, &lv_font_montserrat_48, LV_SYMBOL_WARNING);
+  tileLabel(tFr, &lv_font_montserrat_16, "F RESET");
+  lv_obj_t *tRb = makeTile(scr_power, R2X1, 170, TW, TH, reboot_freset_cb, false);
+  lv_obj_set_style_bg_color(tRb, lv_color_hex(0xB36B00), 0);
+  lv_obj_set_style_bg_color(tRb, lv_color_hex(0x8A5200), LV_STATE_PRESSED);
+  tileLabel(tRb, &lv_font_montserrat_48, LV_SYMBOL_REFRESH);
+  tileLabel(tRb, &lv_font_montserrat_16, "REBOOT");
+  powerRefresh();
+}
+
+/* v1.1.0-43-M9N CHANGE 6 — USAGE (POWER > USAGE): four rows and REPLACE BATTERY. Rows at
+   y 72 + 30 n (72 .. 162), key at x 21, value right-aligned to x 459; the button at y 204. */
+static void usageRefresh() {
+  if (!scr_usage || !lblUsageVal[0]) return;
+  static const char *const MON[12] = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
+  char b[24];
+  /* v1.1.1-43-M9N CHANGE 2 — the two date rows. "Tracking since" is stored and never changes once
+     set. "Battery age" needs TODAY, which only the link can supply, so it reads "--" whenever the
+     date is not being refreshed rather than counting from a stale one. */
+  uint32_t sm = (useSince / 100u) % 100u;
+  if (useSince && sm >= 1u && sm <= 12u) {
+    snprintf(b, sizeof b, "%lu %s %lu", (unsigned long)(useSince % 100u), MON[sm - 1], (unsigned long)(useSince / 10000u));
+  } else {
+    snprintf(b, sizeof b, "needs link date");
+  }
+  lv_label_set_text(lblUsageVal[0], b);
+  if (useSince && linkDateFresh()) {
+    int32_t days = usageDayNo(linkDateYmd) - usageDayNo(useSince);
+    if (days < 0) days = 0;
+    snprintf(b, sizeof b, "%ld %s", (long)days, days == 1 ? "day" : "days");
+  } else {
+    snprintf(b, sizeof b, "--");
+  }
+  lv_label_set_text(lblUsageVal[1], b);
+  snprintf(b, sizeof b, "%luh %02lum", (unsigned long)(useOnSec / 3600u), (unsigned long)((useOnSec / 60u) % 60u));
+  lv_label_set_text(lblUsageVal[2], b);
+  snprintf(b, sizeof b, "%luh %02lum", (unsigned long)(useBatSec / 3600u), (unsigned long)((useBatSec / 60u) % 60u));
+  lv_label_set_text(lblUsageVal[3], b);
+  snprintf(b, sizeof b, "%lu", (unsigned long)useChg);
+  lv_label_set_text(lblUsageVal[4], b);
+  /* v1.1.1-43-M9N CHANGE 1 — whole mAh below 1 Ah: one decimal of an amp-hour is a 100 mAh step,
+     which this unit takes about 20 minutes to draw, so a new ledger read "0.0 Ah" for a third of an
+     hour on battery and looked broken. */
+  if (useMahWhole < 1000u) snprintf(b, sizeof b, "%lu mAh", (unsigned long)useMahWhole);
+  else snprintf(b, sizeof b, "%lu.%lu Ah", (unsigned long)(useMahWhole / 1000u), (unsigned long)((useMahWhole % 1000u) / 100u));
+  lv_label_set_text(lblUsageVal[5], b);
+}
+
+static void usage_replace_ask_cb(lv_event_t *e) {
+  (void)e;
+  showFresetPopup(POP_REPLACE);
+}
+
+/* v1.1.1-43-M9N CHANGE 2 — six rows on a 272 px panel. The 3.5" has 320 px and spaces its rows at
+   30 px from y 72; here that would put the last row at y 222 and leave no room for the button. At
+   26 px from y 70 the rows end at y 221 (montserrat_18 is 21 px tall) and the 42 px button runs
+   226-268, clear of the bottom edge. */
+#define USAGE_Y0 70
+#define USAGE_DY 26
+static void buildUsageScr() {
+  static const char *const KEY[USAGE_ROWS] = { "Tracking since", "Battery age", "Powered on", "On battery", "Charges", "Modelled use" };
+  scr_usage = menuScreen("USAGE", NULL, NULL, &scr_power); /* BACK rebuilds POWER on demand, as GAUGE does DISPLAY */
+  for (uint8_t r = 0; r < USAGE_ROWS; r++) {
+    makeLabel(scr_usage, &lv_font_montserrat_18, 21, USAGE_Y0 + USAGE_DY * r, KEY[r]);
+    lblUsageVal[r] = makeLabel(scr_usage, &lv_font_montserrat_18, 240, USAGE_Y0 + USAGE_DY * r, "");
+    lv_obj_set_size(lblUsageVal[r], 219, 24);
+    lv_obj_set_style_text_align(lblUsageVal[r], LV_TEXT_ALIGN_RIGHT, 0);
+  }
+  /* REPLACE BATTERY lives beside the history it clears, not on POWER one tile from CHARGED.
+     Dark red, not MENU_FLAG_BTN, so applyTheme() leaves the colour alone. */
+  lv_obj_t *bRep = makeBtn(scr_usage, 100, 226, 280, 42); /* v1.1.1-43-M9N CHANGE 2 — was (100, 204, 280, 55) */
+  lv_obj_set_style_bg_color(bRep, lv_color_hex(0x8B0000), 0);
+  lv_obj_set_style_bg_color(bRep, lv_color_hex(0x5A0000), LV_STATE_PRESSED);
+  makeBtnLabel(bRep, &lv_font_montserrat_22, "REPLACE BATTERY");
+  lv_obj_add_event_cb(bRep, usage_replace_ask_cb, LV_EVENT_CLICKED, NULL);
+  usageRefresh();
+}
+
+/* v1.0.20-DD43-M9N CHANGE 1 — builds MENU only (with its five tiles; six until v1.0.33-DD43-M9N CHANGE 1 moved GAUGE to DISPLAY); the other screens are built by the build*Scr() functions above */
 static void buildOptionsUI() {
   pend = cfg;
   const int32_t TW = 132, HGAP = 12;
   const int32_t X0 = 30, X1 = X0 + TW + HGAP, X2 = X1 + TW + HGAP;
+  /* v1.0.33-DD43-M9N CHANGE 1 — row 2 holds two tiles now that GAUGE has moved to DISPLAY, so it
+     is centred: 2*132 + 12 = 276 -> (480 - 276) / 2 = 102. Two reasons, both layout: the grid
+     keeps a symmetric outline instead of a 3-then-2 ragged corner, and F RST/RBT leaves the
+     bottom-right corner, which is where the eye and thumb expect a safe CONFIRM. The pop-up
+     confirm on F RESET / REBOOT is unchanged — this is about reflex position, not about risk. */
+  const int32_t R2X0 = (480 - (2 * TW + HGAP)) / 2, R2X1 = R2X0 + TW + HGAP;
 
   /* ---- MENU ---- */
   scr_menu = menuScreen("MENU", NULL, NULL, &scr_speed);
@@ -3577,7 +4355,12 @@ static void buildOptionsUI() {
   lv_obj_set_width(lblMenuVersion, 226);
   lv_obj_set_style_text_align(lblMenuVersion, LV_TEXT_ALIGN_CENTER, 0);
   lv_label_set_long_mode(lblMenuVersion, LV_LABEL_LONG_CLIP);
-  tileLimits = makeTile(scr_menu, X0, 68, TW, 92, open_limits_cb, true);
+  /* v1.0.38-43-M9N CHANGE 2 — LIMITS and MODE swap places on menu row 1: LIMITS was X0, MODE was X1.
+     Only the x argument of each makeTile() moves. Creation order is unchanged, so limRoundel stays a
+     child of tileLimits and travels with it; the tiles are absolutely positioned and do not overlap,
+     and there is no lv_group / encoder navigation on this build, so creation order carries no focus
+     order to preserve. Callbacks (open_limits_cb / open_mode_cb), sizes, styling and labels untouched. */
+  tileLimits = makeTile(scr_menu, X1, 68, TW, 92, open_limits_cb, true);
   limRoundel = lv_obj_create(tileLimits); /* speed-limit roundel with the current limit */
   lv_obj_set_size(limRoundel, 48, 48);
   lv_obj_set_style_radius(limRoundel, LV_RADIUS_CIRCLE, 0);
@@ -3593,27 +4376,29 @@ static void buildOptionsUI() {
   lv_label_set_text(lblLimRoundel, "");
   lv_obj_center(lblLimRoundel);
   tileLabel(tileLimits, &lv_font_montserrat_16, "LIMITS");
-  lv_obj_t *tileMode = makeTile(scr_menu, X1, 68, TW, 92, open_mode_cb, true);
+  lv_obj_t *tileMode = makeTile(scr_menu, X0, 68, TW, 92, open_mode_cb, true); /* v1.0.38-43-M9N CHANGE 2 — was X1 */
   tileLabel(tileMode, &lv_font_montserrat_48, LV_SYMBOL_LIST);
   tileLabel(tileMode, &lv_font_montserrat_16, "MODE");
   lv_obj_t *tileDisplay = makeTile(scr_menu, X2, 68, TW, 92, NULL, true);
   tileLabel(tileDisplay, &fa_desktop_48, FA_DESKTOP_SYMBOL);
   tileLabel(tileDisplay, &lv_font_montserrat_16, "DISPLAY");
 
-  /* ---- v1.0.12-DD43-M9N CHANGE 1 — menu row 2: LINK, F RST/RBT ---- */
-  lv_obj_t *tileLink = makeTile(scr_menu, X1, 170, TW, 92, open_link_cb, true);
+  /* ---- v1.0.12-DD43-M9N CHANGE 1 — menu row 2: LINK, F RST/RBT (centred, v1.0.33 CHANGE 1) ---- */
+  lv_obj_t *tileLink = makeTile(scr_menu, R2X0, 170, TW, 92, open_link_cb, true);
   tileLabel(tileLink, &fa_link_48, FA_LINK_SYMBOL);
   tileLabel(tileLink, &lv_font_montserrat_16, "LINK");
-  lv_obj_t *tileFreset = makeTile(scr_menu, X2, 170, TW, 92, open_freset_cb, false);
+  /* v1.1.0-43-M9N CHANGE 2 — this tile opens POWER (was open_freset_cb -> RESET / REBOOT), and is
+     named for its contents: bolt glyph, "PWR/RST" (was the warning triangle and "F RST/RBT").
+     Still dark red and unthemed, still at R2X1. F RESET and REBOOT are tiles inside POWER. */
+  lv_obj_t *tileFreset = makeTile(scr_menu, R2X1, 170, TW, 92, NULL, false);
+  lv_obj_add_event_cb(tileFreset, nav_cb, LV_EVENT_CLICKED, &scr_power);
   lv_obj_set_style_bg_color(tileFreset, lv_color_hex(0x8B0000), 0);
   lv_obj_set_style_bg_color(tileFreset, lv_color_hex(0x5A0000), LV_STATE_PRESSED);
-  tileLabel(tileFreset, &lv_font_montserrat_48, LV_SYMBOL_WARNING);
-  tileLabel(tileFreset, &lv_font_montserrat_16, "F RST/RBT");
+  tileLabel(tileFreset, &lv_font_montserrat_48, LV_SYMBOL_CHARGE);
+  tileLabel(tileFreset, &lv_font_montserrat_16, "PWR/RST");
 
-  /* ---- v1.0.13-DD43-M9N CHANGE 1 — GAUGE tile and screen ---- */
-  lv_obj_t *tileGauge = makeTile(scr_menu, X0, 170, TW, 92, open_gauge_cb, true);
-  tileLabel(tileGauge, &fa_tachometer_48, FA_TACHOMETER_SYMBOL);
-  tileLabel(tileGauge, &lv_font_montserrat_16, "GAUGE");
+  /* v1.0.33-DD43-M9N CHANGE 1 — the GAUGE tile that stood at X0, 170 (v1.0.13 CHANGE 1) now lives
+     on DISPLAY; see CHANGE 2 in buildDisplayScr(). Reaching a gauge face costs one more tap. */
 
   lv_obj_add_event_cb(tileDisplay, nav_cb, LV_EVENT_CLICKED, &scr_display); /* v1.0.20-DD43-M9N CHANGE 1 — moved from the DISPLAY section; address of the pointer */
   lv_timer_create(link_tick_cb, 250, NULL); /* v1.0.20-DD43-M9N CHANGE 1 — moved from the LINK section; one timer for the whole run */
@@ -3625,6 +4410,16 @@ static void buildOptionsUI() {
 // =====================
 // ====== SETUP ========
 // =====================
+/* v1.0.35-DD43-M9N CHANGE 1 — LVGL warnings and errors into Serial behind the [DD43 LVGL] prefix.
+   Registered after lv_init(), which initialises the global the callback pointer lives in.
+   The trailing newline is added only when LVGL has not already put one there. */
+static void lvglLog_cb(lv_log_level_t level, const char *buf) {
+  if (!buf) return;
+  size_t n = strlen(buf);
+  Serial.printf("[DD43 LVGL %s] %s", level >= LV_LOG_LEVEL_ERROR ? "ERR" : "WARN", buf);
+  if (n == 0 || buf[n - 1] != '\n') Serial.println();
+}
+
 void setup() {
   gpio_hold_dis((gpio_num_t)LCD_BL_PIN); /* v1.0.4-DD43-M9N CHANGE 1 — release the backstop pin hold */
   Serial.begin(115200);
@@ -3632,6 +4427,7 @@ void setup() {
 
   loadSettings();
   batRestore(); /* v1.0.3-DD43-M9N CHANGE 1 — battery estimate from NVS */
+  usageRestore(); /* v1.1.0-43-M9N CHANGE 6 — USAGE ledger from its own NVS namespace */
   recordResetReason(); /* v1.0.8-DD43 CHANGE 2 */
 
   /* Backlight off until the first frame is drawn. */
@@ -3664,9 +4460,11 @@ void setup() {
   /* Speed link */
   Serial1.begin(LINK_BAUD, SERIAL_8N1, LINK_RX_PIN, LINK_TX_PIN);
   pinMode(RECCE_BTN_PIN, INPUT_PULLUP); /* v1.0.10-DD43 CHANGE 1 — Recce start / stop button to GND */
+  buzzerInit(BUZZER_PIN); /* v1.0.31-DD43-M9N CHANGE 3 — attached + silenced before anything can set a level */
 
   /* LVGL */
   lv_init();
+  lv_log_register_print_cb(lvglLog_cb); /* v1.0.35-DD43-M9N CHANGE 1 */
   lv_tick_set_cb(lv_tick_cb);
   disp = lv_display_create(LCD_H_RES, LCD_V_RES);
   Serial.printf("[DD43] fb %s, pclk %u Hz\n", lcdFbInSram ? "internal SRAM" : "PSRAM + bounce buffers (fallback)",
@@ -3754,7 +4552,10 @@ void loop() {
     lv_refr_now(disp);
   }
   recceButtonPoll(); /* v1.0.10-DD43 CHANGE 1 */
+  audibleTick();           /* v1.0.31-DD43-M9N CHANGE 3 — level from the latest tick's speed */
+  buzzerUpdate(millis());  /* v1.0.31-DD43-M9N CHANGE 3 — advance the pattern, never blocks */
   lv_timer_handler();
+  batTouchPoll(); /* v1.1.0-43-M9N CHANGE 4 — opens the low-battery panel after a tap has been delivered */
 #ifdef DD43_LINK_DIAG
   static uint32_t lastDiag = 0;
   if (millis() - lastDiag >= 5000) {

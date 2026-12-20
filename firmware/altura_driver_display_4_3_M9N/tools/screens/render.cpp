@@ -6,6 +6,14 @@
 #include <vector>
 #include <string>
 
+/* v1.0.31-DD43-M9N — buzzer.cpp is a C++ module the renderer does not compile; the screens never sound. */
+#include "buzzer.h"
+void buzzerInit(uint8_t) {}
+void buzzerSetLevel(uint8_t) {}
+void buzzerStop(void) {}
+void buzzerUpdate(uint32_t) {}
+/* forward-used before its definition in the .ino; the Arduino IDE auto-prototypes this, the host build does not */
+static bool kinkonRinging(void);
 #define setup altura_setup
 #define loop altura_loop
 #include "altura_driver_display_4_3_M9N.ino"
@@ -217,15 +225,13 @@ int main(int argc, char **argv) {
   open_font_cb(NULL); snap(dir, "15_font");
   open_gauge_cb(NULL); snap(dir, "16_gauge");
   open_link_cb(NULL); wiredPressCount = 2; abtnSeen = true; abtnLast = 3; linkScreenRefresh(); snap(dir, "17_link");
-  open_freset_cb(NULL); snap(dir, "18_reset_reboot");
-  showFresetPopup(POP_RESET); snap(dir, "18b_reset_confirm");
-  hideFresetPopup();
-  menuGo(&scr_speed); refresh();
-  batShowPopup(); snap(dir, "19_power_popup");
-  batHidePopup();
-  batUsedMah = 4800.0f; link(true, 0.0f, true);
-  batWarnShow(millis()); refresh(); snap(dir, "20_low_battery");
-  batWarnHide();
+  /* v1.1.0-43-M9N — POWER (MENU > PWR/RST) and USAGE (POWER > USAGE), replacing the old
+     reset/reboot and power-popup shots. */
+  menuGo(&scr_power); applyTheme(); powerRefresh(); snap(dir, "18_power");
+  /* USAGE: seed a plausible ledger, with a fresh link date equal to the tracking date (0 days). */
+  useSince = 20261216u; useOnSec = 133920u; useBatSec = 32820u; useChg = 4u; useMahWhole = 1200u; useMahFrac = 0.0f;
+  linkDateYmd = 20261216u; linkDateMs = millis();
+  menuGo(&scr_usage); applyTheme(); usageRefresh(); snap(dir, "19_usage");
   printf("done\n");
   return 0;
 }
