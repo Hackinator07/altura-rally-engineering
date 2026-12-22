@@ -110,7 +110,7 @@ Newest first. Each version block lists its CHANGE and BUG FIX entries with WAS, 
     Scope — gpx_format.c/.h (gpx_point_t, gpx_fmt_point(), GPX_POINT_MAX), gpx_logger.cpp/.h
       (gpxLoggerFix() takes three more values), the .ino (reads vDOP / pDOP, passes all three),
       sim_route.cpp (the simulator's call, same three values), tests/test_gpx.c.
-    Revert — restore those files from repository commit 472ae36.
+    Revert — restore those files from repository commit 47e8e6b.
     TEST — tests/test_gpx.c 134 / 0, tests/test_stage.js 243 / 0 (PC).
       build   _gpx_logger, core esp32 4.0.0, Flash Size 8MB, Flash Mode DIO (the first build was
               QIO): 2,719,184 B, sha256 8440c29f...58cb685d. This is the published file,
