@@ -61,6 +61,10 @@ static SPIClass gpxSdSpi(VSPI);
 #define GPX_PEND_BYTES 1536 /* two of these: gpsTask fills one while the writer empties the other; v1.0.50-M9N-35 CHANGE 2 — was 3072 (RAM for the hotspot) */
 #define GPX_FLUSH_MS 2000                 /* longest a point waits in RAM */
 #define GPX_FLUSH_FILL (GPX_PEND_BYTES * 6 / 10) /* or earlier when this full */
+#define GPX_WRITER_TICK_MS 100u /* v1.6.1-35-M9N BUG FIX 2 — was 250 in gpxWriterTask(). A point is about 440 B, so a buffer holds
+                                   three and the fourth arrives 200 ms after the flush mark is passed: the check must come sooner */
+#define GPX_TRACE_MS 250u /* v1.6.1-35-M9N BUG FIX 2 — the timer trace keeps the writer's old pace: every drain opens, appends to and
+                             closes a file, so at GPX_WRITER_TICK_MS a run would cost the card 10 of those a second, not 4 */
 #define GPX_WRITER_STACK 4096
 #define GPX_WRITER_PRIO 1
 #define GPX_WRITER_CORE 0
@@ -148,7 +152,7 @@ static bool gpxAccSaveMph = true;
 static void gpxAccLoadBest(void);
 
 /* v1.0.57-M9N-35 CHANGE 6 — speed trace of the run in progress: gpsTask adds (ms after the first moving sample,
-   km/h) under gpxAccMux; the writer task moves them to GPX_RUNS_DIR/<id>.csv every 250 ms. */
+   km/h) under gpxAccMux; the writer task moves them to GPX_RUNS_DIR/<id>.csv every GPX_TRACE_MS. */
 #define GPX_TR_N 64
 typedef struct { int32_t ms; float kmh; } gpx_tr_t;
 static gpx_tr_t gpxTr[GPX_TR_N];
@@ -1318,7 +1322,7 @@ void gpxAccelFeed(uint32_t itow, float kmh, bool ok, float rate_hz, float alt_m,
     Serial.printf("[ACC] run ignored: no target reached (max %.0f km/h, %.0f m)\n", (double)gpxAcc.res.v_max_kmh, (double)gpxAcc.res.dist_m);
     return;
   }
-  if (!gpxAccSavePending) { /* the writer takes it within 250 ms; a second run inside that window is not saved */
+  if (!gpxAccSavePending) { /* the writer takes it within GPX_WRITER_TICK_MS; a second run inside that window is not saved */
     gpxAccSaveRes = gpxAccLast;
     gpxAccSaveMph = gpxAcc.set->mph;
     /* v1.0.57-M9N-35 CHANGE 6 — trace id, start time in the trace's time base, measured rate */
@@ -1437,8 +1441,16 @@ static void gpxTraceDrain(void) {
 
 /* Writer-task side: runs CSV + best times. Card mutex taken here. */
 static void gpxAccWriterWork(void) {
-  gpxTraceDrain(); /* v1.0.57-M9N-35 CHANGE 6 — the last samples go in before the run line */
-  if (gpxAccSavePending) {
+  /* v1.6.1-35-M9N BUG FIX 2 — was a drain on every pass. Every GPX_TRACE_MS now (the 64-sample buffer holds 2.5 s at
+     25 Hz), and at once when a run has ended. savePending is read once, before the drain: a run ending between the
+     two would otherwise have its line written, and its trace closed, with the last samples still in RAM. */
+  static uint32_t traceAt = 0;
+  const bool savePending = gpxAccSavePending;
+  if (savePending || gpxTrDiscard || millis() - traceAt >= GPX_TRACE_MS) {
+    traceAt = millis();
+    gpxTraceDrain(); /* v1.0.57-M9N-35 CHANGE 6 — the last samples go in before the run line */
+  }
+  if (savePending) {
     const acc_set_t *set = gpxAccSaveMph ? &ACC_SET_MPH : &ACC_SET_KMH;
     const char *path = gpxAccSaveMph ? GPX_DIR "/runs_mph.csv" : GPX_DIR "/runs_kmh.csv";
     char line[400];
@@ -1650,7 +1662,7 @@ static void gpxRepairFiles(void) {
    and the tail is written again. */
 static void gpxWriterTask(void *) {
   for (;;) {
-    vTaskDelay(pdMS_TO_TICKS(250));
+    vTaskDelay(pdMS_TO_TICKS(GPX_WRITER_TICK_MS)); /* v1.6.1-35-M9N BUG FIX 2 — was 250 */
     /* v1.0.68-M9N-35 CHANGE 1 — an upload that stops part way (client out of range, phone asleep, Wi-Fi
        dropped) does not always reach UPLOAD_FILE_ABORTED or gpxHandleUpdateDone(), and gpxOtaBusy gates
        gpxLoggerFix(), the accel feed and this whole loop. Without this the unit would look normal with
@@ -1893,13 +1905,13 @@ bool gpxLoggingOn(void) { return gpxLogOn; }
    an xSemaphoreTake(gpxCardMx, portMAX_DELAY) that can additionally wait on the writer's own card beat.
    The loop task is the LVGL task, so the screen could not be drawn until that returned — every open,
    not just the first. Nothing there needs to be synchronous: the writer task has called gpxSdRetry() on
-   its own GPX_CARD_WATCH_MS beat since v1.0.64-M9N-35 CHANGE 5, its loop turns every 250 ms, and the
+   its own GPX_CARD_WATCH_MS beat since v1.0.64-M9N-35 CHANGE 5, its loop turns every GPX_WRITER_TICK_MS, and the
    WI-FI screen re-reads the CARD row once a second (v1.0.94-M9N-35 CHANGE 1). So ask instead of doing:
    keep the v1.0.68-M9N-35 CHANGE 2 free-space request exactly as it was, and clear the beat so the
    writer makes any mount attempt on its next pass. */
 void gpxCardWatchNudge(void) {
   gpxCardReq = true;   /* v1.0.68-M9N-35 CHANGE 2 — unchanged: keeps the CARD row's free figure current */
-  gpxCardWatchAt = 0;  /* v1.0.64-M9N-35 CHANGE 5 beat fires on the writer's next 250 ms pass */
+  gpxCardWatchAt = 0;  /* v1.0.64-M9N-35 CHANGE 5 beat fires on the writer's next pass */
 }
 
 /* v1.0.57-M9N-35 CHANGE 1 — card put in after power-on: mount it when the GPX LOG screen is opened. Loop task. */

@@ -40,13 +40,13 @@ Serial Monitor first, or the port is busy.
 ### 8 MB set — four files
 
 ```
-esptool --chip esp32 --port COM3 --baud 115200 write_flash -z --flash_mode keep --flash_freq keep --flash_size keep 0x1000 bootloader-8MB.bin 0x8000 partitions-8MB.bin 0xe000 boot_app0.bin 0x10000 ../altura-35-M9N-v1.6.0.bin
+esptool --chip esp32 --port COM3 --baud 115200 write_flash -z --flash_mode keep --flash_freq keep --flash_size keep 0x1000 bootloader-8MB.bin 0x8000 partitions-8MB.bin 0xe000 boot_app0.bin 0x10000 ../altura-35-M9N-v1.6.1.bin
 ```
 
 ### 4 MB set — five files (the fifth is the updater)
 
 ```
-esptool --chip esp32 --port COM3 --baud 115200 write_flash -z --flash_mode keep --flash_freq keep --flash_size keep 0x1000 bootloader-4MB.bin 0x8000 partitions-4MB.bin 0xe000 boot_app0.bin 0x10000 ../altura-35-M9N-v1.6.0.bin 0x310000 altura-35-updater-U1.bin
+esptool --chip esp32 --port COM3 --baud 115200 write_flash -z --flash_mode keep --flash_freq keep --flash_size keep 0x1000 bootloader-4MB.bin 0x8000 partitions-4MB.bin 0xe000 boot_app0.bin 0x10000 ../altura-35-M9N-v1.6.1.bin 0x310000 altura-35-updater-U1.bin
 ```
 
 | Offset | 8 MB set | 4 MB set |
@@ -54,7 +54,7 @@ esptool --chip esp32 --port COM3 --baud 115200 write_flash -z --flash_mode keep 
 | `0x1000` | `bootloader-8MB.bin` | `bootloader-4MB.bin` |
 | `0x8000` | `partitions-8MB.bin` | `partitions-4MB.bin` |
 | `0xe000` | `boot_app0.bin` | `boot_app0.bin` |
-| `0x10000` | `altura-35-M9N-v1.6.0.bin` | `altura-35-M9N-v1.6.0.bin` |
+| `0x10000` | `altura-35-M9N-v1.6.1.bin` | `altura-35-M9N-v1.6.1.bin` |
 | `0x310000` | nothing | `altura-35-updater-U1.bin` |
 
 Settings and odometers live at `0x9000` in both layouts and are not written by
@@ -71,15 +71,13 @@ Switch the hotspot on (MENU, GPX LOG), join it and open the FIRMWARE tab.
 | "This unit has one firmware slot… Update it by USB." | 4 MB module without the updater: the `0x310000` file is missing, run the 4 MB command again |
 | The unit restarts in a loop and never reaches the splash | 8 MB set on a 4 MB module: run the 4 MB command |
 
-## What is and is not bench-checked (2026-12-20)
+## What is and is not bench-checked (2026-12-22)
 
-- Both bootloaders, both partition tables and the updater are the exact files
-  running on the 8 MB and 4 MB bench units. The firmware file was updated on
-  2026-12-21 (fix type, VDOP and PDOP in the GPX log); those units were flashed
-  with the build before it.
-- The two commands above have **not** been run as written. The bench units
-  were flashed from the Arduino IDE and the updater was placed by a test
-  sketch. Treat the first unit flashed with each command as the proof, and
-  check it with step 3.
+- Both sets, with firmware v1.6.0, were written to an 8 MB and a 4 MB unit by
+  the first-flash bench tool (same files, same offsets); both verified and
+  started. v1.6.1 replaces only the firmware file. It was written to both units
+  from the Arduino IDE.
+- The two commands above have **not** been typed as written. Treat the first
+  unit flashed with each command as the proof, and check it with step 3.
 - The Arduino IDE cannot do the 4 MB set by itself: it has no way to write the
   updater at `0x310000`.

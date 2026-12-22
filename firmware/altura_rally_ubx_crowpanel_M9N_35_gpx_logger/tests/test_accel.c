@@ -213,12 +213,55 @@ static void test_creep_arm_bounded(void) {
   CHECK(back <= (double)(trig - creep0) + (double)P + 1.0);       /* but no earlier than the standing window */
 }
 
+/* v1.6.1-35-M9N BUG FIX 1 — the 2026-12-22 pull: off the line to 14 km/h, back to 7.7, then on to 113 km/h.
+   The dip must not end the run. Then the other side of the rule: a peak just under ACC_LIFT_MIN_KMH does not end
+   on a lift, one just over it does, and a creep that stops again is over with no target reached. */
+static bool feed_ramp(acc_state_t *s, uint32_t *t, float *v, float to, float step) {
+  bool done = false;
+  while (!done && fabsf(*v - to) > 0.001f) {
+    float d = to - *v;
+    *v = fabsf(d) <= step ? to : *v + (d > 0 ? step : -step);
+    acc_set_alt(s, 250.0f, true);
+    done = acc_step(s, *t, *v, true, 25.0f);
+    *t += 40;
+  }
+  return done;
+}
+static void feed_stand(acc_state_t *s, uint32_t *t) {
+  for (int i = 0; i < 50; i++) { acc_set_alt(s, 250.0f, true); acc_step(s, *t, 0.0f, true, 25.0f); *t += 40; }
+  CHECK(s->phase == ACC_ARMED);
+}
+static void test_rolloff_dip(void) {
+  acc_state_t s; uint32_t t = 100000; float v = 0.0f;
+  acc_init(&s, &ACC_SET_MPH); feed_stand(&s, &t);
+  uint32_t go = t;
+  CHECK(!feed_ramp(&s, &t, &v, 14.0f, 0.4f));
+  CHECK(!feed_ramp(&s, &t, &v, 7.7f, 0.4f));
+  CHECK(s.phase == ACC_RUNNING);
+  CHECK(!feed_ramp(&s, &t, &v, 113.0f, 0.3f));
+  CHECK(feed_ramp(&s, &t, &v, 100.0f, 0.4f)); /* the real lift still ends it */
+  CHECK(!s.res.aborted && s.res.t_s[0] > 0 && s.res.t_s[1] > s.res.t_s[0]);
+  double n60 = 35 + 16 + ceil((60.0 * 1.609344 - 7.7) / 0.3); /* samples to 60 mph, clock from the roll-off */
+  CHECK(NEAR(s.res.t_s[1], n60 * 0.04, 0.1) && s.t0_ms <= go);
+  /* just under the threshold: a lift does not end it */
+  v = 0.0f; acc_init(&s, &ACC_SET_MPH); feed_stand(&s, &t);
+  CHECK(!feed_ramp(&s, &t, &v, ACC_LIFT_MIN_KMH - 0.1f, 0.4f) && !feed_ramp(&s, &t, &v, 10.0f, 0.4f));
+  /* and coming to a stop ends it, with nothing reached */
+  CHECK(feed_ramp(&s, &t, &v, 0.0f, 0.4f));
+  for (int i = 0; i < ACC_SET_MPH.n; i++) CHECK(s.res.t_s[i] < 0.0f);
+  /* it can be used again straight away */
+  v = 0.0f; feed_stand(&s, &t);
+  CHECK(!feed_ramp(&s, &t, &v, ACC_LIFT_MIN_KMH + 0.1f, 0.4f) && feed_ramp(&s, &t, &v, 10.0f, 0.4f));
+  CHECK(v > 18.0f);
+}
+
 int main(void) {
   test_csv();
   test_noise();
   test_mph_run(); test_kmh_run_low_rate(); test_lift_ends_run(); test_grade(); test_gap_aborts();
   test_bad_fix_aborts(); test_needs_stand(); test_week_rollover(); test_restart_and_set_switch();
   test_creep_arm_bounded(); /* v1.5.5-35-M9N BUG FIX 1 */
+  test_rolloff_dip(); /* v1.6.1-35-M9N BUG FIX 1 */
   printf("%d checks, %d failures\n", checks, fails);
   return fails ? 1 : 0;
 }

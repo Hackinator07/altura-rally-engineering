@@ -26,7 +26,7 @@ case.
 - `sha256_small.h` — plain C SHA-256, shared with the main firmware
 
 Build with the ESP32 Dev Module board, Flash Size 4MB. The compiled file is
-`../bin/v1.6.0-35-M9N/first-flash/altura-35-updater-U1.bin`. It is written once,
+`../bin/v1.6.1-35-M9N/first-flash/altura-35-updater-U1.bin`. It is written once,
 by USB, when a one-slot board is first flashed; firmware updates never replace
 it.
 

@@ -2,6 +2,66 @@
 
 Newest first. Each version block lists its CHANGE and BUG FIX entries with WAS, NOW, Scope and Revert. Up to v1.0.40-M9N-35 these blocks were the comment header of `altura_rally_ubx_crowpanel_M9N_35.ino`; they were moved here unchanged in v1.0.41-M9N-35 (2026-11-26). The change sites in the code still carry version-keyed comments.
 
+## v1.6.1-35-M9N
+
+```text
+  Both found in the 2026-12-22 road test on v1.6.0 (seven GPX files and runs_mph.csv).
+
+  BUG FIX 1 — a timer run was lost when the car slowed a little just after rolling off.
+    WHY — a standing start to 70 mph at 18:07:23 UTC is in 20261222_180057.gpx but has no line in
+      runs_mph.csv. The GPX shows 5.6 mph falling to 4.8 mph in the first four seconds.
+      The lift rule ends a run at 5 km/h (3.1 mph) under its highest speed, and it was active from
+      the first sample. A run ended that early has reached no target, so it is discarded, and the
+      timer cannot arm again until the car has stood for a second. The GPX has no points in the
+      first 2.3 s, so the early peak itself is inferred, not recorded.
+    WAS — v <= v_max - ACC_LIFT_KMH ended the run at any speed.
+    NOW — the lift rule applies once the run has reached ACC_LIFT_MIN_KMH (24.14 km/h, 15 mph).
+      The clock is not touched: it still starts at the first roll-off, so the time includes the
+      dip. The other endings (all targets reached, under 2 km/h, 60 s, lost samples) are unchanged.
+      Consequence: a creep forward that never reaches 15 mph stays an open run until the car stops
+      or 60 s pass. Pull away for real without stopping first and the creep is part of the time.
+    Scope — accel_timer.c run_step(), accel_timer.h (ACC_LIFT_MIN_KMH and the header text),
+      tests/test_accel.c test_rolloff_dip().
+    Revert — take the ACC_LIFT_MIN_KMH condition out of `lifted` in run_step().
+
+  BUG FIX 2 — track points dropped at speed.
+    WHY — above 30 mph about 3 to 5 % of the points are missing, one at a time; the widest gap was
+      13.7 m at 70 mph. 20261216_220104.gpx (v1.2.0) shows the same 3 %, so v1.6.0 did not cause it.
+      A point is about 440 B and GPX_PEND_BYTES is 1536, so the buffer holds three. The flush mark
+      (921 B) is passed on the third, the fourth arrives 200 ms later, and the writer task looked
+      only every 250 ms. Found by reading the code and timing the gaps; the "drops" counter on
+      USB serial was not captured during the drive.
+    WAS — vTaskDelay(250 ms) in gpxWriterTask().
+    NOW — GPX_WRITER_TICK_MS, 100. No new buffers. The flush conditions are the same, and the card
+      check, free-space scan and stall limit run on their own clocks. The timer trace did follow
+      the tick (each pass opens, appends to and closes runs/<id>.csv), so it gets its own clock,
+      GPX_TRACE_MS, 250: a timed run loads the card as before. It is still drained at once when a
+      run ends, so the last samples go in ahead of the run line.
+      Task load: GPXWR is priority 1 on core 0, under gpsTask (priority 2, same core), which
+      preempts it; the screen is on core 1.
+    Scope — gpx_logger.cpp: GPX_WRITER_TICK_MS, GPX_TRACE_MS, gpxWriterTask(), gpxAccWriterWork(),
+      four comments that named 250 ms.
+    Revert — GPX_WRITER_TICK_MS 250u.
+
+  FIRMWARE_VERSION_BASE. No settings, screens, web page or partition changes; the updater stays U1.
+  TEST — PC: tests/test_accel.c 88 / 0 (the new checks fail 7 on the v1.6.0 timer),
+      tests/test_gpx.c 134 / 0.
+      model   writer task at 250 and 100 ms with card operations of 10 to 90 ms, rare 300 ms stalls,
+              with and without a timed run: 250 ms drops points in every case, 100 ms in none; with
+              GPX_TRACE_MS the task is as busy as before (within about 4 points of core 0's time).
+      build   _gpx_logger, Arduino IDE 2.3.11, core esp32 4.0.0, Flash Size 8MB, Flash Mode DIO:
+              2,719,232 B, sha256 6f5cee3a...fb03e61a. This is the published file,
+              altura-35-M9N-v1.6.1.bin, and the one in the first-flash tool. _gpx_logger_4mb was
+              built as well (4MB, Huge APP, DIO, 2,719,232 B). Master and simulator not built.
+      units   2026-12-22, both written over USB from the IDE (each its own folder's build), data
+              verified, started normally, no crash recorded, drops 0, errs 0:
+        8 MB  GPS fix, standing still: 250 epochs per 10 s, so the full 25 Hz with the 100 ms tick.
+              Heap 84,692 B free, 77,444 B lowest; writer stack 1,364 B spare.
+        4 MB  no GPS fix at the time. Heap 84,600 / 80,116 B; writer stack 1,492 B spare.
+      NOT driven yet. To check: a roll-off, dip and pull should give a line in RUNS, and "drops" on
+              USB serial should stay at 0 above 30 mph.
+```
+
 ## v1.6.0-35-M9N
 
 ```text

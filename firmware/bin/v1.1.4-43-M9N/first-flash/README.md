@@ -21,7 +21,7 @@ not boot.
 | 0x10000  | altura-43-M9N-v1.1.4.bin             | parent folder | cb58d090133f3a63  |
 
 \* `boot_app0.bin` is the stock arduino-esp32 OTA-data initializer, byte-identical to
-`../../v1.6.0-35-M9N/first-flash/boot_app0.bin`. Any arduino-esp32 `boot_app0.bin` works.
+`../../v1.6.1-35-M9N/first-flash/boot_app0.bin`. Any arduino-esp32 `boot_app0.bin` works.
 
 Partition table (built): `nvs` @0x9000, `otadata` @0xe000, `app0` (3 MB) @0x10000,
 `spiffs` (896 KB) @0x310000, `coredump` @0x3f0000. NVS and SPIFFS are not written by
@@ -48,4 +48,4 @@ boot check that watches USB serial for the `[DD43] <version> boot` banner. It re
 a non-S3 chip (use the 3.5" tool for those). If writes do not stick, run
 `check_flash_43.bat` — a CMP-locked chip accepts writes but ignores erase.
 
-Mirrors the 3.5" first-flash set in `../../v1.6.0-35-M9N/first-flash/`.
+Mirrors the 3.5" first-flash set in `../../v1.6.1-35-M9N/first-flash/`.

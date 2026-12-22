@@ -1,4 +1,4 @@
-8440c29fbe34677c3ad4dad5767cfda001746ba16b8908b35b9526cd58cb685d  altura-35-M9N-v1.6.0.bin
+6f5cee3ab1c3217416317abcf7f7b389746c997910be157867b3fb38fb03e61a  altura-35-M9N-v1.6.1.bin
 1baba9de9e47b135af35ddb683743008c1ddeebf24e7e65e136ac4c1b12822f4  first-flash/altura-35-updater-U1.bin
 f94c5d786a7a8fab06ac5d10e33bf37711a6697636dc037559ea19cc410a17f0  first-flash/boot_app0.bin
 70b01ba160d3586e500589fb54e259161fe56ff07f0599862c97caa4992fade4  first-flash/bootloader-4MB.bin

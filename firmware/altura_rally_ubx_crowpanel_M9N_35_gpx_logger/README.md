@@ -1,6 +1,6 @@
 # Altura Rally Computer — 3.5" co-driver unit (GPX logger build)
 
-Firmware **v1.6.0-35-M9N-GPX**. One firmware for every 3.5" unit. It works out
+Firmware **v1.6.1-35-M9N-GPX**. One firmware for every 3.5" unit. It works out
 how it can be updated when it starts:
 
 - a module with **two firmware slots** (8 MB of flash) writes an uploaded file to
@@ -11,11 +11,11 @@ how it can be updated when it starts:
 
 Either way the owner does the same thing: FIRMWARE tab on the unit's hotspot
 page, choose the `.bin`, UPLOAD. The ready-to-flash file is in
-`../bin/v1.6.0-35-M9N`.
+`../bin/v1.6.1-35-M9N`.
 
 Only a first flash of a blank board by USB depends on the flash size (the
 bootloader and partition table, and the updater on one-slot boards). Those
-files and the offsets are in `../bin/v1.6.0-35-M9N/first-flash`.
+files and the offsets are in `../bin/v1.6.1-35-M9N/first-flash`.
 
 - Board: CrowPanel ESP32 3.5" (QD354801 / ILI9488, 320 x 480), XPT2046 touch
 - GNSS: u-blox NEO-M9N over UART2, UBX binary (NAV-PVT / NAV-DOP / NAV-EOE)

@@ -214,7 +214,9 @@ static bool run_step(acc_state_t *s, uint32_t t, float v, float rate_hz) {
     if (s->res.t_s[i] < 0.0f) all = false;
   }
   if (v > s->res.v_max_kmh) s->res.v_max_kmh = v;
-  if (all || v < ACC_STAND_KMH || v <= s->res.v_max_kmh - ACC_LIFT_KMH || (double)t - s->t0_ms > (double)ACC_MAX_RUN_MS)
+  /* v1.6.1-35-M9N BUG FIX 1 — the lift rule waits for ACC_LIFT_MIN_KMH; it was active from the first sample */
+  bool lifted = s->res.v_max_kmh >= ACC_LIFT_MIN_KMH && v <= s->res.v_max_kmh - ACC_LIFT_KMH;
+  if (all || v < ACC_STAND_KMH || lifted || (double)t - s->t0_ms > (double)ACC_MAX_RUN_MS)
     return finish(s, t, false);
   return false;
 }

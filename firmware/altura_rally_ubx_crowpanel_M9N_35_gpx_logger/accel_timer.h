@@ -8,7 +8,7 @@
    standing line for ~0.15 s after the car moves, so the standing line itself cannot be that bound. Speed crossings are interpolated linearly
    between samples; distance is integrated with the trapezoid rule and its crossings solved for speed
    changing linearly within the step. The run ends when every target is reached, when the speed falls
-   ACC_LIFT_KMH below its maximum, below ACC_STAND_KMH, after ACC_MAX_RUN_MS, or (aborted) when samples
+   ACC_LIFT_KMH below its maximum once that maximum has reached ACC_LIFT_MIN_KMH (v1.6.1-35-M9N BUG FIX 1), below ACC_STAND_KMH, after ACC_MAX_RUN_MS, or (aborted) when samples
    stop or the fix goes bad. Road grade: least-squares slope of altitude against distance over the run,
    anchored by the altitude averaged while standing. Time base: GNSS time of each epoch in ms (iTOW),
    not the arrival time, so serial and task jitter do not enter the result. */
@@ -27,6 +27,8 @@ extern "C" {
 #define ACC_STAND_MS 1000u
 #define ACC_TRIGGER_KMH 3.0f
 #define ACC_LIFT_KMH 5.0f
+#define ACC_LIFT_MIN_KMH 24.14f /* v1.6.1-35-M9N BUG FIX 1 — 15 mph: a lift ends the run only after the car has been
+                                   this fast. Below it a dip is part of rolling off the line, not the end of a run. */
 #define ACC_MAX_GAP_MS 300u   /* or 2.5 sample periods at low rates */
 #define ACC_MAX_RUN_MS 60000u
 #define ACC_GRADE_MIN_M 50.0f
