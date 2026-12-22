@@ -73,8 +73,10 @@ Switch the hotspot on (MENU, GPX LOG), join it and open the FIRMWARE tab.
 
 ## What is and is not bench-checked (2026-12-20)
 
-- The firmware file, both bootloaders, both partition tables and the updater
-  are the exact files running on the 8 MB and 4 MB bench units.
+- Both bootloaders, both partition tables and the updater are the exact files
+  running on the 8 MB and 4 MB bench units. The firmware file was updated on
+  2026-12-21 (fix type, VDOP and PDOP in the GPX log); those units were flashed
+  with the build before it.
 - The two commands above have **not** been run as written. The bench units
   were flashed from the Arduino IDE and the updater was placed by a test
   sketch. Treat the first unit flashed with each command as the proof, and

@@ -48,7 +48,12 @@ the FIRMWARE tab like the others.
 | Firmware file | `altura-35-M9N-v1.6.0.bin` | the same file |
 | Updates afterwards | FIRMWARE tab | FIRMWARE tab |
 
-Bench record, 2026-12-20: this firmware file was installed from the FIRMWARE
+Updated 2026-12-21, still v1.6.0: every GPX point now also records the fix type,
+VDOP and PDOP, which are standard GPX 1.1 fields. Nothing else in the firmware
+changed. If you downloaded the file before that date, please download it again to
+have them; the checksum in `SHA256SUMS.txt` tells the two apart.
+
+Bench record, 2026-12-20, made with the build before that update: it was installed from the FIRMWARE
 tab on an 8 MB unit (spare slot) and on a 4 MB unit (card and updater). On the
 4 MB unit a wrong file was refused and an install interrupted by pulling the
 power completed by itself when power returned. The first-flash commands have not yet been

@@ -1089,6 +1089,7 @@ const char *gpxApPass(void) { return gpxPass; } /* v1.0.57-M9N-35 CHANGE 5 — w
 
 /* ---- phase 2: logger (v1.0.48-M9N-35 CHANGE 1) ---- */
 void gpxLoggerFix(int32_t lat_e7, int32_t lon_e7, float alt_m, float spd_kmh, float hdg_deg, float hdgacc_deg, uint8_t sats, float hdop,
+                  uint8_t fix_type, float vdop, float pdop, /* v1.6.0-35-M9N GPX1.1-STD — NAV-PVT fixType and NAV-DOP vDOP/pDOP for GPX <fix>/<vdop>/<pdop> */
                   float sacc_kmh, uint16_t year, uint8_t mon, uint8_t day, uint8_t hh, uint8_t mm, uint8_t ss, int32_t nano,
                   double trip_km, double total_km, uint32_t now_ms) {
   /* v1.5.4-35-M9N BUG FIX 3 — consumed here, on gpsTask, before gpx_decide() below. Always taken,
@@ -1125,6 +1126,7 @@ void gpxLoggerFix(int32_t lat_e7, int32_t lon_e7, float alt_m, float spd_kmh, fl
   uint8_t f = gpx_decide(&gpxDec, lat_e7, lon_e7, now_ms, spd_kmh, sacc_kmh, hdop, sats);
   gpx_point_t p;
   p.lat_e7 = lat_e7; p.lon_e7 = lon_e7; p.alt_m = alt_m; p.spd_kmh = spd_kmh; p.hdg_deg = hdg_deg; p.hdgacc_deg = hdgacc_deg; /* v1.1.14-M9N-35 CHANGE 2 */ p.hdop = hdop; p.sats = sats;
+  p.fix_type = fix_type; p.vdop = vdop; p.pdop = pdop; /* v1.6.0-35-M9N GPX1.1-STD — standard GPX <fix>/<vdop>/<pdop> */
   p.trip_km = trip_km; p.total_km = total_km;
   p.mk = GPX_MK_NONE; p.mk_ms = 0; memset(&p.mk_t, 0, sizeof p.mk_t); /* v1.5.5-35-M9N CHANGE 1 — p is built field by field: without this the mark is whatever the stack held */
   /* v1.1.2-M9N-35 CHANGE 1 — GAP is last: STOP and TRIP0 say more about the point itself, and only

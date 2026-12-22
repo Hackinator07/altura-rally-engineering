@@ -102,7 +102,9 @@ static void simTask(void *) {
       if (L->sw && k == 0) gpxLoggerSwStart();
       if (L->sw && k == n - 1) gpxLoggerSwPause((n - 1) * SIM_STEP_MS);
       gpxLoggerFix((int32_t)llround(lat * 1e7), (int32_t)llround(lon * 1e7), 320.0f + simNoise(1.5f),
-                   kmh, L->hdg, 1.0f /* v1.1.14-M9N-35 CHANGE 2 — hdgacc_deg */, 14, 0.8f, sacc,
+                   kmh, L->hdg, 1.0f /* v1.1.14-M9N-35 CHANGE 2 — hdgacc_deg */, 14, 0.8f,
+                   3, 1.1f, 1.4f, /* v1.6.0-35-M9N GPX1.1-STD — fix_type, vdop, pdop */
+                   sacc,
                    2026, 11, 29, (uint8_t)h, (uint8_t)mi, (uint8_t)s,
                    (int32_t)((t % 1000u) * 1000000u), /* nano within the second */
                    tripKm, totalKm, t); /* v1.5.5-35-M9N CHANGE 1 — were 0.0, 0.0 */

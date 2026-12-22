@@ -72,7 +72,8 @@ Newest first. Each version block lists its CHANGE and BUG FIX entries with WAS, 
       build   _gpx_logger_4mb, Arduino IDE 2.3.11, core esp32 4.0.0, Flash Size 4MB + Huge APP
               set by hand: 2,718,816 B (86 % of 3,145,728).
       build   _gpx_logger, same IDE and core, Flash Size 8MB + "8M with spiffs" set by hand:
-              2,718,832 B. This is the published file, altura-35-M9N-v1.6.0.bin.
+              2,718,832 B. This was the published file, altura-35-M9N-v1.6.0.bin,
+              until CHANGE 2 replaced it.
       units   2026-12-20, from the FIRMWARE page over the unit's own hotspot, filmed:
         4 MB  real upload of the 4 MB build: 2.72 MB saved to the card in about 19 s, checked
               and the running firmware saved in about 13 s, written in about 11 s, back on the
@@ -96,6 +97,25 @@ Newest first. Each version block lists its CHANGE and BUG FIX entries with WAS, 
               install is not tested, by decision (2026-12-20). Also not run: a file over 3 MB,
               a failed backup, the wrong-file case on the 8 MB unit, and the master and
               simulator builds of this version.
+
+  CHANGE 2 — every GPX point also carries <fix>, <vdop> and <pdop>. Marked "GPX1.1-STD" in the code.
+    The version number stays v1.6.0 by decision (2026-12-21); the file was rebuilt and republished.
+    WHY — these are the standard GPX 1.1 accuracy fields that go with <sat> and <hdop>, and the
+      receiver already sends all three.
+    WAS — <sat> and <hdop> only.
+    NOW — in the order the GPX 1.1 schema fixes: ele, time, type, fix, sat, hdop, vdop, pdop,
+      extensions. <fix> is none / 2d / 3d from the NAV-PVT fixType. <vdop> and <pdop> come from the
+      same NAV-DOP message as <hdop> and share its validity. GPX_POINT_MAX 512 -> 600: the three
+      fields add up to 51 B, so the longest point is 534 B, 552 B with a segment break in front.
+    Scope — gpx_format.c/.h (gpx_point_t, gpx_fmt_point(), GPX_POINT_MAX), gpx_logger.cpp/.h
+      (gpxLoggerFix() takes three more values), the .ino (reads vDOP / pDOP, passes all three),
+      sim_route.cpp (the simulator's call, same three values), tests/test_gpx.c.
+    Revert — restore those files from repository commit 472ae36.
+    TEST — tests/test_gpx.c 134 / 0, tests/test_stage.js 243 / 0 (PC).
+      build   _gpx_logger, core esp32 4.0.0, Flash Size 8MB, Flash Mode DIO (the first build was
+              QIO): 2,719,184 B, sha256 8440c29f...58cb685d. This is the published file,
+              altura-35-M9N-v1.6.0.bin, and the one in the first-flash tool.
+      units   no run on a unit is on record yet.
 ```
 
 ## v1.5.5-35-M9N

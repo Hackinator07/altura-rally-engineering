@@ -665,6 +665,7 @@ static gps_fix fix; /* Coherent fix struct filled by ubxFillFix() from one UBX
                           Accessed only inside gpsTask() (Core 0). */
 static double ubxHdop = 99.99;  /* v1.0.0-M9N-35 CHANGE 1 — NAV-DOP hDOP of the current epoch (x 0.01 -> double) */
 static bool ubxHdopValid = false; /* v1.0.0-M9N-35 CHANGE 1 — a NAV-DOP arrived in this epoch */
+static double ubxVdop = 99.99, ubxPdop = 99.99; /* v1.6.0-35-M9N GPX1.1-STD — NAV-DOP vDOP/pDOP of the current epoch (x0.01 -> double), for GPX <vdop>/<pdop>. Same validity as ubxHdopValid (same NAV-DOP message). */
 static uint8_t ubxSatGps = 0, ubxSatGal = 0, ubxSatBds = 0, ubxSatGlo = 0; /* v1.0.10-M9N-35 CHANGE 1 — NAV-SAT used-satellite counts */
 static uint8_t ubxSatOth = 0; /* v1.1.38-35-M9N CHANGE 4 — NAV-SAT used satellites from systems with no row of their own: SBAS (gnssId 1) and QZSS (5) */
 static bool ubxSatOk = false;    /* v1.0.10-M9N-35 CHANGE 1 — a NAV-SAT arrived (never cleared: counts hold until the next one) */
@@ -9266,6 +9267,7 @@ void gpsTask(void *arg) {
         { /* v1.0.48-M9N-35 CHANGE 1 — every accepted fix goes to the logger; it decides what becomes a track point */
           gpxLoggerFix(fix.latitudeL(), fix.longitudeL(), fix.valid.altitude ? fix.altitude() : 0.0f,
                        currentSpeedMph * 1.609344f, (float)ubxHeadDeg, (float)ubxHeadAccDeg /* v1.1.14-M9N-35 CHANGE 2 */, fix.satellites, ubxHdopValid ? (float)ubxHdop : 99.0f,
+                       ubxFixType, ubxHdopValid ? (float)ubxVdop : 99.0f, ubxHdopValid ? (float)ubxPdop : 99.0f, /* v1.6.0-35-M9N GPX1.1-STD — fixType (0/2/3) + NAV-DOP vDOP/pDOP; vDOP/pDOP share hDOP's validity */
                        rally.accValid ? (float)(ubxSAccMph * 1.609344) : -1.0f, /* v1.0.64-M9N-35 CHANGE 1 — NAV-PVT sAcc, km/h */
                        (fix.valid.date && fix.valid.time) ? (uint16_t)(2000u + fix.dateTime.year) : 0, fix.dateTime.month, fix.dateTime.date,
                        fix.dateTime.hours, fix.dateTime.minutes, fix.dateTime.seconds, ubxNano,
@@ -9418,6 +9420,7 @@ static uint8_t ubxPay[608];    /* v1.0.10-M9N-35 CHANGE 1 — was 96: NAV-SAT is
 static uint8_t ubxPvt[92];     /* latest NAV-PVT payload of the epoch */
 static bool ubxPvtOk = false;  /* a NAV-PVT arrived since the last EOE */
 static uint16_t ubxDopH = 9999; /* latest NAV-DOP hDOP x 100 */
+static uint16_t ubxDopV = 9999, ubxDopP = 9999; /* v1.6.0-35-M9N GPX1.1-STD — latest NAV-DOP vDOP/pDOP x 100 */
 static bool ubxDopOk = false;
 static uint32_t ubxFrames = 0, ubxBadCk = 0; /* diagnostics */
 
@@ -9458,6 +9461,8 @@ static bool ubxPoll() {
           memcpy(ubxPvt, ubxPay, 92);
           ubxPvtOk = true;
         } else if (ubxCls == 0x01 && ubxId == 0x04 && ubxLen == 18) {
+          ubxDopP = ubxU2(&ubxPay[6]);   /* v1.6.0-35-M9N GPX1.1-STD — NAV-DOP pDOP x100 (interface description 3.15.4, pDOP at offset 6) */
+          ubxDopV = ubxU2(&ubxPay[10]);  /* v1.6.0-35-M9N GPX1.1-STD — NAV-DOP vDOP x100 (offset 10) */
           ubxDopH = ubxU2(&ubxPay[12]);
           ubxDopOk = true;
         } else if (ubxCls == 0x01 && ubxId == 0x61) {
@@ -9560,7 +9565,7 @@ static void ubxFillFix() {
   ubxNano = ubxI4(&p[16]); /* v1.0.48-M9N-35 CHANGE 1 */
   ubxItow = ubxU4(&p[0]);
 #endif
-  if (ubxDopOk) ubxHdop = (double)ubxDopH / 100.0;
+  if (ubxDopOk) { ubxHdop = (double)ubxDopH / 100.0; ubxVdop = (double)ubxDopV / 100.0; ubxPdop = (double)ubxDopP / 100.0; } /* v1.6.0-35-M9N GPX1.1-STD — vDOP/pDOP converted alongside hDOP */
   ubxPvtOk = false;
   ubxDopOk = false;
 }

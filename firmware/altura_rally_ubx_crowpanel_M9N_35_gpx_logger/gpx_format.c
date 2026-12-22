@@ -65,6 +65,9 @@ int gpx_fmt_point(char *buf, size_t n, const gpx_point_t *p) {
      negative is folded too. Integer arithmetic: gpx_format.c does not include math.h. */
   long crs = (long)(p->hdg_deg >= 0.0f ? p->hdg_deg + 0.5f : p->hdg_deg - 0.5f);
   crs %= 360; if (crs < 0) crs += 360;
+  /* v1.6.0-35-M9N GPX1.1-STD — <fix> enumeration is the GPX fixType ("none" | "2d" | "3d"); the
+     firmware normalises NAV-PVT fixType to 0/2/3 (ubxFixType) so no other value reaches here. */
+  const char *fixs = p->fix_type == 3 ? "3d" : p->fix_type == 2 ? "2d" : "none";
   /* v1.5.5-35-M9N CHANGE 1 — stage mark, last inside <extensions> beside the other altura fields
      (out-of-schema content inside gpxtpx is what a validating reader rejects, v1.0.99). One element
      for all three kinds, so the page looks up one name per point, not three. */
@@ -80,8 +83,10 @@ int gpx_fmt_point(char *buf, size_t n, const gpx_point_t *p) {
     /* v1.0.57-M9N-35 CHANGE 4 — GPX 1.1 <sat> / <hdop> (schema order: ele, time, sat, hdop, extensions) and
        Garmin TrackPointExtension v2 speed (m/s) and course, which Strava and Garmin Connect read; was
        altura:spd_kmh / hdg / sat / hdop. TRIP / TOTAL stay in the altura namespace. */
+    /* v1.6.0-35-M9N GPX1.1-STD — <fix>, <vdop>, <pdop> are standard wptType accuracy elements; the GPX 1.1
+       schema fixes their order as ele, time, type, fix, sat, hdop, vdop, pdop, then extensions. */
     "<trkpt lat=\"%s%lu.%07lu\" lon=\"%s%lu.%07lu\"><ele>%.1f</ele><time>%s</time>%s"
-    "<sat>%u</sat><hdop>%.1f</hdop>"
+    "<fix>%s</fix><sat>%u</sat><hdop>%.1f</hdop><vdop>%.1f</vdop><pdop>%.1f</pdop>"
     "<extensions><gpxtpx:TrackPointExtension><gpxtpx:speed>%.2f</gpxtpx:speed><gpxtpx:course>%ld</gpxtpx:course></gpxtpx:TrackPointExtension>"
     "<altura:trip_km>%.3f</altura:trip_km><altura:total_km>%.3f</altura:total_km>"
     /* v1.1.14-M9N-35 CHANGE 2 — NAV-PVT headAcc, so a reader can tell how far to trust gpxtpx:course: headMot is
@@ -91,7 +96,7 @@ int gpx_fmt_point(char *buf, size_t n, const gpx_point_t *p) {
     "<altura:hdg_acc>%.1f</altura:hdg_acc>%s</extensions></trkpt>\n", /* v1.5.5-35-M9N CHANGE 1 — %s: the stage mark, usually empty */
     las, (unsigned long)(lau / 10000000u), (unsigned long)(lau % 10000000u),
     los, (unsigned long)(lou / 10000000u), (unsigned long)(lou % 10000000u),
-    (double)p->alt_m, ts, kind, (unsigned)p->sats, (double)p->hdop, (double)p->spd_kmh / 3.6, crs,
+    (double)p->alt_m, ts, kind, fixs, (unsigned)p->sats, (double)p->hdop, (double)p->vdop, (double)p->pdop, (double)p->spd_kmh / 3.6, crs,
     p->trip_km, p->total_km, (double)p->hdgacc_deg, mk);
 }
 

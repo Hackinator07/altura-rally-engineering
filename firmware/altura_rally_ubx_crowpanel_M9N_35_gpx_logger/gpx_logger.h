@@ -46,6 +46,7 @@ const char *gpxScreenName(void);
 /* One accepted GPS fix from gpsTask (core 0). lat/lon 1e-7 deg; speed km/h; distances km; utc from the
    PVT date/time and nano (-1e9..1e9, see gpx_utc_from_pvt). Decides, formats and queues the point; never touches the card. */
 void gpxLoggerFix(int32_t lat_e7, int32_t lon_e7, float alt_m, float spd_kmh, float hdg_deg, float hdgacc_deg, uint8_t sats, float hdop,
+                  uint8_t fix_type, float vdop, float pdop, /* v1.6.0-35-M9N GPX1.1-STD — NAV-PVT fixType and NAV-DOP vDOP/pDOP for GPX <fix>/<vdop>/<pdop> */
                   float sacc_kmh, uint16_t year, uint8_t mon, uint8_t day, uint8_t hh, uint8_t mm, uint8_t ss, int32_t nano,
                   double trip_km, double total_km, uint32_t now_ms); /* v1.0.64-M9N-35 CHANGE 1 — sacc_kmh added; v1.1.14-M9N-35 CHANGE 2 — hdgacc_deg added */
 /* Close the current file (next point opens a new one): called on TOTAL reset and factory reset. */

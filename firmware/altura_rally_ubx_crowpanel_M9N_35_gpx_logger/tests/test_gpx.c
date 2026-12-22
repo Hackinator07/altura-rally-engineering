@@ -295,19 +295,19 @@ static void test_format(void) {
   gpx_utc_t t = { 2026, 11, 27, 21, 57, 3, 40 };
   CHECK(gpx_fmt_utc(buf, sizeof buf, &t) == 24 && strcmp(buf, "2026-11-27T21:57:03.040Z") == 0);
   CHECK(gpx_fmt_stem(buf, sizeof buf, &t) == 15 && strcmp(buf, "20261127_215703") == 0);
-  gpx_point_t p = { LAT0, LON0, 262.4f, 98.7f, 271.0f, 0.8f, 17, 12.345, 678.901, t, GPX_KIND_NONE, 12.34f /* v1.1.14-M9N-35 CHANGE 2 — hdgacc_deg */, GPX_MK_NONE, { 0 }, 0u /* v1.5.5-35-M9N CHANGE 1 — no stage mark */ };
+  gpx_point_t p = { LAT0, LON0, 262.4f, 98.7f, 271.0f, 0.8f, 17, 12.345, 678.901, t, GPX_KIND_NONE, 12.34f /* v1.1.14-M9N-35 CHANGE 2 — hdgacc_deg */, GPX_MK_NONE, { 0 }, 0u /* v1.5.5-35-M9N CHANGE 1 — no stage mark */, 3, 1.2f, 2.1f /* v1.6.0-35-M9N GPX1.1-STD — fix_type(3=3d), vdop, pdop */ };
   int n = gpx_fmt_point(buf, sizeof buf, &p);
   CHECK(n > 0 && n < GPX_POINT_MAX);
   CHECK(strstr(buf, "lat=\"43.0730000\"") && strstr(buf, "lon=\"-89.3840000\""));
   CHECK(strstr(buf, "<ele>262.4</ele>") && strstr(buf, "<time>2026-11-27T21:57:03.040Z</time>"));
   /* v1.0.57-M9N-35 CHANGE 4 — standard sat / hdop, Garmin speed in m/s (98.7 km/h = 27.42 m/s) and course */
-  CHECK(strstr(buf, "<time>2026-11-27T21:57:03.040Z</time><sat>17</sat><hdop>0.8</hdop><extensions>"));
+  CHECK(strstr(buf, "<time>2026-11-27T21:57:03.040Z</time><fix>3d</fix><sat>17</sat><hdop>0.8</hdop><vdop>1.2</vdop><pdop>2.1</pdop><extensions>")); /* v1.6.0-35-M9N GPX1.1-STD */
   CHECK(strstr(buf, "<gpxtpx:TrackPointExtension><gpxtpx:speed>27.42</gpxtpx:speed><gpxtpx:course>271</gpxtpx:course></gpxtpx:TrackPointExtension>"));
   CHECK(!strstr(buf, "altura:spd_kmh") && !strstr(buf, "altura:sat"));
   { /* v1.1.2-M9N-35 CHANGE 1 — <type>gap</type>, still between <time> and <sat> */
     gpx_point_t g = p; g.kind = GPX_KIND_GAP; char c[GPX_POINT_MAX];
     gpx_fmt_point(c, sizeof c, &g);
-    CHECK(strstr(c, "<time>2026-11-27T21:57:03.040Z</time><type>gap</type><sat>17</sat>"));
+    CHECK(strstr(c, "<time>2026-11-27T21:57:03.040Z</time><type>gap</type><fix>3d</fix><sat>17</sat>")); /* v1.6.0-35-M9N GPX1.1-STD */
   }
   { /* v1.0.99-M9N-35 CHANGE 1 — course folded into 0..359. GPX 1.1 degreesType is minInclusive
        0.0 / maxExclusive 360.0, so "360" is out of range; "%.0f" produced it for any heading
@@ -323,9 +323,9 @@ static void test_format(void) {
   }
   { /* the longest point still fits with the segment break in front */
     gpx_point_t w = { -899999999, -1799999999, -1234.5f, 399.9f, 359.9f, 99.9f, 99, 99999.999, 999999.999, t,
-                      GPX_KIND_TRIP0, 42949.67f, GPX_MK_NONE, { 0 }, 0u /* v1.5.5-35-M9N CHANGE 1 — no stage mark */ }; /* v1.1.14-M9N-35 CHANGE 2 — with a <type>, and headAcc at U4 max x 1e-5,
-                                                      the widest the field can print: 432 B, +18 for the break = 450 */
-    char big[600]; int m = gpx_fmt_point(big, sizeof big, &w);
+                      GPX_KIND_TRIP0, 42949.67f, GPX_MK_NONE, { 0 }, 0u /* v1.5.5-35-M9N CHANGE 1 — no stage mark */,
+                      0, 100.0f, 100.0f /* v1.6.0-35-M9N GPX1.1-STD — fix_type 0 ("none", widest), vdop/pdop at 100.0 (widest %.1f) */ };
+    char big[700]; int m = gpx_fmt_point(big, sizeof big, &w);
     CHECK(m > 0 && m + (int)sizeof(GPX_SEGBREAK) - 1 < GPX_POINT_MAX);
   }
   CHECK(strstr(buf, "<altura:trip_km>12.345</altura:trip_km>") && strstr(buf, "<altura:total_km>678.901</altura:total_km>"));
@@ -394,13 +394,13 @@ static void test_utc_pvt(void) {
 static void test_kind_and_split(void) {
   char buf[GPX_POINT_MAX];
   gpx_utc_t t = { 2026, 11, 27, 21, 57, 3, 40 };
-  gpx_point_t p = { LAT0, LON0, 262.4f, 98.7f, 271.0f, 0.8f, 17, 12.345, 678.901, t, GPX_KIND_NONE, 0.0f /* v1.1.14-M9N-35 CHANGE 2 */, GPX_MK_NONE, { 0 }, 0u /* v1.5.5-35-M9N CHANGE 1 — no stage mark */ };
+  gpx_point_t p = { LAT0, LON0, 262.4f, 98.7f, 271.0f, 0.8f, 17, 12.345, 678.901, t, GPX_KIND_NONE, 0.0f /* v1.1.14-M9N-35 CHANGE 2 */, GPX_MK_NONE, { 0 }, 0u /* v1.5.5-35-M9N CHANGE 1 — no stage mark */, 3, 1.2f, 2.1f /* v1.6.0-35-M9N GPX1.1-STD */ };
   gpx_fmt_point(buf, sizeof buf, &p);
   CHECK(!strstr(buf, "<type>"));
   p.kind = GPX_KIND_STOP; gpx_fmt_point(buf, sizeof buf, &p);
-  CHECK(strstr(buf, "<time>2026-11-27T21:57:03.040Z</time><type>stop</type><sat>17</sat>"));
+  CHECK(strstr(buf, "<time>2026-11-27T21:57:03.040Z</time><type>stop</type><fix>3d</fix><sat>17</sat>")); /* v1.6.0-35-M9N GPX1.1-STD */
   p.kind = GPX_KIND_TRIP0; gpx_fmt_point(buf, sizeof buf, &p);
-  CHECK(strstr(buf, "</time><type>trip0</type><sat>"));
+  CHECK(strstr(buf, "</time><type>trip0</type><fix>3d</fix><sat>")); /* v1.6.0-35-M9N GPX1.1-STD */
   char store[64]; gpx_pending_t q; gpx_pending_init(&q, store, sizeof store);
   CHECK(!q.has_split);
   gpx_pending_add(&q, "abc", 3); q.points = 1;
@@ -500,7 +500,7 @@ static void test_marks(void) {
 static void test_mark_format(void) {
   char buf[GPX_POINT_MAX];
   gpx_utc_t t = { 2026, 11, 27, 21, 57, 3, 40 };
-  gpx_point_t p = { LAT0, LON0, 262.4f, 98.7f, 271.0f, 0.8f, 17, 12.345, 678.901, t, GPX_KIND_NONE, 12.34f, GPX_MK_NONE, { 0 }, 0u };
+  gpx_point_t p = { LAT0, LON0, 262.4f, 98.7f, 271.0f, 0.8f, 17, 12.345, 678.901, t, GPX_KIND_NONE, 12.34f, GPX_MK_NONE, { 0 }, 0u, 3, 1.2f, 2.1f /* v1.6.0-35-M9N GPX1.1-STD */ };
   CHECK(p.mk == GPX_MK_NONE);
   gpx_fmt_point(buf, sizeof buf, &p);
   CHECK(!strstr(buf, "altura:mk") && strstr(buf, "<altura:hdg_acc>12.3</altura:hdg_acc></extensions></trkpt>\n"));
@@ -511,17 +511,18 @@ static void test_mark_format(void) {
   CHECK(strstr(buf, "</altura:hdg_acc><altura:mk>sw0 2026-11-27T21:57:01.960Z</altura:mk></extensions>"));
   p.mk = GPX_MK_SW1; p.mk_ms = 506600u; gpx_fmt_point(buf, sizeof buf, &p);
   CHECK(strstr(buf, "</altura:hdg_acc><altura:mk>sw1 506600</altura:mk></extensions>"));
-  CHECK(strstr(buf, "<time>2026-11-27T21:57:03.040Z</time><sat>17</sat>")); /* the point's own time is not the mark's */
+  CHECK(strstr(buf, "<time>2026-11-27T21:57:03.040Z</time><fix>3d</fix><sat>17</sat>")); /* v1.6.0-35-M9N GPX1.1-STD — the point's own time is not the mark's */
   /* Sizes. The widest mark is sw0 with a full timestamp (51 B); sw1 at the stopwatch's 99:59.9
      ceiling and at the largest uint32 are both shorter. One mark on the worst-case point still
      fits GPX_POINT_MAX with a segment break in front — by 11 bytes, which is why there is never
      a second mark on a point. And the launch burst (two ring fixes, the current point with its
      <type> and a mark, the break) fits the 1536 B pending buffer of gpx_logger.cpp. */
   gpx_point_t w = { -899999999, -1799999999, -1234.5f, 399.9f, 359.9f, 99.9f, 99, 99999.999, 999999.999, t,
-                    GPX_KIND_TRIP0, 42949.67f, GPX_MK_NONE, { 0 }, 0u };
+                    GPX_KIND_TRIP0, 42949.67f, GPX_MK_NONE, { 0 }, 0u,
+                    0, 100.0f, 100.0f /* v1.6.0-35-M9N GPX1.1-STD — fix_type 0 ("none"), vdop/pdop widest */ };
   char big[700];
   int plain = gpx_fmt_point(big, sizeof big, &w);
-  CHECK(plain == 432);
+  CHECK(plain == 483); /* v1.6.0-35-M9N GPX1.1-STD — was 432; +51 for <fix>none</fix> (15) + <vdop>100.0</vdop> (18) + <pdop>100.0</pdop> (18) */
   w.mk = GPX_MK_SW0; w.mk_t = g;
   int with = gpx_fmt_point(big, sizeof big, &w);
   CHECK(with - plain == 51 && with - plain < GPX_MK_MAX);
