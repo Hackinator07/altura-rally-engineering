@@ -35,6 +35,7 @@
    gpx_logger.cpp). This master folder's build_opt.h has no -D, so nothing below changes its firmware. */
 #include "gpx_logger.h"
 #include "sim_route.h" /* v1.0.69-M9N-35 CHANGE 1 — empty unless ALTURA_SIM */
+#include "service_code.h" /* v1.7.0-35-M9N CHANGE 1 — the battery service code; the same file as in the 4.3" sketch */
 #ifdef ALTURA_GPX_LOGGER
 #include "altqr.h" /* v1.0.52-M9N-35 CHANGE 1 — WI-FI screen join QR (Nayuki QR generator, MIT) */
 #endif
@@ -123,7 +124,7 @@
 
 //#define ALTURA_RICHO /* v1.0.9-M9N-35 CHANGE 2 — on only in the generated _RICHO folder (see the changelog) */
 //#define ALTURA_ARGONAUT /* v1.0.15-M9N-35 CHANGE 1 — on only in the generated _ARGONAUT folder (see the changelog) */
-#define FIRMWARE_VERSION_BASE "v1.6.1-35-M9N" /* v1.6.1-35-M9N; v1.6.0-35-M9N; v1.5.5-35-M9N; v1.5.4-35-M9N; v1.5.3-35-M9N; v1.5.2-35-M9N; v1.5.1-35-M9N; v1.5.0-35-M9N; v1.4.0-35-M9N; v1.3.4-35-M9N; v1.3.3-35-M9N; v1.3.2-35-M9N; v1.3.1-35-M9N; v1.3.0-35-M9N; v1.2.0-35-M9N; v1.1.39-35-M9N; v1.1.38-35-M9N — v1.1.38-35-M9N CHANGE 5: version scheme is now v[VERSION]-[DISPLAY]-[GPS], matching the 4.3" from v1.0.38-43-M9N. Earlier entries keep the name they shipped under. v1.1.37-M9N-35; v1.1.36-M9N-35; v1.1.35-M9N-35; v1.1.34-M9N-35; v1.1.33-M9N-35; v1.1.32-M9N-35; v1.1.31-M9N-35; v1.1.30-M9N-35; v1.1.29-M9N-35; v1.1.28-M9N-35; v1.1.27-M9N-35; v1.1.26-M9N-35; v1.1.25-M9N-35; v1.1.24-M9N-35; v1.1.23-M9N-35; v1.1.22-M9N-35; v1.1.21-M9N-35; v1.1.20-M9N-35; v1.1.19-M9N-35; v1.1.18-M9N-35; v1.1.17-M9N-35; v1.1.16-M9N-35; v1.1.15-M9N-35; v1.1.14-M9N-35; v1.1.13-M9N-35; v1.1.12-M9N-35; v1.1.11-M9N-35; v1.1.10-M9N-35; v1.1.9-M9N-35; v1.1.8-M9N-35; v1.1.7-M9N-35; v1.1.6-M9N-35; v1.1.5-M9N-35; v1.1.4-M9N-35; v1.1.3-M9N-35; v1.1.2-M9N-35; v1.1.1-M9N-35; v1.1.0-M9N-35; v1.0.99-M9N-35; v1.0.98-M9N-35; v1.0.97-M9N-35; v1.0.96-M9N-35; v1.0.95-M9N-35; v1.0.94-M9N-35; v1.0.93-M9N-35; v1.0.92-M9N-35; v1.0.91-M9N-35; v1.0.90-M9N-35; v1.0.89-M9N-35; v1.0.88-M9N-35; v1.0.87-M9N-35; v1.0.86-M9N-35; v1.0.85-M9N-35; v1.0.84-M9N-35; v1.0.83-M9N-35; v1.0.82-M9N-35; v1.0.81-M9N-35; v1.0.80-M9N-35; v1.0.79-M9N-35; v1.0.78-M9N-35; v1.0.77-M9N-35; v1.0.76-M9N-35; v1.0.75-M9N-35; v1.0.74-M9N-35; v1.0.73-M9N-35; v1.0.72-M9N-35; v1.0.71-M9N-35; v1.0.70-M9N-35; v1.0.69-M9N-35; v1.0.68-M9N-35; v1.0.67-M9N-35; v1.0.66-M9N-35; v1.0.65-M9N-35; v1.0.64-M9N-35; v1.0.63-M9N-35; v1.0.62-M9N-35; v1.0.61-M9N-35; v1.0.60-M9N-35; v1.0.59-M9N-35; v1.0.58-M9N-35; v1.0.57-M9N-35; v1.0.56-M9N-35; v1.0.55-M9N-35; v1.0.54-M9N-35; v1.0.53-M9N-35; v1.0.52-M9N-35; v1.0.51-M9N-35; v1.0.50-M9N-35; v1.0.49-M9N-35; v1.0.48-M9N-35; v1.0.47-M9N-35; v1.0.46-M9N-35; v1.0.45-M9N-35; v1.0.44-M9N-35; v1.0.43-M9N-35; v1.0.42-M9N-35; v1.0.41-M9N-35; v1.0.40-M9N-35; v1.0.39-M9N-35; v1.0.38-M9N-35; v1.0.37-M9N-35; v1.0.36-M9N-35; v1.0.35-M9N-35; v1.0.34-M9N-35; v1.0.33-M9N-35; v1.0.32-M9N-35; v1.0.31-M9N-35; v1.0.30-M9N-35; v1.0.29-M9N-35; v1.0.28-M9N-35; v1.0.27-M9N-35; v1.0.26-M9N-35; v1.0.25-M9N-35; v1.0.24-M9N-35; v1.0.23-M9N-35; v1.0.22-M9N-35; v1.0.21-M9N-35; v1.0.20-M9N-35; v1.0.19-M9N-35; v1.0.18-M9N-35; v1.0.17-M9N-35; v1.0.16-M9N-35; v1.0.15-M9N-35; v1.0.14-M9N-35; v1.0.13-M9N-35; v1.0.12-M9N-35; v1.0.11-M9N-35; v1.0.10-M9N-35; v1.0.9-M9N-35; v1.0.8-M9N-35; v1.0.7-M9N-35; v1.0.6-M9N-35; v1.0.5-M9N-35; v1.0.4-M9N-35; v1.0.3-M9N-35; v1.0.2-M9N-35; v1.0.1-M9N-35; v1.0.0-M9N-35 — NEO-M9N build, from v1.3.11-NeoGPS-35; v1.3.10-NeoGPS-35; v1.3.9-NeoGPS-35; v1.3.8-NeoGPS-35; v1.3.7-NeoGPS-35; v1.3.6-NeoGPS-35; v1.3.5-NeoGPS-35; v1.3.4-NeoGPS-35; v1.3.3-NeoGPS-35; v1.3.2-NeoGPS-35; v1.3.1-NeoGPS-35; v1.3.0-NeoGPS-35; v1.2.7-NeoGPS-35; v1.2.6-NeoGPS-35; v1.2.5-NeoGPS-35; v1.2.4-NeoGPS-35; v1.2.3-NeoGPS-35; v1.2.2-NeoGPS-35; v1.2.1-NeoGPS-35; v1.2.0-NeoGPS-35; v1.1.1-NeoGPS-35; v1.1.0-NeoGPS-35; v1.0.0-NeoGPS-35 CHANGE 7 — was "v1.0.88-NeoGPS" */
+#define FIRMWARE_VERSION_BASE "v1.7.0-35-M9N" /* v1.7.0-35-M9N; v1.6.1-35-M9N; v1.6.0-35-M9N; v1.5.5-35-M9N; v1.5.4-35-M9N; v1.5.3-35-M9N; v1.5.2-35-M9N; v1.5.1-35-M9N; v1.5.0-35-M9N; v1.4.0-35-M9N; v1.3.4-35-M9N; v1.3.3-35-M9N; v1.3.2-35-M9N; v1.3.1-35-M9N; v1.3.0-35-M9N; v1.2.0-35-M9N; v1.1.39-35-M9N; v1.1.38-35-M9N — v1.1.38-35-M9N CHANGE 5: version scheme is now v[VERSION]-[DISPLAY]-[GPS], matching the 4.3" from v1.0.38-43-M9N. Earlier entries keep the name they shipped under. v1.1.37-M9N-35; v1.1.36-M9N-35; v1.1.35-M9N-35; v1.1.34-M9N-35; v1.1.33-M9N-35; v1.1.32-M9N-35; v1.1.31-M9N-35; v1.1.30-M9N-35; v1.1.29-M9N-35; v1.1.28-M9N-35; v1.1.27-M9N-35; v1.1.26-M9N-35; v1.1.25-M9N-35; v1.1.24-M9N-35; v1.1.23-M9N-35; v1.1.22-M9N-35; v1.1.21-M9N-35; v1.1.20-M9N-35; v1.1.19-M9N-35; v1.1.18-M9N-35; v1.1.17-M9N-35; v1.1.16-M9N-35; v1.1.15-M9N-35; v1.1.14-M9N-35; v1.1.13-M9N-35; v1.1.12-M9N-35; v1.1.11-M9N-35; v1.1.10-M9N-35; v1.1.9-M9N-35; v1.1.8-M9N-35; v1.1.7-M9N-35; v1.1.6-M9N-35; v1.1.5-M9N-35; v1.1.4-M9N-35; v1.1.3-M9N-35; v1.1.2-M9N-35; v1.1.1-M9N-35; v1.1.0-M9N-35; v1.0.99-M9N-35; v1.0.98-M9N-35; v1.0.97-M9N-35; v1.0.96-M9N-35; v1.0.95-M9N-35; v1.0.94-M9N-35; v1.0.93-M9N-35; v1.0.92-M9N-35; v1.0.91-M9N-35; v1.0.90-M9N-35; v1.0.89-M9N-35; v1.0.88-M9N-35; v1.0.87-M9N-35; v1.0.86-M9N-35; v1.0.85-M9N-35; v1.0.84-M9N-35; v1.0.83-M9N-35; v1.0.82-M9N-35; v1.0.81-M9N-35; v1.0.80-M9N-35; v1.0.79-M9N-35; v1.0.78-M9N-35; v1.0.77-M9N-35; v1.0.76-M9N-35; v1.0.75-M9N-35; v1.0.74-M9N-35; v1.0.73-M9N-35; v1.0.72-M9N-35; v1.0.71-M9N-35; v1.0.70-M9N-35; v1.0.69-M9N-35; v1.0.68-M9N-35; v1.0.67-M9N-35; v1.0.66-M9N-35; v1.0.65-M9N-35; v1.0.64-M9N-35; v1.0.63-M9N-35; v1.0.62-M9N-35; v1.0.61-M9N-35; v1.0.60-M9N-35; v1.0.59-M9N-35; v1.0.58-M9N-35; v1.0.57-M9N-35; v1.0.56-M9N-35; v1.0.55-M9N-35; v1.0.54-M9N-35; v1.0.53-M9N-35; v1.0.52-M9N-35; v1.0.51-M9N-35; v1.0.50-M9N-35; v1.0.49-M9N-35; v1.0.48-M9N-35; v1.0.47-M9N-35; v1.0.46-M9N-35; v1.0.45-M9N-35; v1.0.44-M9N-35; v1.0.43-M9N-35; v1.0.42-M9N-35; v1.0.41-M9N-35; v1.0.40-M9N-35; v1.0.39-M9N-35; v1.0.38-M9N-35; v1.0.37-M9N-35; v1.0.36-M9N-35; v1.0.35-M9N-35; v1.0.34-M9N-35; v1.0.33-M9N-35; v1.0.32-M9N-35; v1.0.31-M9N-35; v1.0.30-M9N-35; v1.0.29-M9N-35; v1.0.28-M9N-35; v1.0.27-M9N-35; v1.0.26-M9N-35; v1.0.25-M9N-35; v1.0.24-M9N-35; v1.0.23-M9N-35; v1.0.22-M9N-35; v1.0.21-M9N-35; v1.0.20-M9N-35; v1.0.19-M9N-35; v1.0.18-M9N-35; v1.0.17-M9N-35; v1.0.16-M9N-35; v1.0.15-M9N-35; v1.0.14-M9N-35; v1.0.13-M9N-35; v1.0.12-M9N-35; v1.0.11-M9N-35; v1.0.10-M9N-35; v1.0.9-M9N-35; v1.0.8-M9N-35; v1.0.7-M9N-35; v1.0.6-M9N-35; v1.0.5-M9N-35; v1.0.4-M9N-35; v1.0.3-M9N-35; v1.0.2-M9N-35; v1.0.1-M9N-35; v1.0.0-M9N-35 — NEO-M9N build, from v1.3.11-NeoGPS-35; v1.3.10-NeoGPS-35; v1.3.9-NeoGPS-35; v1.3.8-NeoGPS-35; v1.3.7-NeoGPS-35; v1.3.6-NeoGPS-35; v1.3.5-NeoGPS-35; v1.3.4-NeoGPS-35; v1.3.3-NeoGPS-35; v1.3.2-NeoGPS-35; v1.3.1-NeoGPS-35; v1.3.0-NeoGPS-35; v1.2.7-NeoGPS-35; v1.2.6-NeoGPS-35; v1.2.5-NeoGPS-35; v1.2.4-NeoGPS-35; v1.2.3-NeoGPS-35; v1.2.2-NeoGPS-35; v1.2.1-NeoGPS-35; v1.2.0-NeoGPS-35; v1.1.1-NeoGPS-35; v1.1.0-NeoGPS-35; v1.0.0-NeoGPS-35 CHANGE 7 — was "v1.0.88-NeoGPS" */
 /* v1.5.3-35-M9N CHANGE 1 — ALTURA_BAT_TEST: a bench build for LOOKING at the low-battery badge and
    panel without running a pack down. It is switched on from build_opt.h (-DALTURA_BAT_TEST), never
    from this file, so the source of a test build and of a production build is the same file.
@@ -910,6 +911,12 @@ static lv_obj_t *scr_usage;
 static lv_obj_t *lblUsageTitle, *btnUsageBack, *divUsage, *btnUsageReplace;
 #define USAGE_ROWS 6
 static lv_obj_t *lblUsageKey[USAGE_ROWS], *lblUsageVal[USAGE_ROWS];
+/* v1.7.0-35-M9N CHANGE 1 — BATTERY SERVICE (USAGE > BATTERY SERVICE) and SERVICE CODE (its keypad). */
+static lv_obj_t *scr_batsvc, *lblBsTitle, *btnBsBack, *divBs, *lblBsTxt[4], *btnBsCode;
+#define SVC_KEYS 12
+static lv_obj_t *scr_svccode, *lblScTitle, *btnScBack, *divSc, *lblScTxt, *lblScMsg, *lblScUnit;
+static lv_obj_t *svcBox[SVC_DIGITS], *svcDot[SVC_DIGITS], *svcKey[SVC_KEYS];
+static void svcRefresh(); /* defined with buildSvcCodeUI(); called by applyTheme() */
 static lv_obj_t *capPwrSrc = nullptr;
 static lv_obj_t *iconPwrSrc = nullptr; /* v1.3.2-35-M9N CHANGE 3 — the POWER SOURCE glyph tracks the state too */
 void open_power_cb(lv_event_t *e);
@@ -997,7 +1004,7 @@ enum { ALT_CR_SCREEN = 1, ALT_CR_TOUCH, ALT_CR_CLR_TOT, ALT_CR_CLR_TRIP, ALT_CR_
 static const char *const ALT_CR_NAMES[] = { "?", "SCREEN", "TOUCH", "CLR TOTAL", "CLR TRIP", "ADJUST OK",
                                             "THEME OK", "FONT OK", "GENERAL OK", "F RESET" };
 static const char *const ALT_SCR_NAMES[] = { "?", "SPLASH", "MAIN", "MENU", "GPS", "CLOCK", "THEME", "FONT",
-                                             "F RESET", "DISPLAY", "GENERAL", "ADJUST", "BUTTON", "TIMER", "GPX LOG", "POWER", "USAGE" }; /* v1.5.0-35-M9N CHANGE 1 — POWER (15, was "?") and USAGE (16) */ /* v1.0.58-M9N-35 CHANGE 4 — TIMER, GPX LOG (were "?") */
+                                             "F RESET", "DISPLAY", "GENERAL", "ADJUST", "BUTTON", "TIMER", "GPX LOG", "POWER", "USAGE", "BATTERY SERVICE", "SERVICE CODE" }; /* v1.7.0-35-M9N CHANGE 1 — 17, 18 */ /* v1.5.0-35-M9N CHANGE 1 — POWER (15, was "?") and USAGE (16) */ /* v1.0.58-M9N-35 CHANGE 4 — TIMER, GPX LOG (were "?") */
 
 static uint32_t altFnv(const void *p, size_t n) {
   const uint8_t *b = (const uint8_t *)p;
@@ -1048,6 +1055,8 @@ static uint8_t altScrId(lv_obj_t *o) {
 #endif
   if (o == scr_power) return 15; /* v1.3.0-35-M9N CHANGE 2 */
   if (o == scr_usage) return 16; /* v1.5.0-35-M9N CHANGE 1 */
+  if (o == scr_batsvc) return 17; /* v1.7.0-35-M9N CHANGE 1 */
+  if (o == scr_svccode) return 18;
   return 0;
 }
 static void crumbPush(uint8_t code, int16_t a, int16_t b) {
@@ -1755,6 +1764,24 @@ void applyTheme() {
       lv_obj_set_style_text_color(lblUsageKey[r], lv_color_hex(t.fg), 0);
       lv_obj_set_style_text_color(lblUsageVal[r], lv_color_hex(t.fg), 0);
     }
+    lv_obj_set_style_bg_color(btnUsageReplace, lv_color_hex(t.btn), 0); /* v1.7.0-35-M9N CHANGE 1 — BATTERY SERVICE is an ordinary button (was dark red) */
+  }
+  if (scr_batsvc) { /* v1.7.0-35-M9N CHANGE 1 */
+    lv_obj_set_style_bg_color(scr_batsvc, lv_color_hex(t.bg), 0);
+    lv_obj_set_style_text_color(lblBsTitle, lv_color_hex(t.fg), 0);
+    lv_obj_set_style_bg_color(divBs, lv_color_hex(t.fg), 0);
+    lv_obj_set_style_bg_color(btnBsBack, lv_color_hex(t.btn), 0);
+    lv_obj_set_style_bg_color(btnBsCode, lv_color_hex(t.btn), 0);
+    for (lv_obj_t *l : lblBsTxt) lv_obj_set_style_text_color(l, lv_color_hex(t.fg), 0);
+  }
+  if (scr_svccode) { /* v1.7.0-35-M9N CHANGE 1 */
+    lv_obj_set_style_bg_color(scr_svccode, lv_color_hex(t.bg), 0);
+    lv_obj_set_style_text_color(lblScTitle, lv_color_hex(t.fg), 0);
+    lv_obj_set_style_text_color(lblScTxt, lv_color_hex(t.fg), 0);
+    lv_obj_set_style_text_color(lblScUnit, lv_color_hex(t.fg), 0);
+    lv_obj_set_style_bg_color(divSc, lv_color_hex(t.fg), 0);
+    lv_obj_set_style_bg_color(btnScBack, lv_color_hex(t.btn), 0);
+    svcRefresh(); /* boxes, message and keys */
   }
   if (scr_freset) lv_obj_set_style_bg_color(divFreset, lv_color_hex(t.fg), 0);
   if (scr_freset) lv_obj_set_style_text_color(lblFresetWarning, lv_color_hex(t.fg), 0);
@@ -2604,7 +2631,7 @@ static void childReady(lv_obj_t **scr, void (*build)()) {
 static bool forgetChild(lv_obj_t *s) {
   lv_obj_t **list[] = { &scr_gps, &scr_clock, &scr_theme, &scr_font, &scr_freset,
                         &scr_display, &scr_general, &scr_adjust, &scr_button,
-                        &scr_power, &scr_usage /* v1.5.0-35-M9N CHANGE 1 — USAGE; v1.3.0-35-M9N CHANGE 2 — rebuilt with the rest on a theme or font change */
+                        &scr_power, &scr_batsvc, &scr_svccode /* v1.7.0-35-M9N CHANGE 1 */, &scr_usage /* v1.5.0-35-M9N CHANGE 1 — USAGE; v1.3.0-35-M9N CHANGE 2 — rebuilt with the rest on a theme or font change */
 #ifdef ALTURA_GPX_LOGGER
                         , &scr_timer, &scr_wifi /* v1.0.49-M9N-35 CHANGE 2 */
 #endif
@@ -4271,10 +4298,12 @@ static void ask_freset_cb(lv_event_t *e) {
 
 /* v1.3.9-NeoGPS-35 CHANGE 1 — pop-up CANCEL: stop any countdown, close the
    pop-up, stay on the RESET / REBOOT screen. */
+static void svcPopDone(); /* v1.7.0-35-M9N CHANGE 1 — defined with buildSvcCodeUI() */
 static void pop_cancel_cb(lv_event_t *e) {
   (void)e;
   stopRebootCountdown();
   hideFresetPopup();
+  if (frPopMode == POP_REPLACE) svcPopDone(); /* v1.7.0-35-M9N CHANGE 1 — the accepted code is spent: back to USAGE */
 }
 
 /* v1.3.9-NeoGPS-35 CHANGE 1 — pop-up CONFIRM for REBOOT: count down
@@ -4298,6 +4327,7 @@ void confirm_freset_cb(lv_event_t *e) {
   if (frPopMode == POP_REPLACE) {
     hideFresetPopup();
     usageReplace();
+    svcPopDone(); /* v1.7.0-35-M9N CHANGE 1 — the pop-up is over the keypad now, not over USAGE */
     return;
   }
 #ifdef ALTURA_GPX_LOGGER
@@ -5785,11 +5815,7 @@ static void usageRefresh() {
   lv_label_set_text(lblUsageVal[5], b);
 }
 
-static void usage_replace_ask_cb(lv_event_t *e) {
-  (void)e;
-  childReady(&scr_freset, buildFResetUI); /* the confirm pop-up's objects; idempotent, as in open_power_cb() */
-  showFresetPopup(POP_REPLACE);
-}
+void open_batsvc_cb(lv_event_t *e); /* v1.7.0-35-M9N CHANGE 1 — was usage_replace_ask_cb(), which raised the confirm at once; the confirm now follows the service code (svc_key_cb) */
 
 void back_to_power_cb(lv_event_t *e) {
   (void)e;
@@ -5838,14 +5864,14 @@ void buildUsageUI() {
     lv_obj_set_style_text_color(lblUsageVal[r], lv_color_hex(0x1A2A6C), 0);
   }
 
-  /* v1.5.0-35-M9N CHANGE 2 — REPLACE BATTERY lives here, beside the history it clears, and not as a
+  /* v1.5.0-35-M9N CHANGE 2 — REPLACE BATTERY lived here, beside the history it clears, and not as a
      POWER tile: it is rare, it is destructive, and on the POWER row it would sit one tile from
-     CHARGED, which is pressed routinely. Red like every other destructive control, and it only
-     opens a confirm. */
-  btnUsageReplace = makeBtn(scr_usage, 100, 258, 280, 50, usage_replace_ask_cb);
-  applyDangerStyle(btnUsageReplace);
+     CHARGED, which is pressed routinely.
+     v1.7.0-35-M9N CHANGE 1 — the battery is not for the owner to replace, so this is BATTERY SERVICE: it
+     clears nothing itself and is no longer red. The reset is behind the service code. */
+  btnUsageReplace = makeBtn(scr_usage, 100, 258, 280, 50, open_batsvc_cb);
   lv_obj_t *lblUsgRep = makeBtnLabel(btnUsageReplace);
-  lv_label_set_text(lblUsgRep, "REPLACE BATTERY");
+  lv_label_set_text(lblUsgRep, "BATTERY SERVICE");
   lv_obj_set_style_text_font(lblUsgRep, &lv_font_montserrat_22, 0);
 }
 
@@ -5854,6 +5880,218 @@ void open_usage_cb(lv_event_t *e) {
   childReady(&scr_usage, buildUsageUI);
   usageRefresh();
   lv_screen_load_anim(scr_usage, ALTURA_ANIM_LEFT, ALTURA_ANIM_SLIDE_MS, 0, false);
+}
+
+/* ============================================================================
+   v1.7.0-35-M9N CHANGE 1 — BATTERY SERVICE and SERVICE CODE.
+   USAGE > BATTERY SERVICE says who replaces the battery and how to reach them; SERVICE CODE on it
+   opens a keypad; the right code raises the REPLACE BATTERY confirm that USAGE used to raise
+   directly. The rules (three tries, five minutes, where the code is kept) are in service_code.h.
+   USAGE stays built underneath; the two screens here replace each other, so only one of them is
+   ever in memory. ========================================================== */
+static const char *svcUnitName() {
+#ifdef ALTURA_GPX_LOGGER
+  return gpxApSsid(); /* the hotspot name: the one name the owner has already seen */
+#else
+  static char n[16] = { 0 };
+  if (!n[0]) {
+    uint64_t m = ESP.getEfuseMac(); /* byte 0 is the first of the address */
+    snprintf(n, sizeof n, "ALTURA-%02X%02X", (unsigned)((m >> 32) & 0xFF), (unsigned)(((m >> 40) + 1) & 0xFF)); /* + 1: the hotspot address, so both builds give one unit one name */
+  }
+  return n;
+#endif
+}
+void svcSerialCmd(const char *arg) { svcSerial(arg, svcUnitName()); } /* serial "K" command; called by gpxLoggerLoop() */
+
+static char svcEntry[SVC_DIGITS + 1] = { 0 };
+static uint8_t svcEntryN = 0;
+static bool svcSaidWrong = false;
+static bool svcWaitShown = false; /* the keypad is showing the countdown */
+static lv_timer_t *svcTimer = nullptr;
+
+static lv_obj_t *svcLabel(lv_obj_t *scr, const lv_font_t *font, int32_t x, int32_t y, int32_t w, lv_text_align_t align, const char *txt) {
+  lv_obj_t *l = lv_label_create(scr);
+  lv_label_set_text(l, txt);
+  lv_obj_set_width(l, w);
+  lv_obj_set_pos(l, x, y);
+  lv_obj_set_style_text_font(l, font, 0);
+  lv_obj_set_style_text_align(l, align, 0);
+  return l;
+}
+
+/* Title, BACK and divider, as on USAGE. applyTheme() colours them. */
+static lv_obj_t *svcScreen(const char *title, lv_event_cb_t backCb, lv_obj_t **lblTitle, lv_obj_t **btnBack, lv_obj_t **divider) {
+  lv_obj_t *s = lv_obj_create(NULL);
+  lv_obj_set_style_bg_opa(s, LV_OPA_COVER, 0);
+  lv_obj_clear_flag(s, LV_OBJ_FLAG_SCROLLABLE);
+  *lblTitle = svcLabel(s, &lv_font_montserrat_22, 15, 16, 300, LV_TEXT_ALIGN_LEFT, title);
+  *btnBack = makeBtn(s, 321, 5, 150, 48, backCb);
+  lv_obj_t *l = makeBtnLabel(*btnBack);
+  lv_label_set_text(l, LV_SYMBOL_NEW_LINE " BACK");
+  lv_obj_set_style_text_font(l, &lv_font_montserrat_24, 0);
+  lv_obj_t *d = lv_obj_create(s);
+  lv_obj_set_size(d, 480, 2);
+  lv_obj_set_pos(d, 0, 61);
+  lv_obj_set_style_bg_opa(d, LV_OPA_COVER, 0);
+  lv_obj_set_style_border_width(d, 0, 0);
+  lv_obj_set_style_radius(d, 0, 0);
+  lv_obj_set_style_pad_all(d, 0, 0);
+  *divider = d;
+  return s;
+}
+
+static void back_to_usage_cb(lv_event_t *e) {
+  (void)e;
+  goBack(scr_usage ? scr_usage : scr_menu, ALTURA_ANIM_RIGHT, ALTURA_ANIM_SLIDE_MS);
+}
+static void svcPopDone() { back_to_usage_cb(nullptr); } /* CONFIRM or CANCEL on the REPLACE BATTERY confirm */
+
+/* The boxes, the message and which keys answer. */
+static void svcRefresh() {
+  if (!scr_svccode) return;
+  const Theme &t = THEMES[themeIdx];
+  bool light = isLight(t.bg);
+  uint32_t left = svcWaitLeftS();
+  bool open = svcIsSet() && left == 0;
+  svcWaitShown = left != 0;
+  for (uint8_t i = 0; i < SVC_DIGITS; i++) {
+    lv_obj_set_style_bg_color(svcBox[i], light ? lv_color_white() : lv_color_black(), 0);
+    lv_obj_set_style_border_color(svcBox[i], lv_color_hex(t.fg), 0);
+    lv_obj_set_style_border_width(svcBox[i], open && i == svcEntryN ? 4 : 2, 0); /* the next digit goes here */
+    lv_obj_set_style_bg_color(svcDot[i], lv_color_hex(t.fg), 0);
+    if (i < svcEntryN) lv_obj_clear_flag(svcDot[i], LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(svcDot[i], LV_OBJ_FLAG_HIDDEN);
+  }
+  char b[72];
+  b[0] = 0;
+  if (!svcIsSet()) snprintf(b, sizeof b, "This unit has no code\nyet. Please contact us.");
+  else if (left) snprintf(b, sizeof b, "Please wait %lu:%02lu\nbefore trying again.", (unsigned long)(left / 60u), (unsigned long)(left % 60u));
+  else if (svcSaidWrong) snprintf(b, sizeof b, "That code was not\nrecognized.\n%u %s left.", (unsigned)svcTriesLeft(), svcTriesLeft() == 1 ? "try" : "tries");
+  lv_label_set_text(lblScMsg, b);
+  lv_obj_set_style_text_color(lblScMsg, lv_color_hex(light ? 0x8B0000 : 0xFF6B6B), 0);
+  for (uint8_t i = 0; i < SVC_KEYS; i++) {
+    bool ok = i == SVC_KEYS - 1;
+    bool on = open && (!ok || svcEntryN == SVC_DIGITS);
+    lv_obj_set_style_bg_color(svcKey[i], lv_color_hex(ok && on ? t.tile : t.btn), 0);
+    lv_obj_set_style_opa(svcKey[i], on ? LV_OPA_COVER : LV_OPA_40, 0);
+    if (on) lv_obj_add_flag(svcKey[i], LV_OBJ_FLAG_CLICKABLE);
+    else lv_obj_clear_flag(svcKey[i], LV_OBJ_FLAG_CLICKABLE);
+  }
+}
+
+static void svcEntryClear() {
+  memset(svcEntry, 0, sizeof svcEntry);
+  svcEntryN = 0;
+}
+
+/* Twice a second while the keypad exists: runs the countdown and wakes the keys when it ends. */
+static void svc_tick_cb(lv_timer_t *t) {
+  (void)t;
+  if (!svcWaitShown) return;
+  if (svcWaitLeftS() == 0) svcSaidWrong = false; /* the wait is over: start clean, no old message */
+  svcRefresh();
+}
+
+/* Keys 0..8 are 1..9, then delete, 0 and the check mark. */
+static void svc_key_cb(lv_event_t *e) {
+  uint8_t k = (uint8_t)(uintptr_t)lv_obj_get_user_data((lv_obj_t *)lv_event_get_target(e));
+  if (k == SVC_KEYS - 1) {
+    if (svcEntryN != SVC_DIGITS) return;
+    uint8_t res = svcTry(svcEntry);
+    svcEntryClear();
+    svcSaidWrong = res == SVC_WRONG;
+    svcRefresh();
+    if (res == SVC_OK) {
+      childReady(&scr_freset, buildFResetUI); /* the confirm pop-up's objects; idempotent, as in open_power_cb() */
+      showFresetPopup(POP_REPLACE);
+    }
+    return;
+  }
+  svcSaidWrong = false;
+  if (k == 9) {
+    if (svcEntryN) svcEntry[--svcEntryN] = 0;
+  } else if (svcEntryN < SVC_DIGITS) {
+    svcEntry[svcEntryN++] = k == 10 ? '0' : (char)('1' + k);
+  }
+  svcRefresh();
+}
+
+static void svc_gone_cb(lv_event_t *e) {
+  (void)e;
+  if (svcTimer) lv_timer_delete(svcTimer);
+  svcTimer = nullptr;
+  svcEntryClear();
+}
+
+static void back_to_batsvc_cb(lv_event_t *e);
+void buildSvcCodeUI() {
+  scr_svccode = svcScreen("SERVICE CODE", back_to_batsvc_cb, &lblScTitle, &btnScBack, &divSc);
+  lblScTxt = svcLabel(scr_svccode, &lv_font_montserrat_18, 21, 74, 222, LV_TEXT_ALIGN_LEFT, "For authorized repair\nafter a new battery\nhas been fitted.");
+  for (uint8_t i = 0; i < SVC_DIGITS; i++) {
+    lv_obj_t *b = lv_obj_create(scr_svccode);
+    lv_obj_remove_style_all(b);
+    lv_obj_set_size(b, 31, 40);
+    lv_obj_set_pos(b, 21 + i * 36, 150);
+    lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_opa(b, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(b, 6, 0);
+    lv_obj_t *d = lv_obj_create(b);
+    lv_obj_remove_style_all(d);
+    lv_obj_set_size(d, 12, 12);
+    lv_obj_center(d);
+    lv_obj_set_style_radius(d, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_opa(d, LV_OPA_COVER, 0);
+    svcBox[i] = b;
+    svcDot[i] = d;
+  }
+  lblScMsg = svcLabel(scr_svccode, &lv_font_montserrat_18, 21, 202, 222, LV_TEXT_ALIGN_LEFT, "");
+  char u[32];
+  snprintf(u, sizeof u, "Unit %s", svcUnitName());
+  lblScUnit = svcLabel(scr_svccode, &lv_font_montserrat_18, 21, 284, 222, LV_TEXT_ALIGN_LEFT, u);
+  static const char *const K[SVC_KEYS] = { "1", "2", "3", "4", "5", "6", "7", "8", "9", LV_SYMBOL_BACKSPACE, "0", LV_SYMBOL_OK };
+  for (uint8_t i = 0; i < SVC_KEYS; i++) {
+    svcKey[i] = makeBtn(scr_svccode, 252 + (i % 3) * 74, 70 + (i / 3) * 61, 68, 55, svc_key_cb);
+    lv_obj_set_user_data(svcKey[i], (void *)(uintptr_t)i);
+    lv_obj_t *l = makeBtnLabel(svcKey[i]);
+    lv_label_set_text(l, K[i]);
+    lv_obj_set_style_text_font(l, &lv_font_montserrat_24, 0);
+  }
+  svcEntryClear();
+  svcSaidWrong = false;
+  if (!svcTimer) svcTimer = lv_timer_create(svc_tick_cb, 500, NULL);
+  lv_obj_add_event_cb(scr_svccode, svc_gone_cb, LV_EVENT_DELETE, NULL);
+}
+
+static void open_svccode_cb(lv_event_t *e) {
+  (void)e;
+  childReady(&scr_svccode, buildSvcCodeUI);
+  goBack(scr_svccode, ALTURA_ANIM_LEFT, ALTURA_ANIM_SLIDE_MS); /* frees BATTERY SERVICE; BACK builds it again */
+}
+
+void buildBatSvcUI() {
+  scr_batsvc = svcScreen("BATTERY SERVICE", back_to_usage_cb, &lblBsTitle, &btnBsBack, &divBs);
+  lblBsTxt[0] = svcLabel(scr_batsvc, &lv_font_montserrat_18, 21, 76, 440, LV_TEXT_ALIGN_LEFT, "The battery is built in and is not designed to be\nreplaced by the user.");
+  lblBsTxt[1] = svcLabel(scr_batsvc, &lv_font_montserrat_18, 21, 130, 440, LV_TEXT_ALIGN_LEFT, "If your battery needs replacement, please\ncontact us. We will be happy to help.");
+  lblBsTxt[2] = svcLabel(scr_batsvc, &lv_font_montserrat_24, 21, 186, 438, LV_TEXT_ALIGN_CENTER, "support@alturarally.com");
+  char u[32];
+  snprintf(u, sizeof u, "Unit %s", svcUnitName());
+  lblBsTxt[3] = svcLabel(scr_batsvc, &lv_font_montserrat_18, 21, 220, 438, LV_TEXT_ALIGN_CENTER, u);
+  btnBsCode = makeBtn(scr_batsvc, 100, 258, 280, 50, open_svccode_cb);
+  lv_obj_t *l = makeBtnLabel(btnBsCode);
+  lv_label_set_text(l, "SERVICE CODE");
+  lv_obj_set_style_text_font(l, &lv_font_montserrat_22, 0);
+}
+
+static void back_to_batsvc_cb(lv_event_t *e) {
+  (void)e;
+  childReady(&scr_batsvc, buildBatSvcUI);
+  goBack(scr_batsvc, ALTURA_ANIM_RIGHT, ALTURA_ANIM_SLIDE_MS);
+}
+
+void open_batsvc_cb(lv_event_t *e) {
+  (void)e;
+  childReady(&scr_batsvc, buildBatSvcUI);
+  lv_screen_load_anim(scr_batsvc, ALTURA_ANIM_LEFT, ALTURA_ANIM_SLIDE_MS, 0, false); /* USAGE stays built, as POWER does under USAGE */
 }
 
 void buildPowerUI() {
@@ -6895,7 +7133,7 @@ static void gpxLockCheck() {
      to be rebuilt. */
   stopRebootCountdown();
   {
-    lv_obj_t **fam[] = { &scr_usage, &scr_power, &scr_freset };
+    lv_obj_t **fam[] = { &scr_batsvc, &scr_svccode, /* v1.7.0-35-M9N CHANGE 1 */ &scr_usage, &scr_power, &scr_freset };
     for (lv_obj_t **f : fam) {
       if (!*f) continue; /* not built, or it was the screen showing and the block above has freed it */
       lv_obj_t *o = *f;
@@ -10546,6 +10784,7 @@ void setup() {
     index should not outlive the read that produced it. */
   batRestore(); /* v1.0.4-M9N-35 CHANGE 1 — battery estimate from NVS */
   usageRestore(); /* v1.5.0-35-M9N CHANGE 1 — USAGE ledger from its own NVS namespace */
+  svcBegin(); /* v1.7.0-35-M9N CHANGE 1 — the service code from its own NVS namespace */
 
   // Restore font
   fontIdx = prefs.getUChar("font_idx", 0);
@@ -10879,6 +11118,19 @@ static void memCycStep(void) {
 void loop() {
 #ifdef ALTURA_GPX_LOGGER
   gpxLoggerLoop(); /* v1.0.48-M9N-35 CHANGE 1 — serial L / S commands, 10 s status line */
+#else
+  { /* v1.7.0-35-M9N CHANGE 1 — this build has no serial console, so it reads the "K" command itself */
+    static char cmd[12];
+    static uint8_t cn = 0;
+    while (Serial.available()) {
+      char ch = (char)Serial.read();
+      if (ch == '\r') continue;
+      if (ch != '\n') { if (cn < sizeof cmd - 1) cmd[cn++] = ch; continue; }
+      cmd[cn] = 0;
+      cn = 0;
+      if (cmd[0] == 'K') svcSerialCmd(cmd + 1);
+    }
+  }
 #endif
   /* v4.9.8 CHANGE 4 — Register loop() (Core 1) with the hardware watchdog.
        Prior to this change esp_task_wdt_add() was called only from gpsTask()

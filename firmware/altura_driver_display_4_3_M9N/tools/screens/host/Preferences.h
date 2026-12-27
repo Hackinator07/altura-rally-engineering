@@ -18,4 +18,6 @@ public:
   float getFloat(const char *, float d = 0) { return d; }
   bool getBool(const char *, bool d = false) { return d; }
   bool isKey(const char *) { return false; }
+  size_t putString(const char *, const char *) { return 1; } /* v1.2.0-43-M9N — service_code.h */
+  size_t getString(const char *, char *buf, size_t n) { if (n) buf[0] = 0; return 0; }
 };

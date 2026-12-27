@@ -109,6 +109,7 @@ void gpxCardWatchNudge(void); /* v1.0.97-M9N-35 CHANGE 1 — non-blocking replac
 bool gpxCardInfo(uint32_t *free_mb, uint32_t *tot_mb);
 /* v1.0.57-M9N-35 CHANGE 5 — new hotspot password (factory reset). */
 void gpxApPassReset(void);
+void svcSerialCmd(const char *arg); /* v1.7.0-35-M9N CHANGE 1 — in the sketch: the serial "K" command */
 /* Hotspot name ("ALTURA-xxxx") and the number of phones joined. */
 const char *gpxApSsid(void);
 uint8_t gpxApClients(void);

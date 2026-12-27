@@ -2,6 +2,55 @@
 
 Newest first. Each version block lists its CHANGE and BUG FIX entries with WAS, NOW, Scope and Revert. Up to v1.0.40-M9N-35 these blocks were the comment header of `altura_rally_ubx_crowpanel_M9N_35.ino`; they were moved here unchanged in v1.0.41-M9N-35 (2026-11-26). The change sites in the code still carry version-keyed comments.
 
+## v1.7.0-35-M9N
+
+```text
+  CHANGE 1 — BATTERY SERVICE and a six-digit service code in place of the open REPLACE BATTERY.
+    WHY — the battery is not for the owner to replace, but the ledger still has to be cleared when a
+      repairer fits a new one. Plan, with what other makers do: battery-service-code-plan.md in the
+      project documents.
+    WAS — USAGE had a dark red REPLACE BATTERY button that raised the confirm for anybody.
+    NOW — USAGE > BATTERY SERVICE (themed, clears nothing) says who replaces the battery, gives
+      support@alturarally.com and the unit's name, and has SERVICE CODE. That opens a keypad. The
+      right code raises the same REPLACE BATTERY confirm as before, which runs the same
+      usageReplace(). CONFIRM and CANCEL both return to USAGE.
+      The code is different for every unit. It is made by the first-flash tool, recorded in
+      units.csv and sent once over USB; it is not in this source. Kept in NVS namespace "svc", so
+      F RESET and REPLACE BATTERY do not touch it. Three wrong codes start a five-minute wait. The
+      count is stored before each compare, so switching off does not save a try, and a restart
+      during the wait starts it again.
+      A unit without a code (any unit updated over Wi-Fi) shows "This unit has no code yet" and its
+      ledger cannot be cleared until the first-flash tool has given it one.
+      Serial: "K?" and "K" with six digits (service_code.h). A unit that has a code never takes
+      another; a "K" check counts as a try. The code is never printed. gpxLoggerLoop()'s command
+      buffer is 12 bytes, was 8. The build without the logger reads "K" itself in loop().
+      The unit's name is the hotspot name, ALTURA-xxxx.
+    LIMIT — stops an owner clearing the ledger by accident or curiosity. A person with a USB cable
+      can erase the flash or build other firmware.
+    Scope — service_code.h (new, the same file as in the 4.3" sketch); the .ino: buildUsageUI(),
+      the new block after open_usage_cb(), applyTheme(), forgetChild(), altScrId() 17 and 18,
+      pop_cancel_cb(), confirm_freset_cb(), the hotspot clean-up list, setup(), loop();
+      gpx_logger.cpp gpxLoggerLoop(), gpx_logger.h. usageReplace(), the confirm pop-up, CHARGED and
+      the estimate are unchanged.
+    Revert — restore usage_replace_ask_cb() on the USAGE button and take the block out.
+
+  FIRMWARE_VERSION_BASE. No partition, web page or settings change; the updater stays U1.
+  TEST — PC: tests/test_service_code.cpp 69 / 0, tests/test_battery.py 0 failed.
+      screens host renders through the real key callbacks: no code, typing, wrong code, the wait and
+              its end, accepted, CONFIRM. The keypad checked in all 18 themes. Every other screen is
+              pixel for pixel as in v1.6.1 apart from the version text.
+      build   _gpx_logger, arduino-cli 1.3.1 on Linux, core esp32 4.0.0, 8MB, DIO: 2,723,328 B,
+              sha256 e1f1c14c...b3c43beb. This is altura-35-M9N-v1.7.0.bin in the first-flash tool.
+              Not built in the Arduino IDE this time. The same tool chain given the v1.6.1 source
+              makes code sections of exactly the published v1.6.1 sizes; only read-only data differs,
+              by the length of the folder names compiled into it.
+      unit    2026-12-27, one 4 MB unit, written by the first-flash tool: five regions verified,
+              started, code set and recorded. On the unit: the code is accepted; three wrong codes
+              start the wait, and it is still there after power off and on.
+      Still to check: an 8 MB unit; an update to this version over Wi-Fi, and that it keeps the
+              code; F RESET; the keypad with gloves; a drive.
+```
+
 ## v1.6.1-35-M9N
 
 ```text

@@ -1822,7 +1822,7 @@ void gpxLoggerLoop(void) {
     }
   }
   gpxOtaConfirmTick(); /* v1.0.50-M9N-35 CHANGE 1 */
-  static char cmd[8]; static uint8_t cn = 0;
+  static char cmd[12]; static uint8_t cn = 0; /* v1.7.0-35-M9N CHANGE 1 — was 8, one short of "K" and six digits with room to see a seventh */
   while (Serial.available()) {
     char ch = (char)Serial.read();
     if (ch == '\r') continue;
@@ -1830,6 +1830,7 @@ void gpxLoggerLoop(void) {
     cmd[cn] = 0; cn = 0;
     if (cmd[0] == 'L' && cmd[1] == 0) gpxListFiles();
     else if (cmd[0] == 'S' && cmd[1] == 0) lastLine = 0; /* print the status line now */
+    else if (cmd[0] == 'K') svcSerialCmd(cmd + 1); /* v1.7.0-35-M9N CHANGE 1 — battery service code: K? and K with six digits (service_code.h) */
     else if (cmd[0] == 'H' && (cmd[1] == '0' || cmd[1] == '1') && cmd[2] == 0) gpxHotspotSet(cmd[1] == '1'); /* v1.0.49-M9N-35 — test: hotspot off / on (not saved) */
     else if (cmd[0] == 'M' && (cmd[1] == '0' || cmd[1] == '1') && cmd[2] == 0) { gpxLinkMuteSet(cmd[1] == '1'); Serial.printf("[GPX] link %s\n", cmd[1] == '1' ? "muted until power-off" : "on"); } /* v1.0.49-M9N-35 CHANGE 3 */
     else if (cmd[0] == 'R' && cmd[1] == 0) { Serial.println("[GPX] restart"); Serial.flush(); ESP.restart(); }

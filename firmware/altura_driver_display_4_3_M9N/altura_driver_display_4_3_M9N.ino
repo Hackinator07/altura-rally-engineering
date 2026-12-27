@@ -1,5 +1,5 @@
 // ============================================================
-// altura_driver_display_4_3_M9N.ino — Altura Driver Display (speedometer)  v1.1.4-43-M9N
+// altura_driver_display_4_3_M9N.ino — Altura Driver Display (speedometer)  v1.2.0-43-M9N
 //
 // Change history: CHANGELOG.md in this sketch folder, newest first.
 // Every change gets a block there (version, CHANGE / BUG FIX, WAS, NOW,
@@ -17,6 +17,7 @@
 #include "esp_system.h" /* v1.0.8-DD43 CHANGE 2 — esp_reset_reason() */
 #include "esp_sleep.h" /* v1.0.4-DD43-M9N CHANGE 1 — backstop deep sleep */
 #include "driver/gpio.h" /* v1.0.4-DD43-M9N CHANGE 1 — gpio_hold_en / gpio_hold_dis */
+#include "service_code.h" /* v1.2.0-43-M9N CHANGE 1 — the battery service code; the same file as in the 3.5" sketch */
 #include "loon_argb8888.h"
 #include "kinkon_art.h" /* v1.1.2-43-M9N CHANGE 1 — SPEED CHIME panel artwork. Unconditional,
    beside loon: argonaut_argb8888.h below sits inside #ifdef ALTURA_ARGONAUT, and putting this
@@ -24,7 +25,7 @@
 
 //#define ALTURA_RICHO /* v1.0.6-DD43-M9N CHANGE 2 — on only in the generated _RICHO folder (see the changelog) */
 //#define ALTURA_ARGONAUT /* v1.0.17-DD43-M9N CHANGE 1 — on only in the generated _ARGONAUT folder (see the changelog) */
-#define FIRMWARE_VERSION_BASE "v1.1.4-43-M9N" /* v1.1.4-43-M9N; v1.1.3-43-M9N; v1.1.2-43-M9N; v1.1.1-43-M9N; v1.1.0-43-M9N; v1.0.39-43-M9N; v1.0.38-43-M9N — v1.0.38-43-M9N CHANGE 3: version scheme is now v[VERSION]-[DISPLAY]-[GPS]; the display field drops the "DD" prefix (DD43 -> 43). Earlier entries keep the name they shipped under. v1.0.37-DD43-M9N; v1.0.36-DD43-M9N; v1.0.35-DD43-M9N; v1.0.34-DD43-M9N; v1.0.33-DD43-M9N; v1.0.32-DD43-M9N; v1.0.31-DD43-M9N; v1.0.30-DD43-M9N; v1.0.29-DD43-M9N; v1.0.28-DD43-M9N; v1.0.27-DD43-M9N; v1.0.26-DD43-M9N; v1.0.25-DD43-M9N; v1.0.24-DD43-M9N; v1.0.23-DD43-M9N; v1.0.22-DD43-M9N; v1.0.21-DD43-M9N; v1.0.20-DD43-M9N; v1.0.19-DD43-M9N; v1.0.18-DD43-M9N; v1.0.17-DD43-M9N; v1.0.16-DD43-M9N; v1.0.15-DD43-M9N; v1.0.14-DD43-M9N; v1.0.13-DD43-M9N; v1.0.12-DD43-M9N; v1.0.11-DD43-M9N; v1.0.10-DD43-M9N; v1.0.9-DD43-M9N; v1.0.8-DD43-M9N; v1.0.7-DD43-M9N; v1.0.6-DD43-M9N; v1.0.5-DD43-M9N; v1.0.4-DD43-M9N; v1.0.3-DD43-M9N; v1.0.2-DD43-M9N; v1.0.1-DD43-M9N; v1.0.0-DD43-M9N — 25 Hz build from v1.0.11-DD43; v1.0.11-DD43; v1.0.10-DD43; v1.0.9-DD43; v1.0.8-DD43; v1.0.7-DD43; v1.0.6-DD43; v1.0.5-DD43; v1.0.4-DD43; v1.0.3-DD43; v1.0.2-DD43; v1.0.1-DD43; v1.0.0-DD43 */
+#define FIRMWARE_VERSION_BASE "v1.2.0-43-M9N" /* v1.2.0-43-M9N; v1.1.4-43-M9N; v1.1.3-43-M9N; v1.1.2-43-M9N; v1.1.1-43-M9N; v1.1.0-43-M9N; v1.0.39-43-M9N; v1.0.38-43-M9N — v1.0.38-43-M9N CHANGE 3: version scheme is now v[VERSION]-[DISPLAY]-[GPS]; the display field drops the "DD" prefix (DD43 -> 43). Earlier entries keep the name they shipped under. v1.0.37-DD43-M9N; v1.0.36-DD43-M9N; v1.0.35-DD43-M9N; v1.0.34-DD43-M9N; v1.0.33-DD43-M9N; v1.0.32-DD43-M9N; v1.0.31-DD43-M9N; v1.0.30-DD43-M9N; v1.0.29-DD43-M9N; v1.0.28-DD43-M9N; v1.0.27-DD43-M9N; v1.0.26-DD43-M9N; v1.0.25-DD43-M9N; v1.0.24-DD43-M9N; v1.0.23-DD43-M9N; v1.0.22-DD43-M9N; v1.0.21-DD43-M9N; v1.0.20-DD43-M9N; v1.0.19-DD43-M9N; v1.0.18-DD43-M9N; v1.0.17-DD43-M9N; v1.0.16-DD43-M9N; v1.0.15-DD43-M9N; v1.0.14-DD43-M9N; v1.0.13-DD43-M9N; v1.0.12-DD43-M9N; v1.0.11-DD43-M9N; v1.0.10-DD43-M9N; v1.0.9-DD43-M9N; v1.0.8-DD43-M9N; v1.0.7-DD43-M9N; v1.0.6-DD43-M9N; v1.0.5-DD43-M9N; v1.0.4-DD43-M9N; v1.0.3-DD43-M9N; v1.0.2-DD43-M9N; v1.0.1-DD43-M9N; v1.0.0-DD43-M9N — 25 Hz build from v1.0.11-DD43; v1.0.11-DD43; v1.0.10-DD43; v1.0.9-DD43; v1.0.8-DD43; v1.0.7-DD43; v1.0.6-DD43; v1.0.5-DD43; v1.0.4-DD43; v1.0.3-DD43; v1.0.2-DD43; v1.0.1-DD43; v1.0.0-DD43 */
 #ifdef ALTURA_RICHO
 #define FIRMWARE_VERSION FIRMWARE_VERSION_BASE "-RICHO" /* v1.0.6-DD43-M9N CHANGE 2 */
 #elif defined(ALTURA_ARGONAUT)
@@ -477,6 +478,12 @@ static lv_obj_t *frPopRebootConfirm; /* CONFIRM for REBOOT (theme colours) */
 static lv_obj_t *scr_power, *capPwrSrc, *iconPwrSrc;
 #define USAGE_ROWS 6 /* v1.1.1-43-M9N CHANGE 2 — was 4: + Tracking since, Battery age */
 static lv_obj_t *scr_usage, *lblUsageVal[USAGE_ROWS];
+/* v1.2.0-43-M9N CHANGE 1 — BATTERY SERVICE (USAGE > BATTERY SERVICE) and SERVICE CODE (its keypad). */
+static lv_obj_t *scr_batsvc;
+#define SVC_KEYS 12
+static lv_obj_t *scr_svccode, *lblScMsg, *svcBox[SVC_DIGITS], *svcDot[SVC_DIGITS], *svcKey[SVC_KEYS];
+static lv_timer_t *svcTimer = NULL;
+static void svcRefresh(); /* defined with buildSvcCodeScr(); called by applyTheme() */
 static lv_obj_t *scr_chime, *btnChimeConfirm, *btnKkOn, *btnKkOff; /* v1.1.2-43-M9N CHANGE 1 */
 /* v1.0.13-DD43-M9N CHANGE 1 — GAUGE screen and the gauge on the speed screen */
 static lv_obj_t *scr_gauge, *btnGaugeConfirm, *gaugeTile[NUM_GAUGES], *gaugeObj = NULL;
@@ -2241,7 +2248,7 @@ static void applyTheme() {
   /* v1.0.11-DD43-M9N CHANGE 1 — speed screen + every menu screen (was scr_speed, scr_opt, scr_disp, scr_recunit) */
   lv_obj_set_style_bg_color(scr_speed, lv_color_hex(t.bg), 0);
   lv_obj_set_style_text_color(scr_speed, lv_color_hex(t.fg), 0); /* inherited by plain labels */
-  lv_obj_t *menuScrs[] = { scr_menu, scr_limits, scr_mode, scr_display, scr_theme, scr_font, scr_link, scr_freset, scr_gauge, scr_power, scr_usage, scr_chime }; /* v1.1.0-43-M9N CHANGE 2 / 6 — + scr_power, scr_usage */
+  lv_obj_t *menuScrs[] = { scr_menu, scr_limits, scr_mode, scr_display, scr_theme, scr_font, scr_link, scr_freset, scr_gauge, scr_power, scr_usage, scr_chime, scr_batsvc, scr_svccode /* v1.2.0-43-M9N CHANGE 1 */ }; /* v1.1.0-43-M9N CHANGE 2 / 6 — + scr_power, scr_usage */
   for (lv_obj_t *ms : menuScrs) { /* v1.0.20-DD43-M9N CHANGE 1 — the screens that are built now (was menuScr[] / menuDiv[]) */
     if (!ms) continue;
     lv_obj_set_style_bg_color(ms, lv_color_hex(t.bg), 0);
@@ -2267,6 +2274,7 @@ static void applyTheme() {
   if (lblWbTxt) lv_obj_set_style_text_color(lblWbTxt, lv_color_hex(warnColour()), 0); /* v1.0.7-DD43 CHANGE 2 — was COL_WARN_YELLOW */
   if (lblWaTxt) lv_obj_set_style_text_color(lblWaTxt, lv_color_hex(COL_ALARM_RED), 0);
   lv_obj_set_style_text_color(lblNoSignal, lv_color_hex(t.fg), 0);
+  svcRefresh(); /* v1.2.0-43-M9N CHANGE 1 — only does anything while the keypad exists */
   refreshOptions();
   cacheSpeedCol = 0xFFFFFFFF;
 }
@@ -2474,6 +2482,8 @@ static void buildGaugeScr();
 static void buildPowerScr(); /* v1.1.0-43-M9N CHANGE 2 */
 static void buildUsageScr(); /* v1.1.0-43-M9N CHANGE 6 */
 static void buildChimeScr(); /* v1.1.2-43-M9N CHANGE 1 */
+static void buildBatSvcScr();  /* v1.2.0-43-M9N CHANGE 1 */
+static void buildSvcCodeScr();
 
 /* Builder for a screen pointer; NULL for the screens that are never freed. */
 static ScrBuild childBuilder(lv_obj_t **scr) {
@@ -2488,6 +2498,8 @@ static ScrBuild childBuilder(lv_obj_t **scr) {
   if (scr == &scr_power) return buildPowerScr; /* v1.1.0-43-M9N CHANGE 2 */
   if (scr == &scr_usage) return buildUsageScr; /* v1.1.0-43-M9N CHANGE 6 */
   if (scr == &scr_chime) return buildChimeScr; /* v1.1.2-43-M9N CHANGE 1 */
+  if (scr == &scr_batsvc) return buildBatSvcScr; /* v1.2.0-43-M9N CHANGE 1 */
+  if (scr == &scr_svccode) return buildSvcCodeScr;
   return NULL;
 }
 
@@ -2539,6 +2551,12 @@ static bool forgetChild(lv_obj_t *s) {
     for (uint8_t i = 0; i < USAGE_ROWS; i++) lblUsageVal[i] = NULL;
   } else if (s == scr_chime) { /* v1.1.2-43-M9N CHANGE 1 */
     scr_chime = btnChimeConfirm = btnKkOn = btnKkOff = NULL;
+  } else if (s == scr_batsvc) { /* v1.2.0-43-M9N CHANGE 1 */
+    scr_batsvc = NULL;
+  } else if (s == scr_svccode) {
+    scr_svccode = lblScMsg = NULL;
+    for (uint8_t i = 0; i < SVC_DIGITS; i++) svcBox[i] = svcDot[i] = NULL;
+    for (uint8_t i = 0; i < SVC_KEYS; i++) svcKey[i] = NULL;
   } else {
     return false;
   }
@@ -2945,6 +2963,7 @@ static void pop_cancel_cb(lv_event_t *e) {
   (void)e;
   stopRebootCountdown();
   hideFresetPopup();
+  if (frPopMode == POP_REPLACE) menuGo(&scr_usage); /* v1.2.0-43-M9N CHANGE 1 — the accepted code is spent: back to USAGE */
 }
 
 /* Pop-up CONFIRM for REBOOT: count down in the pop-up, then restart. A tap
@@ -2972,6 +2991,7 @@ static void confirm_freset_cb(lv_event_t *e) {
   if (frPopMode == POP_REPLACE) {
     hideFresetPopup();
     usageReplace();
+    menuGo(&scr_usage); /* v1.2.0-43-M9N CHANGE 1 — the pop-up is over the keypad now, not over USAGE */
     return;
   }
   stopRebootCountdown();
@@ -4307,11 +4327,6 @@ static void usageRefresh() {
   lv_label_set_text(lblUsageVal[5], b);
 }
 
-static void usage_replace_ask_cb(lv_event_t *e) {
-  (void)e;
-  showFresetPopup(POP_REPLACE);
-}
-
 /* v1.1.1-43-M9N CHANGE 2 — six rows on a 272 px panel. The 3.5" has 320 px and spaces its rows at
    30 px from y 72; here that would put the last row at y 222 and leave no room for the button. At
    26 px from y 70 the rows end at y 221 (montserrat_18 is 21 px tall) and the 42 px button runs
@@ -4327,14 +4342,177 @@ static void buildUsageScr() {
     lv_obj_set_size(lblUsageVal[r], 219, 24);
     lv_obj_set_style_text_align(lblUsageVal[r], LV_TEXT_ALIGN_RIGHT, 0);
   }
-  /* REPLACE BATTERY lives beside the history it clears, not on POWER one tile from CHARGED.
-     Dark red, not MENU_FLAG_BTN, so applyTheme() leaves the colour alone. */
-  lv_obj_t *bRep = makeBtn(scr_usage, 100, 226, 280, 42); /* v1.1.1-43-M9N CHANGE 2 — was (100, 204, 280, 55) */
-  lv_obj_set_style_bg_color(bRep, lv_color_hex(0x8B0000), 0);
-  lv_obj_set_style_bg_color(bRep, lv_color_hex(0x5A0000), LV_STATE_PRESSED);
-  makeBtnLabel(bRep, &lv_font_montserrat_22, "REPLACE BATTERY");
-  lv_obj_add_event_cb(bRep, usage_replace_ask_cb, LV_EVENT_CLICKED, NULL);
+  /* v1.2.0-43-M9N CHANGE 1 — was REPLACE BATTERY in dark red, which raised the confirm at once. The
+     battery is not for the owner to replace, so this is BATTERY SERVICE, an ordinary themed button:
+     it clears nothing itself. The reset is behind the service code (svc_key_cb). */
+  lv_obj_t *bSvc = makeBtn(scr_usage, 100, 226, 280, 42); /* v1.1.1-43-M9N CHANGE 2 — was (100, 204, 280, 55) */
+  makeBtnLabel(bSvc, &lv_font_montserrat_22, "BATTERY SERVICE");
+  lv_obj_add_event_cb(bSvc, nav_cb, LV_EVENT_CLICKED, &scr_batsvc);
+  menuRegBtn(bSvc);
   usageRefresh();
+}
+
+/* ============================================================================
+   v1.2.0-43-M9N CHANGE 1 — BATTERY SERVICE and SERVICE CODE, as the 3.5" v1.7.0.
+   USAGE > BATTERY SERVICE says who replaces the battery and how to reach them; SERVICE CODE on it
+   opens a keypad; the right code raises the REPLACE BATTERY confirm that USAGE used to raise
+   directly. The rules (three tries, five minutes, where the code is kept) are in service_code.h.
+   The panel is 48 px shorter than the 3.5", so the keys are 47 px tall (55 there). =============== */
+static char svcEntry[SVC_DIGITS + 1] = { 0 };
+static uint8_t svcEntryN = 0;
+static bool svcSaidWrong = false;
+static bool svcWaitShown = false; /* the keypad is showing the countdown */
+
+/* This unit has no hotspot, so its name is made from its own MAC address, in the 3.5" form. */
+static const char *svcUnitName() {
+  static char n[16] = { 0 };
+  if (!n[0]) {
+    uint64_t m = ESP.getEfuseMac(); /* byte 0 is the first of the address */
+    snprintf(n, sizeof n, "ALTURA-%02X%02X", (unsigned)((m >> 32) & 0xFF), (unsigned)((m >> 40) & 0xFF));
+  }
+  return n;
+}
+
+/* The boxes, the message and which keys answer. */
+static void svcRefresh() {
+  if (!scr_svccode) return;
+  const Theme &t = THEMES[cfg.theme];
+  bool light = isLight(t.bg);
+  uint32_t left = svcWaitLeftS();
+  bool open = svcIsSet() && left == 0;
+  svcWaitShown = left != 0;
+  for (uint8_t i = 0; i < SVC_DIGITS; i++) {
+    lv_obj_set_style_bg_color(svcBox[i], light ? lv_color_white() : lv_color_black(), 0);
+    lv_obj_set_style_border_color(svcBox[i], lv_color_hex(t.fg), 0);
+    lv_obj_set_style_border_width(svcBox[i], open && i == svcEntryN ? 4 : 2, 0); /* the next digit goes here */
+    lv_obj_set_style_bg_color(svcDot[i], lv_color_hex(t.fg), 0);
+    if (i < svcEntryN) lv_obj_clear_flag(svcDot[i], LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(svcDot[i], LV_OBJ_FLAG_HIDDEN);
+  }
+  char b[72];
+  b[0] = 0;
+  if (!svcIsSet()) snprintf(b, sizeof b, "This unit has no code\nyet. Please contact us.");
+  else if (left) snprintf(b, sizeof b, "Please wait %lu:%02lu\nbefore trying again.", (unsigned long)(left / 60u), (unsigned long)(left % 60u));
+  else if (svcSaidWrong) snprintf(b, sizeof b, "That code was not\nrecognized.\n%u %s left.", (unsigned)svcTriesLeft(), svcTriesLeft() == 1 ? "try" : "tries");
+  lv_label_set_text(lblScMsg, b);
+  lv_obj_set_style_text_color(lblScMsg, lv_color_hex(light ? 0x8B0000 : 0xFF6B6B), 0);
+  for (uint8_t i = 0; i < SVC_KEYS; i++) {
+    bool ok = i == SVC_KEYS - 1;
+    bool on = open && (!ok || svcEntryN == SVC_DIGITS);
+    styleBtn(svcKey[i], ok && on ? t.tile : t.btn);
+    lv_obj_set_style_opa(svcKey[i], on ? LV_OPA_COVER : LV_OPA_40, 0);
+    if (on) lv_obj_add_flag(svcKey[i], LV_OBJ_FLAG_CLICKABLE);
+    else lv_obj_clear_flag(svcKey[i], LV_OBJ_FLAG_CLICKABLE);
+  }
+}
+
+static void svcEntryClear() {
+  memset(svcEntry, 0, sizeof svcEntry);
+  svcEntryN = 0;
+}
+
+/* Twice a second while the keypad exists: runs the countdown and wakes the keys when it ends. */
+static void svc_tick_cb(lv_timer_t *t) {
+  (void)t;
+  if (!svcWaitShown) return;
+  if (svcWaitLeftS() == 0) svcSaidWrong = false; /* the wait is over: start clean, no old message */
+  svcRefresh();
+}
+
+/* Keys 0..8 are 1..9, then delete, 0 and the check mark. */
+static void svc_key_cb(lv_event_t *e) {
+  uint8_t k = (uint8_t)(uintptr_t)lv_event_get_user_data(e);
+  if (k == SVC_KEYS - 1) {
+    if (svcEntryN != SVC_DIGITS) return;
+    uint8_t res = svcTry(svcEntry);
+    svcEntryClear();
+    svcSaidWrong = res == SVC_WRONG;
+    svcRefresh();
+    if (res == SVC_OK) showFresetPopup(POP_REPLACE);
+    return;
+  }
+  svcSaidWrong = false;
+  if (k == 9) {
+    if (svcEntryN) svcEntry[--svcEntryN] = 0;
+  } else if (svcEntryN < SVC_DIGITS) {
+    svcEntry[svcEntryN++] = k == 10 ? '0' : (char)('1' + k);
+  }
+  svcRefresh();
+}
+
+static void svc_gone_cb(lv_event_t *e) {
+  (void)e;
+  if (svcTimer) lv_timer_delete(svcTimer);
+  svcTimer = NULL;
+  svcEntryClear();
+}
+
+static void buildSvcCodeScr() {
+  scr_svccode = menuScreen("SERVICE CODE", NULL, NULL, &scr_batsvc);
+  makeLabel(scr_svccode, &lv_font_montserrat_18, 21, 66, "For authorized repair\nafter a new battery\nhas been fitted.");
+  for (uint8_t i = 0; i < SVC_DIGITS; i++) {
+    lv_obj_t *b = lv_obj_create(scr_svccode);
+    lv_obj_remove_style_all(b);
+    lv_obj_set_size(b, 31, 38);
+    lv_obj_set_pos(b, 21 + i * 36, 134);
+    lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_opa(b, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(b, 6, 0);
+    lv_obj_t *d = lv_obj_create(b);
+    lv_obj_remove_style_all(d);
+    lv_obj_set_size(d, 12, 12);
+    lv_obj_center(d);
+    lv_obj_set_style_radius(d, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_opa(d, LV_OPA_COVER, 0);
+    svcBox[i] = b;
+    svcDot[i] = d;
+  }
+  lblScMsg = makeLabel(scr_svccode, &lv_font_montserrat_18, 21, 178, "");
+  char u[32];
+  snprintf(u, sizeof u, "Unit %s", svcUnitName());
+  makeLabel(scr_svccode, &lv_font_montserrat_18, 21, 246, u);
+  static const char *const K[SVC_KEYS] = { "1", "2", "3", "4", "5", "6", "7", "8", "9", LV_SYMBOL_BACKSPACE, "0", LV_SYMBOL_OK };
+  for (uint8_t i = 0; i < SVC_KEYS; i++) {
+    svcKey[i] = makeBtn(scr_svccode, 252 + (i % 3) * 74, 68 + (i / 3) * 51, 68, 47);
+    makeBtnLabel(svcKey[i], &lv_font_montserrat_24, K[i]);
+    lv_obj_add_event_cb(svcKey[i], svc_key_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)i);
+  }
+  svcEntryClear();
+  svcSaidWrong = false;
+  if (!svcTimer) svcTimer = lv_timer_create(svc_tick_cb, 500, NULL);
+  lv_obj_add_event_cb(scr_svccode, svc_gone_cb, LV_EVENT_DELETE, NULL);
+}
+
+static void buildBatSvcScr() {
+  scr_batsvc = menuScreen("BATTERY SERVICE", NULL, NULL, &scr_usage);
+  makeLabel(scr_batsvc, &lv_font_montserrat_18, 21, 70, "The battery is built in and is not designed to be\nreplaced by the user.");
+  makeLabel(scr_batsvc, &lv_font_montserrat_18, 21, 117, "If your battery needs replacement, please\ncontact us. We will be happy to help.");
+  lv_obj_t *m = makeLabel(scr_batsvc, &lv_font_montserrat_24, 21, 165, "support@alturarally.com");
+  lv_obj_set_width(m, 438);
+  lv_obj_set_style_text_align(m, LV_TEXT_ALIGN_CENTER, 0);
+  char u[32];
+  snprintf(u, sizeof u, "Unit %s", svcUnitName());
+  lv_obj_t *n = makeLabel(scr_batsvc, &lv_font_montserrat_18, 21, 196, u);
+  lv_obj_set_width(n, 438);
+  lv_obj_set_style_text_align(n, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_t *b = makeBtn(scr_batsvc, 100, 226, 280, 42);
+  makeBtnLabel(b, &lv_font_montserrat_22, "SERVICE CODE");
+  lv_obj_add_event_cb(b, nav_cb, LV_EVENT_CLICKED, &scr_svccode);
+  menuRegBtn(b);
+}
+
+/* USB serial: only the "K" command (service_code.h), for the first-flash tool. */
+static void svcSerialPoll() {
+  static char cmd[12];
+  static uint8_t cn = 0;
+  while (Serial.available()) {
+    char ch = (char)Serial.read();
+    if (ch == '\r') continue;
+    if (ch != '\n') { if (cn < sizeof cmd - 1) cmd[cn++] = ch; continue; }
+    cmd[cn] = 0;
+    cn = 0;
+    if (cmd[0] == 'K') svcSerial(cmd + 1, svcUnitName());
+  }
 }
 
 /* v1.0.20-DD43-M9N CHANGE 1 — builds MENU only (with its five tiles; six until v1.0.33-DD43-M9N CHANGE 1 moved GAUGE to DISPLAY); the other screens are built by the build*Scr() functions above */
@@ -4428,6 +4606,7 @@ void setup() {
   loadSettings();
   batRestore(); /* v1.0.3-DD43-M9N CHANGE 1 — battery estimate from NVS */
   usageRestore(); /* v1.1.0-43-M9N CHANGE 6 — USAGE ledger from its own NVS namespace */
+  svcBegin(); /* v1.2.0-43-M9N CHANGE 1 — the service code from its own NVS namespace */
   recordResetReason(); /* v1.0.8-DD43 CHANGE 2 */
 
   /* Backlight off until the first frame is drawn. */
@@ -4544,6 +4723,7 @@ static void recceButtonPoll() {
 
 void loop() {
   linkPoll();
+  svcSerialPoll(); /* v1.2.0-43-M9N CHANGE 1 */
   /* v1.0.2-DD43-M9N CHANGE 1 — update on arrival: draw a new reading at once
      instead of on the next 40 ms tick + 33 ms refresh. */
   if (linkNew) {

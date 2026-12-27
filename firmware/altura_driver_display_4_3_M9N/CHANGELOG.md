@@ -2,6 +2,35 @@
 
 Newest first. Each version block lists its CHANGE and BUG FIX entries with WAS, NOW, Scope and Revert. Up to v1.0.26-DD43-M9N these blocks were the comment header of `altura_driver_display_4_3_M9N.ino`; they were moved here unchanged in v1.0.27-DD43-M9N (2026-11-26). The change sites in the code still carry version-keyed comments.
 
+## v1.2.0-43-M9N
+
+```text
+  CHANGE 1 — BATTERY SERVICE and a six-digit service code in place of the open REPLACE BATTERY, as
+    the 3.5" v1.7.0-35-M9N CHANGE 1; the reasons and the limit are in that block.
+    WAS — USAGE had a dark red REPLACE BATTERY button that raised the confirm for anybody.
+    NOW — USAGE > BATTERY SERVICE > SERVICE CODE > the same confirm and the same usageReplace().
+      Same wording, same rules (three tries, five minutes, NVS namespace "svc"), its own code. Keys
+      are 68 x 47 px, 55 tall on the 3.5", because this panel is 48 px shorter.
+      The unit's name is ALTURA-xxxx from its own MAC address (it has no hotspot to take one from).
+      USB serial now reads one command, "K" (service_code.h); before this nothing was read. The
+      speed link is on Serial1 and is not involved.
+    Scope — service_code.h (new, the same file as in the 3.5" sketch); buildUsageScr(), the new block
+      before buildOptionsUI(), applyTheme(), childBuilder(), forgetChild(), pop_cancel_cb(),
+      confirm_freset_cb(), setup(), loop().
+    Revert — restore usage_replace_ask_cb() on the USAGE button and take the block out.
+
+  FIRMWARE_VERSION_BASE. Bootloader and partition table are byte for byte those of v1.1.4.
+  TEST — PC: tests/test_service_code.cpp 69 / 0, test_kinkon.py 34 / 0, test_link_date.py 0 failed.
+      screens host renders through the real callbacks, as on the 3.5"; every other screen is pixel for
+              pixel as in v1.1.4 apart from the version text.
+      build   arduino-cli 1.3.1 on Linux, core esp32 4.0.0, the options in sketch.yaml: 2,497,616 B,
+              sha256 484e8a18...97742648. This is altura-43-M9N-v1.2.0.bin in the first-flash tool.
+      unit    2026-12-27, one unit, written by the first-flash tool: four regions verified, started
+              as v1.2.0-43-M9N, code set and recorded. On the unit: the code is accepted; three
+              wrong codes start the wait, and it is still there after power off and on.
+      Still to check: F RESET; the keypad with gloves.
+```
+
 ## v1.1.4-43-M9N
 
 ```text

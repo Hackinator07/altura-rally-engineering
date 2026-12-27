@@ -144,6 +144,14 @@ static void speedShot(const char *dir, const char *name) {
   snap(dir, name);
 }
 
+/* v1.2.0-43-M9N — presses the keypad: digits, '<' delete, '+' the check mark. A key that does not answer is skipped, as on the unit. */
+static void svcType(const char *t) {
+  for (; *t; t++) {
+    uint8_t k = *t == '+' ? 11 : *t == '<' ? 9 : *t == '0' ? 10 : (uint8_t)(*t - '1');
+    if (lv_obj_has_flag(svcKey[k], LV_OBJ_FLAG_CLICKABLE)) lv_obj_send_event(svcKey[k], LV_EVENT_CLICKED, NULL);
+  }
+}
+
 int main(int argc, char **argv) {
   const char *dir = argc > 1 ? argv[1] : ".";
   lv_init();
@@ -232,6 +240,22 @@ int main(int argc, char **argv) {
   useSince = 20261216u; useOnSec = 133920u; useBatSec = 32820u; useChg = 4u; useMahWhole = 1200u; useMahFrac = 0.0f;
   linkDateYmd = 20261216u; linkDateMs = millis();
   menuGo(&scr_usage); applyTheme(); usageRefresh(); snap(dir, "19_usage");
+  /* v1.2.0-43-M9N — BATTERY SERVICE and SERVICE CODE, driven through the real callbacks. The code is
+     invented; a real one is only ever on a unit and in units.csv. */
+  s_ms += 5000; lv_timer_handler(); /* lets the boot-screen timer fire now and not in the middle of the wait below */
+  menuGo(&scr_batsvc); snap(dir, "19b_battery_service");
+  svcCode[0] = 0;
+  menuGo(&scr_svccode); snap(dir, "19c_code_none");
+  strcpy(svcCode, "482915");
+  svcRefresh(); snap(dir, "19d_code_empty");
+  svcType("482"); snap(dir, "19e_code_typing");
+  svcType("915"); snap(dir, "19f_code_ready");
+  svcType("<1+"); snap(dir, "19g_code_wrong"); /* last digit deleted, 1 typed, check mark */
+  svcType("111111+111111+"); snap(dir, "19h_code_wait");
+  s_ms += SVC_WAIT_MS; svc_tick_cb(NULL);
+  link(true, 38.4f, true);
+  svcType("482915+"); snap(dir, "19i_code_accepted");
+  lv_obj_send_event(frPopResetConfirm, LV_EVENT_CLICKED, NULL); snap(dir, "19j_usage_new_battery");
   printf("done\n");
   return 0;
 }
