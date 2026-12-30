@@ -27,7 +27,7 @@
    Comment out to build without the BLE stack. */
 #define ALTURA_BLE_BUTTON
 #ifdef ALTURA_BLE_BUTTON
-#include <NimBLEDevice.h>            /* NimBLE-Arduino 2.5.2 (h2zero) */
+#include <NimBLEDevice.h>            /* v1.7.1-35-M9N BUG FIX 1 — NimBLE-Arduino 2.6.1 (h2zero) plus upstream commit d35d507c, see CHANGELOG.md; was 2.6.0 (this comment still said 2.5.2) */
 #include "esp32-hal-alloc-ble-mem.h" /* core: keep the BLE controller memory (NimBLE does not set this flag) */
 #endif
 /* v1.0.43-M9N-35 CHANGE 1 — GPX-logger variant. The switch is -DALTURA_GPX_LOGGER in build_opt.h of the
@@ -124,7 +124,7 @@
 
 //#define ALTURA_RICHO /* v1.0.9-M9N-35 CHANGE 2 — on only in the generated _RICHO folder (see the changelog) */
 //#define ALTURA_ARGONAUT /* v1.0.15-M9N-35 CHANGE 1 — on only in the generated _ARGONAUT folder (see the changelog) */
-#define FIRMWARE_VERSION_BASE "v1.7.0-35-M9N" /* v1.7.0-35-M9N; v1.6.1-35-M9N; v1.6.0-35-M9N; v1.5.5-35-M9N; v1.5.4-35-M9N; v1.5.3-35-M9N; v1.5.2-35-M9N; v1.5.1-35-M9N; v1.5.0-35-M9N; v1.4.0-35-M9N; v1.3.4-35-M9N; v1.3.3-35-M9N; v1.3.2-35-M9N; v1.3.1-35-M9N; v1.3.0-35-M9N; v1.2.0-35-M9N; v1.1.39-35-M9N; v1.1.38-35-M9N — v1.1.38-35-M9N CHANGE 5: version scheme is now v[VERSION]-[DISPLAY]-[GPS], matching the 4.3" from v1.0.38-43-M9N. Earlier entries keep the name they shipped under. v1.1.37-M9N-35; v1.1.36-M9N-35; v1.1.35-M9N-35; v1.1.34-M9N-35; v1.1.33-M9N-35; v1.1.32-M9N-35; v1.1.31-M9N-35; v1.1.30-M9N-35; v1.1.29-M9N-35; v1.1.28-M9N-35; v1.1.27-M9N-35; v1.1.26-M9N-35; v1.1.25-M9N-35; v1.1.24-M9N-35; v1.1.23-M9N-35; v1.1.22-M9N-35; v1.1.21-M9N-35; v1.1.20-M9N-35; v1.1.19-M9N-35; v1.1.18-M9N-35; v1.1.17-M9N-35; v1.1.16-M9N-35; v1.1.15-M9N-35; v1.1.14-M9N-35; v1.1.13-M9N-35; v1.1.12-M9N-35; v1.1.11-M9N-35; v1.1.10-M9N-35; v1.1.9-M9N-35; v1.1.8-M9N-35; v1.1.7-M9N-35; v1.1.6-M9N-35; v1.1.5-M9N-35; v1.1.4-M9N-35; v1.1.3-M9N-35; v1.1.2-M9N-35; v1.1.1-M9N-35; v1.1.0-M9N-35; v1.0.99-M9N-35; v1.0.98-M9N-35; v1.0.97-M9N-35; v1.0.96-M9N-35; v1.0.95-M9N-35; v1.0.94-M9N-35; v1.0.93-M9N-35; v1.0.92-M9N-35; v1.0.91-M9N-35; v1.0.90-M9N-35; v1.0.89-M9N-35; v1.0.88-M9N-35; v1.0.87-M9N-35; v1.0.86-M9N-35; v1.0.85-M9N-35; v1.0.84-M9N-35; v1.0.83-M9N-35; v1.0.82-M9N-35; v1.0.81-M9N-35; v1.0.80-M9N-35; v1.0.79-M9N-35; v1.0.78-M9N-35; v1.0.77-M9N-35; v1.0.76-M9N-35; v1.0.75-M9N-35; v1.0.74-M9N-35; v1.0.73-M9N-35; v1.0.72-M9N-35; v1.0.71-M9N-35; v1.0.70-M9N-35; v1.0.69-M9N-35; v1.0.68-M9N-35; v1.0.67-M9N-35; v1.0.66-M9N-35; v1.0.65-M9N-35; v1.0.64-M9N-35; v1.0.63-M9N-35; v1.0.62-M9N-35; v1.0.61-M9N-35; v1.0.60-M9N-35; v1.0.59-M9N-35; v1.0.58-M9N-35; v1.0.57-M9N-35; v1.0.56-M9N-35; v1.0.55-M9N-35; v1.0.54-M9N-35; v1.0.53-M9N-35; v1.0.52-M9N-35; v1.0.51-M9N-35; v1.0.50-M9N-35; v1.0.49-M9N-35; v1.0.48-M9N-35; v1.0.47-M9N-35; v1.0.46-M9N-35; v1.0.45-M9N-35; v1.0.44-M9N-35; v1.0.43-M9N-35; v1.0.42-M9N-35; v1.0.41-M9N-35; v1.0.40-M9N-35; v1.0.39-M9N-35; v1.0.38-M9N-35; v1.0.37-M9N-35; v1.0.36-M9N-35; v1.0.35-M9N-35; v1.0.34-M9N-35; v1.0.33-M9N-35; v1.0.32-M9N-35; v1.0.31-M9N-35; v1.0.30-M9N-35; v1.0.29-M9N-35; v1.0.28-M9N-35; v1.0.27-M9N-35; v1.0.26-M9N-35; v1.0.25-M9N-35; v1.0.24-M9N-35; v1.0.23-M9N-35; v1.0.22-M9N-35; v1.0.21-M9N-35; v1.0.20-M9N-35; v1.0.19-M9N-35; v1.0.18-M9N-35; v1.0.17-M9N-35; v1.0.16-M9N-35; v1.0.15-M9N-35; v1.0.14-M9N-35; v1.0.13-M9N-35; v1.0.12-M9N-35; v1.0.11-M9N-35; v1.0.10-M9N-35; v1.0.9-M9N-35; v1.0.8-M9N-35; v1.0.7-M9N-35; v1.0.6-M9N-35; v1.0.5-M9N-35; v1.0.4-M9N-35; v1.0.3-M9N-35; v1.0.2-M9N-35; v1.0.1-M9N-35; v1.0.0-M9N-35 — NEO-M9N build, from v1.3.11-NeoGPS-35; v1.3.10-NeoGPS-35; v1.3.9-NeoGPS-35; v1.3.8-NeoGPS-35; v1.3.7-NeoGPS-35; v1.3.6-NeoGPS-35; v1.3.5-NeoGPS-35; v1.3.4-NeoGPS-35; v1.3.3-NeoGPS-35; v1.3.2-NeoGPS-35; v1.3.1-NeoGPS-35; v1.3.0-NeoGPS-35; v1.2.7-NeoGPS-35; v1.2.6-NeoGPS-35; v1.2.5-NeoGPS-35; v1.2.4-NeoGPS-35; v1.2.3-NeoGPS-35; v1.2.2-NeoGPS-35; v1.2.1-NeoGPS-35; v1.2.0-NeoGPS-35; v1.1.1-NeoGPS-35; v1.1.0-NeoGPS-35; v1.0.0-NeoGPS-35 CHANGE 7 — was "v1.0.88-NeoGPS" */
+#define FIRMWARE_VERSION_BASE "v1.7.2-35-M9N" /* v1.7.2-35-M9N; v1.7.1-35-M9N; v1.7.0-35-M9N; v1.6.1-35-M9N; v1.6.0-35-M9N; v1.5.5-35-M9N; v1.5.4-35-M9N; v1.5.3-35-M9N; v1.5.2-35-M9N; v1.5.1-35-M9N; v1.5.0-35-M9N; v1.4.0-35-M9N; v1.3.4-35-M9N; v1.3.3-35-M9N; v1.3.2-35-M9N; v1.3.1-35-M9N; v1.3.0-35-M9N; v1.2.0-35-M9N; v1.1.39-35-M9N; v1.1.38-35-M9N — v1.1.38-35-M9N CHANGE 5: version scheme is now v[VERSION]-[DISPLAY]-[GPS], matching the 4.3" from v1.0.38-43-M9N. Earlier entries keep the name they shipped under. v1.1.37-M9N-35; v1.1.36-M9N-35; v1.1.35-M9N-35; v1.1.34-M9N-35; v1.1.33-M9N-35; v1.1.32-M9N-35; v1.1.31-M9N-35; v1.1.30-M9N-35; v1.1.29-M9N-35; v1.1.28-M9N-35; v1.1.27-M9N-35; v1.1.26-M9N-35; v1.1.25-M9N-35; v1.1.24-M9N-35; v1.1.23-M9N-35; v1.1.22-M9N-35; v1.1.21-M9N-35; v1.1.20-M9N-35; v1.1.19-M9N-35; v1.1.18-M9N-35; v1.1.17-M9N-35; v1.1.16-M9N-35; v1.1.15-M9N-35; v1.1.14-M9N-35; v1.1.13-M9N-35; v1.1.12-M9N-35; v1.1.11-M9N-35; v1.1.10-M9N-35; v1.1.9-M9N-35; v1.1.8-M9N-35; v1.1.7-M9N-35; v1.1.6-M9N-35; v1.1.5-M9N-35; v1.1.4-M9N-35; v1.1.3-M9N-35; v1.1.2-M9N-35; v1.1.1-M9N-35; v1.1.0-M9N-35; v1.0.99-M9N-35; v1.0.98-M9N-35; v1.0.97-M9N-35; v1.0.96-M9N-35; v1.0.95-M9N-35; v1.0.94-M9N-35; v1.0.93-M9N-35; v1.0.92-M9N-35; v1.0.91-M9N-35; v1.0.90-M9N-35; v1.0.89-M9N-35; v1.0.88-M9N-35; v1.0.87-M9N-35; v1.0.86-M9N-35; v1.0.85-M9N-35; v1.0.84-M9N-35; v1.0.83-M9N-35; v1.0.82-M9N-35; v1.0.81-M9N-35; v1.0.80-M9N-35; v1.0.79-M9N-35; v1.0.78-M9N-35; v1.0.77-M9N-35; v1.0.76-M9N-35; v1.0.75-M9N-35; v1.0.74-M9N-35; v1.0.73-M9N-35; v1.0.72-M9N-35; v1.0.71-M9N-35; v1.0.70-M9N-35; v1.0.69-M9N-35; v1.0.68-M9N-35; v1.0.67-M9N-35; v1.0.66-M9N-35; v1.0.65-M9N-35; v1.0.64-M9N-35; v1.0.63-M9N-35; v1.0.62-M9N-35; v1.0.61-M9N-35; v1.0.60-M9N-35; v1.0.59-M9N-35; v1.0.58-M9N-35; v1.0.57-M9N-35; v1.0.56-M9N-35; v1.0.55-M9N-35; v1.0.54-M9N-35; v1.0.53-M9N-35; v1.0.52-M9N-35; v1.0.51-M9N-35; v1.0.50-M9N-35; v1.0.49-M9N-35; v1.0.48-M9N-35; v1.0.47-M9N-35; v1.0.46-M9N-35; v1.0.45-M9N-35; v1.0.44-M9N-35; v1.0.43-M9N-35; v1.0.42-M9N-35; v1.0.41-M9N-35; v1.0.40-M9N-35; v1.0.39-M9N-35; v1.0.38-M9N-35; v1.0.37-M9N-35; v1.0.36-M9N-35; v1.0.35-M9N-35; v1.0.34-M9N-35; v1.0.33-M9N-35; v1.0.32-M9N-35; v1.0.31-M9N-35; v1.0.30-M9N-35; v1.0.29-M9N-35; v1.0.28-M9N-35; v1.0.27-M9N-35; v1.0.26-M9N-35; v1.0.25-M9N-35; v1.0.24-M9N-35; v1.0.23-M9N-35; v1.0.22-M9N-35; v1.0.21-M9N-35; v1.0.20-M9N-35; v1.0.19-M9N-35; v1.0.18-M9N-35; v1.0.17-M9N-35; v1.0.16-M9N-35; v1.0.15-M9N-35; v1.0.14-M9N-35; v1.0.13-M9N-35; v1.0.12-M9N-35; v1.0.11-M9N-35; v1.0.10-M9N-35; v1.0.9-M9N-35; v1.0.8-M9N-35; v1.0.7-M9N-35; v1.0.6-M9N-35; v1.0.5-M9N-35; v1.0.4-M9N-35; v1.0.3-M9N-35; v1.0.2-M9N-35; v1.0.1-M9N-35; v1.0.0-M9N-35 — NEO-M9N build, from v1.3.11-NeoGPS-35; v1.3.10-NeoGPS-35; v1.3.9-NeoGPS-35; v1.3.8-NeoGPS-35; v1.3.7-NeoGPS-35; v1.3.6-NeoGPS-35; v1.3.5-NeoGPS-35; v1.3.4-NeoGPS-35; v1.3.3-NeoGPS-35; v1.3.2-NeoGPS-35; v1.3.1-NeoGPS-35; v1.3.0-NeoGPS-35; v1.2.7-NeoGPS-35; v1.2.6-NeoGPS-35; v1.2.5-NeoGPS-35; v1.2.4-NeoGPS-35; v1.2.3-NeoGPS-35; v1.2.2-NeoGPS-35; v1.2.1-NeoGPS-35; v1.2.0-NeoGPS-35; v1.1.1-NeoGPS-35; v1.1.0-NeoGPS-35; v1.0.0-NeoGPS-35 CHANGE 7 — was "v1.0.88-NeoGPS" */
 /* v1.5.3-35-M9N CHANGE 1 — ALTURA_BAT_TEST: a bench build for LOOKING at the low-battery badge and
    panel without running a pack down. It is switched on from build_opt.h (-DALTURA_BAT_TEST), never
    from this file, so the source of a test build and of a production build is the same file.
@@ -1548,6 +1548,23 @@ void applyBrightness() {
 #else
   ledcWrite(BL_PWM_CHANNEL, duty); /* Core 2.x: channel-based */
 #endif
+}
+
+/* v1.7.2-35-M9N CHANGE 1 — startup fade, 0 to the saved brightness. Called once from setup(), after
+   the splash is on the panel. Ends in applyBrightness(), so the final level is exactly the saved one. */
+#define BL_FADE_STEPS 20
+#define BL_FADE_STEP_MS 10 /* 20 x 10 ms = 200 ms */
+static void blFadeUp() {
+  uint32_t target = ((uint32_t)blPct * 255u + 50u) / 100u; /* the same sum as applyBrightness() */
+  for (uint32_t i = 1; i < BL_FADE_STEPS; i++) {
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 0, 0)
+    ledcWrite(TFT_BL, target * i / BL_FADE_STEPS);
+#else
+    ledcWrite(BL_PWM_CHANNEL, target * i / BL_FADE_STEPS);
+#endif
+    delay(BL_FADE_STEP_MS);
+  }
+  applyBrightness();
 }
 
 // =====================
@@ -10878,6 +10895,13 @@ void setup() {
   }
 
   GPX_TRACE("draw buffers allocated"); /* v1.0.45-M9N-35 CHANGE 1 */
+  /* v1.7.2-35-M9N CHANGE 1 — backlight off and the pin held low through the display set-up.
+     TFT_eSPI::begin() drives TFT_BL high at its end, which lit the panel before anything was drawn
+     (a white screen). The hold makes the pad ignore that. Not done earlier in setup(): RESTARTING
+     from altRestartShield() has to stay readable until here. */
+  pinMode(TFT_BL, OUTPUT);
+  digitalWrite(TFT_BL, LOW);
+  gpio_hold_en((gpio_num_t)TFT_BL);
   lv_display_t *disp = alturaDisplayCreate(SCREEN_WIDTH, SCREEN_HEIGHT, draw_buf1, drawBufBytes); /* v1.3.3-NeoGPS-35 CHANGE 2 — was lv_tft_espi_create(); v1.0.0-NeoGPS-35 CHANGE 6 — was DRAW_BUF_SIZE */
   lv_display_set_buffers(disp, draw_buf1, draw_buf2, drawBufBytes, LV_DISPLAY_RENDER_MODE_PARTIAL); /* v1.0.0-NeoGPS-35 CHANGE 6 — was DRAW_BUF_SIZE */
   lv_display_set_rotation(disp, LV_DISPLAY_ROTATION_90);
@@ -10895,7 +10919,15 @@ void setup() {
   ledcSetup(BL_PWM_CHANNEL, BL_PWM_FREQ, BL_PWM_RES);
   ledcAttachPin(TFT_BL, BL_PWM_CHANNEL); /* Core 2.x legacy API */
 #endif
-  applyBrightness();
+  /* v1.7.2-35-M9N CHANGE 1 — was applyBrightness(). Duty 0, then let go of the pin: it stays dark
+     until blFadeUp(), after the splash is drawn. */
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 0, 0)
+  ledcWrite(TFT_BL, 0);
+#else
+  ledcWrite(BL_PWM_CHANNEL, 0);
+#endif
+  delay(1); /* a new duty is taken at the next PWM period, 0.2 ms at 5 kHz */
+  gpio_hold_dis((gpio_num_t)TFT_BL);
 
   touchscreenSPI.begin(TOUCH_CLK, TOUCH_MISO, TOUCH_MOSI, TOUCH_CS);
 #if defined(ALTURA_SPEED_LINK) || defined(ALTURA_GPS_DIAG) || defined(ALTURA_FLUSH_DIAG)
@@ -11005,6 +11037,13 @@ void setup() {
   // as quickly as possible. dataMutex protects rally struct; ui_update
   // timer has not yet fired at this point so no LVGL race condition.
   lv_refr_now(NULL);
+
+  /* v1.7.2-35-M9N CHANGE 1 — the splash is complete, so light it. Before gpxLoggerBegin() on purpose:
+     with no card SD.begin() takes about 950 ms, and the unit would look dead for that time. */
+#ifdef ALTURA_DMA_FLUSH
+  alturaDmaWaitIdle(); /* every band is on the panel */
+#endif
+  blFadeUp();
 
 #ifdef ALTURA_GPX_LOGGER
   gpxLoggerBegin("Altura " FIRMWARE_VERSION);

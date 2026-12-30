@@ -2,6 +2,26 @@
 
 Newest first. Each version block lists its CHANGE and BUG FIX entries with WAS, NOW, Scope and Revert. Up to v1.0.26-DD43-M9N these blocks were the comment header of `altura_driver_display_4_3_M9N.ino`; they were moved here unchanged in v1.0.27-DD43-M9N (2026-11-26). The change sites in the code still carry version-keyed comments.
 
+## v1.2.1-43-M9N
+
+```text
+  CHANGE 1 — the backlight fades up over 200 ms at startup, to match the 3.5" v1.7.2-35-M9N CHANGE 1.
+    WHY — so both units start the same way. Appearance only: by the code, this unit never had the
+      cause of the 3.5" white screen, because its backlight was already off until the splash was drawn.
+    WAS — applyBrightness() right after the first lv_refr_now() in setup(): straight to full level.
+    NOW — blFadeUp() in its place: 0 to the saved brightness in 20 steps of 10 ms, ending in
+      applyBrightness(), so the final level is the saved one. setup() is about 200 ms longer.
+    Scope — the .ino: blFadeUp() (new, after applyBrightness()) and one line in setup(). The
+      brightness setting, F RESET and the restart screen are unchanged.
+    Revert — put applyBrightness() back in setup() and remove blFadeUp().
+
+  FIRMWARE_VERSION_BASE. Bootloader and partition table are byte for byte those of v1.2.0.
+  TEST — build   arduino-cli 1.3.1 on Linux, core esp32 4.0.0, the options in sketch.yaml: 2,497,120 B,
+              sha256 7253005f...4b5b2206. This is altura-43-M9N-v1.2.1.bin in the first-flash tool.
+      unit    To check: the splash fades up on a cold start and after F RESET; the saved brightness
+              comes back; brightness still changes after startup.
+```
+
 ## v1.2.0-43-M9N
 
 ```text

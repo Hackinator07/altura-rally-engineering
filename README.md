@@ -58,9 +58,9 @@ The source for both shipping builds is in [`firmware/`](firmware/).
 
 | Build | Version | Unit |
 |---|---|---|
-| [`altura_rally_ubx_crowpanel_M9N_35_gpx_logger`](firmware/altura_rally_ubx_crowpanel_M9N_35_gpx_logger) | v1.7.0-35-M9N-GPX | 3.5" co-driver, all units |
+| [`altura_rally_ubx_crowpanel_M9N_35_gpx_logger`](firmware/altura_rally_ubx_crowpanel_M9N_35_gpx_logger) | v1.7.2-35-M9N-GPX | 3.5" co-driver, all units |
 | [`altura_35_updater`](firmware/altura_35_updater) | U1 | 3.5" SD-card updater for one-slot units |
-| [`altura_driver_display_4_3_M9N`](firmware/altura_driver_display_4_3_M9N) | v1.2.0-43-M9N | 4.3" driver display |
+| [`altura_driver_display_4_3_M9N`](firmware/altura_driver_display_4_3_M9N) | v1.2.1-43-M9N | 4.3" driver display |
 
 Each folder carries its full source, the generated font arrays, `build_opt.h`, `partitions.csv`, `sketch.yaml` with the exact FQBN, `OFL.txt`, `FONTS.md` and a `CHANGELOG.md` with the complete change history, newest first.
 
@@ -69,7 +69,7 @@ Each folder carries its full source, the generated font arrays, `build_opt.h`, `
 | LVGL | [9.6.0](https://github.com/lvgl/lvgl/tree/v9.6.0) |
 | TFT_eSPI (Bodmer) | [2.5.43](https://github.com/Bodmer/TFT_eSPI/tree/V2.5.43) |
 | NeoGPS (SlashDevin) | [4.2.9](https://github.com/SlashDevin/NeoGPS/tree/v4.2.9) |
-| NimBLE-Arduino (h2zero) | [2.6.0](https://github.com/h2zero/NimBLE-Arduino/tree/2.6.0) |
+| NimBLE-Arduino (h2zero) | [2.6.1](https://github.com/h2zero/NimBLE-Arduino/tree/2.6.1), plus one changed file (see Building) |
 | XPT2046_Touchscreen (Stoffregen) | [1.4](https://github.com/PaulStoffregen/XPT2046_Touchscreen/tree/v1.4) |
 
 **Framework:** Arduino / ESP32 core [4.0.0](https://github.com/espressif/arduino-esp32/tree/4.0.0)
@@ -129,7 +129,7 @@ Three of the libraries need our settings. They are in [`firmware/library-setting
 | `NeoGPS/src/NMEAGPS_cfg.h` | `libraries/NeoGPS/src/NMEAGPS_cfg.h` |
 | `NeoGPS/src/GPSfix_cfg.h` | `libraries/NeoGPS/src/GPSfix_cfg.h` |
 
-Firmware v1.7.1 and later for the 3.5" unit is built with NimBLE-Arduino 2.6.1 and one changed file, `NimBLE-Arduino/src/NimBLEScan.cpp`, also in that folder. It carries the library authors' own fix for a scan crash ([d35d507c](https://github.com/h2zero/NimBLE-Arduino/commit/d35d507cd514ca430d01f3e7dce94480a8f5495e)), which the 2.6.1 release does not contain. The v1.7.0 source published here needs neither.
+The 3.5" firmware, from v1.7.1, is built with NimBLE-Arduino 2.6.1 and one changed file, `NimBLE-Arduino/src/NimBLEScan.cpp`, also in that folder. It carries the library authors' own fix for a scan crash ([d35d507c](https://github.com/h2zero/NimBLE-Arduino/commit/d35d507cd514ca430d01f3e7dce94480a8f5495e)), which the 2.6.1 release does not contain.
 
 PSRAM must stay **disabled** on the 3.5" build — with it enabled, the SPIRAM support and cache workarounds push the firmware past the IRAM limit and the link fails.
 

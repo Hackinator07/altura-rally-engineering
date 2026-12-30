@@ -2,6 +2,82 @@
 
 Newest first. Each version block lists its CHANGE and BUG FIX entries with WAS, NOW, Scope and Revert. Up to v1.0.40-M9N-35 these blocks were the comment header of `altura_rally_ubx_crowpanel_M9N_35.ino`; they were moved here unchanged in v1.0.41-M9N-35 (2026-11-26). The change sites in the code still carry version-keyed comments.
 
+## v1.7.2-35-M9N
+
+```text
+  CHANGE 1 — the backlight comes on after the splash is drawn, with a 200 ms fade.
+    WHY — a white screen showed at every start. TFT_eSPI::begin() drives TFT_BL high at the end of its
+      set-up, and applyBrightness() then set the saved level, both before anything was drawn. In a
+      startup video of 2026-12-30 the light was on about 0.2 s before the first drawing and about
+      0.4 s before the splash was complete.
+    WAS — backlight on from alturaDisplayCreate(), at the saved brightness right after ledcAttach().
+    NOW — TFT_BL is driven low and held (gpio_hold_en) just before alturaDisplayCreate(), so the
+      library cannot light the panel. After ledcAttach() the duty is 0 and the hold is released.
+      After lv_refr_now() and alturaDmaWaitIdle(), blFadeUp() goes from 0 to the saved brightness in
+      20 steps of 10 ms and ends in applyBrightness(), so the final level is the saved one.
+      The backlight is therefore also off while Bluetooth starts.
+      The fade is before gpxLoggerBegin(), not after it: with no card, or a card that fails, SD.begin()
+      takes about 950 ms (measured for v1.0.97-M9N-35) and the unit would look dead for that time.
+      It is not done earlier in setup(): RESTARTING from altRestartShield() stays readable until the
+      display is set up. TFT_BACKLIGHT_ON stays in User_Setup.h, which other sketches share.
+    LIMIT — does not keep a nearly empty battery running. The load is the same once everything is on.
+      setup() is about 200 ms longer.
+    Scope — the .ino: blFadeUp() (new, after applyBrightness()) and three places in setup(). Every
+      build gets it. Brightness in DISPLAY, F RESET, the restart screen and the updater are unchanged.
+    Revert — remove blFadeUp() and its call, remove the three lines before alturaDisplayCreate(), and
+      put applyBrightness() back after ledcAttach().
+
+  FIRMWARE_VERSION_BASE. No settings, screens, web page or partition changes; the updater stays U1.
+  Includes the v1.7.1 Bluetooth library fix, which had not been run on a unit when this was built.
+  TEST — build   _gpx_logger, arduino-cli 1.3.1 on Linux, core esp32 4.0.0, 8MB, DIO: 2,723,408 B,
+              sha256 e5434b38...af751993. This is altura-35-M9N-v1.7.2.bin in the first-flash tool.
+              Master builds too.
+      unit    To check: cold and warm start, no white screen; saved brightness of 10 % and 100 %;
+              hotspot off and F RESET, RESTARTING stays visible; start with no card; brightness in
+              DISPLAY after startup; ten cold starts, the restart count does not go up; an update
+              over Wi-Fi from this version.
+```
+
+## v1.7.1-35-M9N
+
+```text
+  BUG FIX 1 — crash in the Bluetooth library when a scan is stopped (library change only).
+    WHY — NimBLE keeps a list of buttons and other beacons it is waiting to hear a scan response
+      from. Its host task read the head of that list outside the list's lock, in
+      NimBLEScan::resetWaitingTimer() and srTimerCb(). NimBLEScan::stop() runs on our task and
+      empties the list. If it does so between the check and the read, the host task reads through a
+      null pointer and the unit restarts (LoadProhibited). The window is very short.
+      This firmware is open to it because it scans actively (v1.0.12-M9N-35 CHANGE 1) and stops the
+      scan from the UI: hotspot on with a button paired, the Bluetooth radio switched off, and
+      leaving BUTTON with nothing paired. Found in the library's own history, not on a unit: there
+      is no record of this crash in altura_serial_log.
+    WAS — NimBLE-Arduino 2.6.0, as released. 2.5.2 and 2.6.1 as released have the same fault. The
+      2.6.1 release notes list the fix, but the 2.6.1 source does not contain it.
+    NOW — NimBLE-Arduino 2.6.1 plus upstream commit d35d507c ("snapshot scan waiting-list head under
+      the list lock"), which is on the library's master branch and in no release as of 2026-12-30.
+      One file differs from the 2.6.1 release: src/NimBLEScan.cpp,
+      sha256 09e504fb...b9b6c61c.
+      THE LIBRARY MANAGER DOES NOT KNOW ABOUT THIS. It shows 2.6.1. Reinstalling 2.6.1 or updating
+      overwrites the fix. Before taking a later version, look in its src/NimBLEScan.cpp for
+      "Snapshot under the list lock"; if it is there, the release has the fix and can be used as is.
+      The library is shared: every sketch that includes NimBLEDevice.h gets it at its next build.
+    Scope — libraries/NimBLE-Arduino; the .ino: the comment on #include <NimBLEDevice.h>. No code in
+      this sketch changed.
+    Revert — put altura_backups/pre171_2026-12-30/Arduino/libraries/NimBLE-Arduino-2.6.0 back as
+      libraries/NimBLE-Arduino.
+
+  FIRMWARE_VERSION_BASE. No settings, screens, web page or partition changes; the updater stays U1.
+  TEST — build   _gpx_logger, arduino-cli 1.3.1 on Linux, core esp32 4.0.0, 8MB, DIO: 2,723,392 B,
+              sha256 ebb4d93e...7b704885. This is altura-35-M9N-v1.7.1.bin in the first-flash tool.
+              RAM use as v1.7.0. The same tool chain given the v1.7.0 source and NimBLE 2.6.0 makes
+              code sections of exactly the published v1.7.0 sizes. Both changed functions were
+              checked in the compiled firmware: the list is read inside the lock.
+              Not built in the Arduino IDE. _gpx_logger_4mb, master and simulator not built.
+      unit    NOT run on a unit yet. To check: the button pairs and works; hotspot on and off about
+              twenty times with a button paired and advertising; the Bluetooth radio off and on;
+              in and out of BUTTON with nothing paired. No restart, and the button works after each.
+```
+
 ## v1.7.0-35-M9N
 
 ```text

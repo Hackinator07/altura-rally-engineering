@@ -25,7 +25,7 @@
 
 //#define ALTURA_RICHO /* v1.0.6-DD43-M9N CHANGE 2 — on only in the generated _RICHO folder (see the changelog) */
 //#define ALTURA_ARGONAUT /* v1.0.17-DD43-M9N CHANGE 1 — on only in the generated _ARGONAUT folder (see the changelog) */
-#define FIRMWARE_VERSION_BASE "v1.2.0-43-M9N" /* v1.2.0-43-M9N; v1.1.4-43-M9N; v1.1.3-43-M9N; v1.1.2-43-M9N; v1.1.1-43-M9N; v1.1.0-43-M9N; v1.0.39-43-M9N; v1.0.38-43-M9N — v1.0.38-43-M9N CHANGE 3: version scheme is now v[VERSION]-[DISPLAY]-[GPS]; the display field drops the "DD" prefix (DD43 -> 43). Earlier entries keep the name they shipped under. v1.0.37-DD43-M9N; v1.0.36-DD43-M9N; v1.0.35-DD43-M9N; v1.0.34-DD43-M9N; v1.0.33-DD43-M9N; v1.0.32-DD43-M9N; v1.0.31-DD43-M9N; v1.0.30-DD43-M9N; v1.0.29-DD43-M9N; v1.0.28-DD43-M9N; v1.0.27-DD43-M9N; v1.0.26-DD43-M9N; v1.0.25-DD43-M9N; v1.0.24-DD43-M9N; v1.0.23-DD43-M9N; v1.0.22-DD43-M9N; v1.0.21-DD43-M9N; v1.0.20-DD43-M9N; v1.0.19-DD43-M9N; v1.0.18-DD43-M9N; v1.0.17-DD43-M9N; v1.0.16-DD43-M9N; v1.0.15-DD43-M9N; v1.0.14-DD43-M9N; v1.0.13-DD43-M9N; v1.0.12-DD43-M9N; v1.0.11-DD43-M9N; v1.0.10-DD43-M9N; v1.0.9-DD43-M9N; v1.0.8-DD43-M9N; v1.0.7-DD43-M9N; v1.0.6-DD43-M9N; v1.0.5-DD43-M9N; v1.0.4-DD43-M9N; v1.0.3-DD43-M9N; v1.0.2-DD43-M9N; v1.0.1-DD43-M9N; v1.0.0-DD43-M9N — 25 Hz build from v1.0.11-DD43; v1.0.11-DD43; v1.0.10-DD43; v1.0.9-DD43; v1.0.8-DD43; v1.0.7-DD43; v1.0.6-DD43; v1.0.5-DD43; v1.0.4-DD43; v1.0.3-DD43; v1.0.2-DD43; v1.0.1-DD43; v1.0.0-DD43 */
+#define FIRMWARE_VERSION_BASE "v1.2.1-43-M9N" /* v1.2.1-43-M9N; v1.2.0-43-M9N; v1.1.4-43-M9N; v1.1.3-43-M9N; v1.1.2-43-M9N; v1.1.1-43-M9N; v1.1.0-43-M9N; v1.0.39-43-M9N; v1.0.38-43-M9N — v1.0.38-43-M9N CHANGE 3: version scheme is now v[VERSION]-[DISPLAY]-[GPS]; the display field drops the "DD" prefix (DD43 -> 43). Earlier entries keep the name they shipped under. v1.0.37-DD43-M9N; v1.0.36-DD43-M9N; v1.0.35-DD43-M9N; v1.0.34-DD43-M9N; v1.0.33-DD43-M9N; v1.0.32-DD43-M9N; v1.0.31-DD43-M9N; v1.0.30-DD43-M9N; v1.0.29-DD43-M9N; v1.0.28-DD43-M9N; v1.0.27-DD43-M9N; v1.0.26-DD43-M9N; v1.0.25-DD43-M9N; v1.0.24-DD43-M9N; v1.0.23-DD43-M9N; v1.0.22-DD43-M9N; v1.0.21-DD43-M9N; v1.0.20-DD43-M9N; v1.0.19-DD43-M9N; v1.0.18-DD43-M9N; v1.0.17-DD43-M9N; v1.0.16-DD43-M9N; v1.0.15-DD43-M9N; v1.0.14-DD43-M9N; v1.0.13-DD43-M9N; v1.0.12-DD43-M9N; v1.0.11-DD43-M9N; v1.0.10-DD43-M9N; v1.0.9-DD43-M9N; v1.0.8-DD43-M9N; v1.0.7-DD43-M9N; v1.0.6-DD43-M9N; v1.0.5-DD43-M9N; v1.0.4-DD43-M9N; v1.0.3-DD43-M9N; v1.0.2-DD43-M9N; v1.0.1-DD43-M9N; v1.0.0-DD43-M9N — 25 Hz build from v1.0.11-DD43; v1.0.11-DD43; v1.0.10-DD43; v1.0.9-DD43; v1.0.8-DD43; v1.0.7-DD43; v1.0.6-DD43; v1.0.5-DD43; v1.0.4-DD43; v1.0.3-DD43; v1.0.2-DD43; v1.0.1-DD43; v1.0.0-DD43 */
 #ifdef ALTURA_RICHO
 #define FIRMWARE_VERSION FIRMWARE_VERSION_BASE "-RICHO" /* v1.0.6-DD43-M9N CHANGE 2 */
 #elif defined(ALTURA_ARGONAUT)
@@ -913,6 +913,20 @@ static uint32_t lv_tick_cb() {
 static void applyBrightness() {
   uint32_t duty = ((uint32_t)cfg.bright * (1u << BL_PWM_RES)) / 100u; /* v1.0.1-DD43 BUG FIX 2 — 100 % = 256/256 (steady on); was ((1u << BL_PWM_RES) - 1u) */
   ledcWrite(LCD_BL_PIN, duty);
+}
+
+/* v1.2.1-43-M9N CHANGE 1 — startup fade, 0 to the saved brightness, as the 3.5" v1.7.2-35-M9N
+   CHANGE 1. Called once from setup(), after the splash is drawn. Ends in applyBrightness(), so the
+   final level is exactly the saved one. */
+#define BL_FADE_STEPS 20
+#define BL_FADE_STEP_MS 10 /* 20 x 10 ms = 200 ms */
+static void blFadeUp() {
+  uint32_t target = ((uint32_t)cfg.bright * (1u << BL_PWM_RES)) / 100u; /* the same sum as applyBrightness() */
+  for (uint32_t i = 1; i < BL_FADE_STEPS; i++) {
+    ledcWrite(LCD_BL_PIN, target * i / BL_FADE_STEPS);
+    delay(BL_FADE_STEP_MS);
+  }
+  applyBrightness();
 }
 
 // =====================
@@ -4695,7 +4709,7 @@ void setup() {
   lv_timer_create(ui_update, 40, NULL); /* v1.0.0-DD43-M9N CHANGE 2 — 25 Hz (was 100 ms) */
   lv_timer_create(batTick_cb, 1000, NULL); /* v1.0.3-DD43-M9N CHANGE 1 — battery estimate, 1 s */
   lv_refr_now(NULL);
-  applyBrightness();
+  blFadeUp(); /* v1.2.1-43-M9N CHANGE 1 — was applyBrightness() */
   enableLoopWDT(); /* v1.0.7-DD43 CHANGE 1 — restart if loop() stalls for 5 s (core feeds it each pass) */
 }
 
