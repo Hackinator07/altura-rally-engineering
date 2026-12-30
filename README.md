@@ -66,13 +66,13 @@ Each folder carries its full source, the generated font arrays, `build_opt.h`, `
 
 | Library | Version |
 |---|---|
-| LVGL | 9.2.2 |
-| TFT_eSPI (Bodmer) | 2.5.x |
-| NeoGPS (SlashDevin) | 4.x |
-| NimBLE-Arduino (h2zero) | 2.5.2 |
-| XPT2046_Touchscreen (Stoffregen) | 1.4 |
+| LVGL | [9.6.0](https://github.com/lvgl/lvgl/tree/v9.6.0) |
+| TFT_eSPI (Bodmer) | [2.5.43](https://github.com/Bodmer/TFT_eSPI/tree/V2.5.43) |
+| NeoGPS (SlashDevin) | [4.2.9](https://github.com/SlashDevin/NeoGPS/tree/v4.2.9) |
+| NimBLE-Arduino (h2zero) | [2.6.0](https://github.com/h2zero/NimBLE-Arduino/tree/2.6.0) |
+| XPT2046_Touchscreen (Stoffregen) | [1.4](https://github.com/PaulStoffregen/XPT2046_Touchscreen/tree/v1.4) |
 
-**Framework:** Arduino / ESP32 core 4.0.0
+**Framework:** Arduino / ESP32 core [4.0.0](https://github.com/espressif/arduino-esp32/tree/4.0.0)
 **RTOS:** FreeRTOS dual-core — GNSS pipeline on Core 0, LVGL UI on Core 1
 **Persistence:** ESP32 NVS (odometers, UTC offset, brightness, theme, font, layout)
 
@@ -119,6 +119,15 @@ The [user manual](Documentation/altura_rally_computer_manual.pdf) covers all of 
 ## Building
 
 Open the sketch folder in the Arduino IDE. `sketch.yaml` carries the board configuration so the build does not depend on what the IDE last remembered.
+
+Three of the libraries need our settings. They are in [`firmware/library-settings/`](firmware/library-settings/), laid out like the Arduino `libraries` folder: install the library versions listed above, then copy in these four files, replacing any of the same name.
+
+| File | Goes to |
+|---|---|
+| `lv_conf.h` | `libraries/lv_conf.h`, beside the `lvgl` folder |
+| `TFT_eSPI/User_Setup.h` | `libraries/TFT_eSPI/User_Setup.h` |
+| `NeoGPS/src/NMEAGPS_cfg.h` | `libraries/NeoGPS/src/NMEAGPS_cfg.h` |
+| `NeoGPS/src/GPSfix_cfg.h` | `libraries/NeoGPS/src/GPSfix_cfg.h` |
 
 PSRAM must stay **disabled** on the 3.5" build — with it enabled, the SPIRAM support and cache workarounds push the firmware past the IRAM limit and the link fails.
 
@@ -236,6 +245,8 @@ The terms of sale for a unit — warranty, returns, liability — are in chapter
 ---
 
 ## Third-Party Software
+
+The copyright notices and licence texts for the software compiled into the units are in [`licenses/`](licenses/), together with our written offer of source code.
 
 | Component | Licence | Notes |
 |---|---|---|

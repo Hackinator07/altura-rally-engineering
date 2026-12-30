@@ -1,0 +1,19 @@
+OPEN-SOURCE SOFTWARE IN YOUR ALTURA RALLY COMPUTER
+
+Your Altura runs on open-source software. Its firmware is under the GNU General
+Public License, version 3, and it includes the work of other people under
+licenses of their own. You are welcome to copy, change and share that software
+under those licenses.
+
+For at least three years after we supply your unit, and for as long as we offer
+spare parts or support for its model, we will give anyone who has the firmware
+the complete source code for the parts under the GNU licenses. It is free to
+download, with instructions for installing your own version, from
+
+    github.com/Hackinator07/altura-rally-engineering
+
+If you would rather have it on physical media, please write to
+support@alturarally.com. We ask only the cost of making and mailing the copy.
+
+The license texts and copyright notices are in this folder. The place to start
+is THIRD-PARTY-NOTICES.txt.
