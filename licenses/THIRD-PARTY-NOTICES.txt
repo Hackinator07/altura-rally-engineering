@@ -1,6 +1,6 @@
 THIRD-PARTY SOFTWARE NOTICES
-Altura Rally Computer: 3.5" co-driver unit (firmware v1.7.0) and 4.3" driver
-display (firmware v1.2.0)
+Altura Rally Computer: 3.5" co-driver unit (firmware v1.7) and 4.3" driver display
+(firmware v1.2)
 
 December 30, 2026
 
@@ -251,9 +251,14 @@ subject to the following conditions:
   Software.
 
 ==============================================================================
-NimBLE-Arduino 2.6.0
+NimBLE-Arduino 2.6.0 (firmware v1.7.0) and 2.6.1 (firmware v1.7.1 and later)
 Used in: 3.5" unit
 ==============================================================================
+
+From firmware v1.7.1, Altura Rally Engineering changed one file of this library,
+src/NimBLEScan.cpp. The change is the library authors' own fix for a scan
+crash (commit d35d507c, December 4, 2026), which the 2.6.1 release does not
+contain.
 
 esp-nimble-cpp
 NimBLE-Arduino
